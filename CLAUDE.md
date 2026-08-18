@@ -1,8 +1,8 @@
 # klnda
 
-> **About this file**: this document is for developers working on this project with Claude's
-> help (Claude Code / AI assistance). It is loaded automatically by Claude at the start of every
-> session on this repo and sets the rules the AI must follow — project stack, mandatory security
+> **About this file**: this document is for developers working on this project with an AI
+> coding assistant's help. It is loaded automatically by the AI assistant at the start of every
+> session on this repo and sets the rules it must follow — project stack, mandatory security
 > baseline, coding language, and expected behavior when in doubt. This is not end-user
 > documentation or an installation guide.
 
@@ -14,15 +14,15 @@
   asking first.
 - **Backend / Auth**: custom Node backend, auth implemented from scratch against Neon (email/password,
   Google OAuth, phone OTP over WhatsApp with SMS fallback, hashed codes, sessions, admin
-  temporary-password flow) — per `handoff-claude-code/klnda-spec.md` §6. Firebase Auth was
+  temporary-password flow) — per `docs/klnda-spec.md` §6. Firebase Auth was
   evaluated and rejected: its built-in flows don't cover custom WhatsApp/SMS OTP, hashed codes,
   or admin-issued temporary passwords, so building auth ourselves on Neon was the closer fit and
   keeps everything reviewable under the ASVS L3 bar below. Object storage for KYC documents
   (RCCM/NIU uploads) is still an open choice — decide it before the KYC/onboarding phase.
 - **Database**: Neon (Postgres 18, AWS `eu-central-1`)
-- **Product spec**: `handoff-claude-code/klnda-spec.md` (imported from the Claude Design project)
-  is the normative source for business logic, DB schema, and copy — when it conflicts with a
-  mockup, the spec wins; where the spec is silent, the mockup (`*.dc.html` files) is authoritative.
+- **Product spec**: `docs/klnda-spec.md` is the normative source for business logic, DB schema,
+  and copy — when it conflicts with a mockup, the spec wins; where the spec is silent, the
+  mockup (design-project export files) is authoritative.
 - **i18n**: French is the default locale, English is fully supported (`users.locale`); this
   supersedes the general "default UI copy is English" fallback below — UI copy for this product
   ships in both languages from the start.
@@ -44,7 +44,7 @@ level). This applies for the entire lifetime of the project, not just at launch.
 
 Reference: https://github.com/OWASP/ASVS (v5.0.0)
 
-### How Claude must apply this
+### How the AI assistant must apply this
 
 - Before implementing anything security-relevant (auth, session/token handling, access control,
   input validation/encoding, secrets, cryptography, API design, error handling, logging, file
@@ -143,7 +143,7 @@ recognized references:
 - Behavior changes come with tests where feasible, so regressions are caught automatically, not
   by re-reading the diff later.
 
-### How Claude must apply this
+### How the AI assistant must apply this
 
 - Default new code and architecture decisions to these two references, the same way the
   Security baseline is the default for anything security-relevant.
@@ -181,7 +181,7 @@ with the baselines above:
   justify them (e.g. Playwright). Not required from day one, but the app must be built so adding
   them later isn't blocked.
 
-### How Claude must apply this
+### How the AI assistant must apply this
 
 - No new function, hook, component, Firebase Security Rule, or Neon query ships without at least
   one test exercising it — the only exception is pure markup/styling with no logic.
@@ -193,7 +193,7 @@ with the baselines above:
 
 ## Mandatory human review of AI-generated code
 
-Any developer who uses Claude (or any other AI assistant) to produce code, config, or
+Any developer who uses an AI assistant to produce code, config, or
 infrastructure changes for this project **must review that output line by line** before
 committing or merging it. AI assistance does not replace a developer's understanding and
 responsibility for the code they submit:
@@ -219,9 +219,11 @@ starting at the Team plan — attempting to enable it returns a 404. If the org 
 the `Lint, build, test` status check, `enforce_admins: true`) to make this a hard technical
 block instead of a followed convention.
 
-- Claude works on a feature branch (e.g. `feat/...`, `fix/...`, `docs/...`), commits there in
-  small, focused pieces per the Google Engineering Practices baseline above, then pushes the
-  branch and opens a PR — Claude does not push directly to `main`, even though nothing currently
-  blocks it from doing so technically.
-- The PR merges once CI is green; the user decides whether they merge it themselves or ask
-  Claude to.
+- The AI assistant works on a feature branch (e.g. `feat/...`, `fix/...`, `docs/...`), commits
+  there in small, focused pieces per the Google Engineering Practices baseline above, then pushes
+  the branch and opens a PR — it does not push directly to `main`, even though nothing currently
+  blocks that technically.
+- The PR merges once CI is green; the user decides whether they merge it themselves or ask the
+  AI assistant to.
+- Commits carry no AI attribution — no `Co-Authored-By` trailer, no mention of the AI tool by
+  name in the message. This is a standing preference, not a per-project choice.
