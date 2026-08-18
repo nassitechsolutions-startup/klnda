@@ -1,0 +1,207 @@
+/*
+ * klnda design tokens, ported from the Claude Design project
+ * (klnda-design-system, tokens/*.css) into Tailwind v4's CSS-first theme.
+ *
+ * Fix applied during the port: the source colors.css defines a text-color
+ * alias `--text-body: var(--grey-700)`, and typography.css separately
+ * defines a font-size `--text-body: 15px` under the same name. Both were
+ * @import-ed into the same :root, so the size definition silently won the
+ * cascade and the color alias was dead. Renamed the color-alias family to
+ * `--color-ink*` so it can't collide with the `--text-*` font-size scale
+ * below, or with the utility classes Tailwind generates from either.
+ */
+@theme {
+  /* Fonts */
+  --font-display: "Outfit", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Brand color ramps */
+  --color-rose-50: #FFF1F5;
+  --color-rose-100: #FFE1EA;
+  --color-rose-200: #FFC4D8;
+  --color-rose-300: #FF9CBB;
+  --color-rose-400: #FF6A99;
+  --color-rose-500: #FF3D77;
+  --color-rose-600: #ED1F5D;
+  --color-rose-700: #C41149;
+  --color-rose-800: #8F0D36;
+  --color-rose-900: #5C0823;
+
+  --color-coral-100: #FFE6E8;
+  --color-coral-300: #FFA8B2;
+  --color-coral-500: #F2536B;
+  --color-coral-700: #B92947;
+
+  --color-grey-0: #FFFFFF;
+  --color-grey-25: #FCFCFD;
+  --color-grey-50: #F7F7F9;
+  --color-grey-100: #F0F0F3;
+  --color-grey-200: #E4E4E9;
+  --color-grey-300: #D0D0D8;
+  --color-grey-400: #A0A0AD;
+  --color-grey-500: #74747F;
+  --color-grey-600: #55555F;
+  --color-grey-700: #3E3E46;
+  --color-grey-800: #2A2A30;
+  --color-grey-900: #17171B;
+
+  --color-green-100: #D8F5E7;
+  --color-green-500: #12A672;
+  --color-green-700: #0A6E4C;
+  --color-amber-100: #FFF0D2;
+  --color-amber-500: #F5A524;
+  --color-amber-700: #9C6209;
+  --color-red-100: #FFE3E3;
+  --color-red-500: #E5484D;
+  --color-red-700: #9E1F24;
+  --color-blue-100: #DEEAFF;
+  --color-blue-500: #3B7DF6;
+  --color-blue-700: #1B4CA8;
+
+  /* Semantic text colors — see file header for the "ink" naming note */
+  --color-ink-strong: var(--color-grey-900);
+  --color-ink: var(--color-grey-700);
+  --color-ink-muted: var(--color-grey-500);
+  --color-ink-subtle: var(--color-grey-400);
+  --color-ink-brand: var(--color-rose-600);
+  --color-ink-on-brand: #FFFFFF;
+  --color-ink-on-dark: var(--color-grey-0);
+
+  /* Semantic surfaces */
+  --color-surface-page: var(--color-grey-0);
+  --color-surface-sunken: var(--color-grey-50);
+  --color-surface-card: var(--color-grey-0);
+  --color-surface-raised: var(--color-grey-0);
+  --color-surface-brand: var(--color-rose-500);
+  --color-surface-brand-soft: var(--color-rose-50);
+  --color-surface-inverse: var(--color-grey-900);
+  --color-surface-overlay: rgba(23, 23, 27, .44);
+
+  /* Semantic borders (utilities read as border-border, border-border-subtle, etc. — same
+     stutter pattern shadcn/ui-style themes use, accepted for the semantic clarity) */
+  --color-border: var(--color-grey-300);
+  --color-border-subtle: var(--color-grey-200);
+  --color-border-strong: var(--color-grey-400);
+  --color-border-brand: var(--color-rose-500);
+  --color-border-brand-soft: var(--color-rose-200);
+
+  /* Semantic actions & feedback */
+  --color-action-primary: var(--color-rose-500);
+  --color-action-primary-hover: var(--color-rose-600);
+  --color-action-primary-active: var(--color-rose-700);
+  --color-action-secondary: var(--color-grey-900);
+  --color-action-secondary-hover: var(--color-grey-800);
+  --color-focus-ring: rgba(255, 61, 119, .35);
+
+  --color-status-success-fg: var(--color-green-700);
+  --color-status-success-bg: var(--color-green-100);
+  --color-status-warning-fg: var(--color-amber-700);
+  --color-status-warning-bg: var(--color-amber-100);
+  --color-status-danger-fg: var(--color-red-700);
+  --color-status-danger-bg: var(--color-red-100);
+  --color-status-info-fg: var(--color-blue-700);
+  --color-status-info-bg: var(--color-blue-100);
+
+  /* Font-size scale — Tailwind v4 companion keys pair each size with its
+     line-height / letter-spacing so `text-h1` etc. carry both. */
+  --text-display-2xl: 72px;
+  --text-display-2xl--line-height: 1.02;
+  --text-display-2xl--letter-spacing: -0.035em;
+  --text-display-xl: 56px;
+  --text-display-xl--line-height: 1.05;
+  --text-display-xl--letter-spacing: -0.03em;
+  --text-display-lg: 44px;
+  --text-display-lg--line-height: 1.08;
+  --text-display-lg--letter-spacing: -0.028em;
+  --text-h1: 34px;
+  --text-h1--line-height: 1.15;
+  --text-h1--letter-spacing: -0.022em;
+  --text-h2: 27px;
+  --text-h2--line-height: 1.2;
+  --text-h2--letter-spacing: -0.018em;
+  --text-h3: 21px;
+  --text-h3--line-height: 1.3;
+  --text-h3--letter-spacing: -0.012em;
+  --text-h4: 17px;
+  --text-h4--line-height: 1.4;
+  --text-h4--letter-spacing: -0.008em;
+  --text-body-lg: 17px;
+  --text-body-lg--line-height: 1.6;
+  --text-body: 15px;
+  --text-body--line-height: 1.6;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 1.55;
+  --text-body-sm--letter-spacing: 0.002em;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-caption--letter-spacing: 0.01em;
+  --text-overline: 11px;
+  --text-overline--line-height: 1.2;
+  --text-overline--letter-spacing: 0.14em;
+
+  --font-weight-black: 800;
+
+  /* Radii — controls/chips/badges/avatars use --radius-pill (see base.css) */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+  --radius-pill: 999px;
+
+  /* Shadows — shadow-brand/-brand-sm are reserved for primary actions only */
+  --shadow-xs: 0 1px 2px rgba(23, 23, 27, .05);
+  --shadow-sm: 0 2px 6px rgba(23, 23, 27, .06);
+  --shadow-md: 0 6px 20px rgba(23, 23, 27, .08);
+  --shadow-lg: 0 18px 44px rgba(23, 23, 27, .10);
+  --shadow-xl: 0 32px 80px rgba(23, 23, 27, .14);
+  --shadow-brand: 0 10px 26px rgba(255, 61, 119, .30);
+  --shadow-brand-sm: 0 4px 12px rgba(255, 61, 119, .22);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(.2, .6, .25, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in: cubic-bezier(.7, 0, .84, 0);
+}
+
+/* Layout constants and gradients: don't fit a Tailwind utility scale on
+   their own — use via var() or an arbitrary value, e.g. max-w-[var(--container-max)]. */
+:root {
+  --container-max: 1200px;
+  --container-narrow: 760px;
+  --gutter: 24px;
+  --section-y: 96px;
+  --section-y-sm: 56px;
+  --control-h-sm: 32px;
+  --control-h-md: 40px;
+  --control-h-lg: 48px;
+
+  --blur-glass: saturate(160%) blur(18px);
+
+  --duration-instant: 90ms;
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 380ms;
+  --duration-ambient: 1200ms;
+  --press-scale: .97;
+
+  --gradient-brand: linear-gradient(135deg, var(--color-coral-500) 0%, var(--color-rose-500) 55%, var(--color-rose-600) 100%);
+  --gradient-halo: radial-gradient(60% 60% at 50% 45%, rgba(255, 61, 119, .28) 0%, rgba(242, 83, 107, .14) 45%, rgba(255, 255, 255, 0) 78%);
+  --gradient-page-wash: linear-gradient(180deg, var(--color-rose-50) 0%, var(--color-grey-0) 42%);
+  --gradient-inverse: linear-gradient(160deg, var(--color-grey-900) 0%, #241A20 100%);
+}
+
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
+}
+@utility bg-gradient-halo {
+  background-image: var(--gradient-halo);
+}
+@utility bg-gradient-page-wash {
+  background-image: var(--gradient-page-wash);
+}
+@utility bg-gradient-inverse {
+  background-image: var(--gradient-inverse);
+}
