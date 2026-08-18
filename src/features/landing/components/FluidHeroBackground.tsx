@@ -84,7 +84,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     float f = fbm(rotated + r * 1.6);
 
     vec3 base = mix(vec3(0.976, 0.976, 0.984), vec3(0.055, 0.055, 0.067), uDark);
-    vec3 soft = mix(vec3(1.0, 0.906, 0.937), vec3(0.173, 0.059, 0.11), uDark);
+    // Light mode's "soft" was too close to base (barely-there off-white) to read as color at
+    // all once the vignette faded it further — pushed to a clearly pink rose-200-ish tone so
+    // the base swirl itself is visible, not just the cursor-triggered accent pop.
+    vec3 soft = mix(vec3(1.0, 0.741, 0.827), vec3(0.173, 0.059, 0.11), uDark);
     vec3 accent = mix(vec3(1.0, 0.239, 0.467), vec3(1.0, 0.416, 0.541), uDark);
 
     float t1 = smoothstep(-0.25, 0.55, f);
@@ -95,8 +98,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     // Distance in plain (non-aspect-stretched) UV space, so the vignette keeps the same shape
     // relative to the box regardless of how wide or short that box is — the aspect-corrected
     // p would otherwise blow the vignette radius past the visible area on a wide, short
-    // section and wash the whole thing out to the base color.
-    float vignette = smoothstep(0.85, 0.0, length(vUv - 0.5));
+    // section and wash the whole thing out to the base color. Widened from 0.85: the old radius
+    // faded to near-pure-base by the time it reached a box's corners (max UV-space distance is
+    // ~0.71), which combined with light mode's subtle palette made the whole effect vanish
+    // everywhere except a small halo near the center.
+    float vignette = smoothstep(1.05, 0.0, length(vUv - 0.5));
     color = mix(base, color, vignette);
 
     gl_FragColor = vec4(color, 1.0);
