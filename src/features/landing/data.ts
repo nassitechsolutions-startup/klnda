@@ -7,6 +7,7 @@ export interface Category {
   label: string
   countValue: number
   countUnit: string
+  image: string
 }
 
 export interface Step {
@@ -59,7 +60,11 @@ export const pexels = (id: number) =>
 const pexelsLarge = (id: number) =>
   `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=1000`
 
-const categories: Record<Locale, Category[]> = {
+// Distinct from every other image already used on the page (hero carousel, popular businesses)
+// — one dedicated photo per category, in the same order as the arrays below.
+const categoryImageIds = [367724, 1836983, 7755296, 4207234, 3822622, 6560266, 3738359, 5128220, 34297957, 3993398]
+
+const categories: Record<Locale, Omit<Category, 'image'>[]> = {
   fr: [
     { icon: 'scissors', label: 'Coiffure', countValue: 214, countUnit: 'salons' },
     { icon: 'venetian-mask', label: 'Barbier', countValue: 121, countUnit: 'salons' },
@@ -210,7 +215,7 @@ export const heroSelectedSlotIndex = 3
 export function getLandingData(locale: Locale) {
   const cats = categories[locale]
   return {
-    categories: cats,
+    categories: cats.map((category, i) => ({ ...category, image: pexelsLarge(categoryImageIds[i]) })),
     heroSlides: heroCarouselIconsAndImages.map((slide, i) => ({ ...slide, label: cats[i].label })),
     steps: steps[locale],
     proPoints: proPoints[locale],

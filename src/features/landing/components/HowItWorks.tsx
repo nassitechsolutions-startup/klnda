@@ -6,7 +6,7 @@ const stepAccent = ['#FF3D77', '#EA1358', '#F2536B']
 
 function StepCard({ step, index }: { step: Step; index: number }) {
   return (
-    <li className="flex flex-col gap-5 rounded-xl border-2 border-border bg-surface-card p-8 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+    <li className="flex flex-col gap-5 rounded-xl border-2 border-border bg-surface-card p-8 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-rose-300 hover:shadow-[0_20px_45px_-12px_rgba(255,61,119,0.4)]">
       <div className="flex items-center justify-between">
         <div
           className="grid size-12 place-items-center rounded-md text-white"

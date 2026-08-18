@@ -7,7 +7,7 @@ function BusinessCard({ business }: { business: Business }) {
   return (
     <a
       href={`/recherche?entreprise=${encodeURIComponent(business.name)}`}
-      className="group block w-72 shrink-0 overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm transition-all duration-500 ease-out hover:-translate-y-3 hover:rotate-1 hover:scale-[1.03] hover:shadow-2xl"
+      className="group block w-72 shrink-0 overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm transition-all duration-500 ease-out hover:-translate-y-3 hover:rotate-1 hover:scale-[1.03] hover:border-rose-300 hover:shadow-[0_30px_60px_-15px_rgba(255,61,119,0.45)]"
     >
       <div className="relative h-44 overflow-hidden">
         <div

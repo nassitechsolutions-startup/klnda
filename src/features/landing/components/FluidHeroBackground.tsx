@@ -62,7 +62,10 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+    // Clamp the aspect correction: in a short, wide band (e.g. a slim content section) the raw
+    // ratio can be 5-6:1, which stretches the noise field into one big blurry streak. Capping it
+    // keeps the flow pattern's scale reasonable regardless of the section's shape.
+    vec2 aspect = vec2(clamp(uResolution.x / uResolution.y, 1.0, 2.2), 1.0);
     vec2 p = (vUv - 0.5) * aspect;
     vec2 mouse = (uMouse - 0.5) * aspect;
 
@@ -89,7 +92,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     float pop = smoothstep(0.35, 0.95, r.x) * smoothstep(0.55, 0.0, d);
     color = mix(color, accent, pop * 0.6);
 
-    float vignette = smoothstep(1.15, 0.15, length(p));
+    // Distance in plain (non-aspect-stretched) UV space, so the vignette keeps the same shape
+    // relative to the box regardless of how wide or short that box is — the aspect-corrected
+    // p would otherwise blow the vignette radius past the visible area on a wide, short
+    // section and wash the whole thing out to the base color.
+    float vignette = smoothstep(0.85, 0.0, length(vUv - 0.5));
     color = mix(base, color, vignette);
 
     gl_FragColor = vec4(color, 1.0);

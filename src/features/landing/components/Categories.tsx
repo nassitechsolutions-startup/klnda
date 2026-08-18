@@ -8,14 +8,21 @@ function CategoryCard({ category }: { category: Category }) {
   return (
     <a
       href={`/recherche?categorie=${encodeURIComponent(category.label)}`}
-      className="flex w-56 shrink-0 flex-col gap-5 rounded-xl border-2 border-rose-200 bg-surface-brand-soft p-7 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-rose-500"
+      className="group relative block h-72 w-56 shrink-0 overflow-hidden rounded-xl border-2 border-rose-200 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-rose-500 hover:shadow-[0_24px_48px_-12px_rgba(255,61,119,0.45)]"
     >
-      <span className="grid size-14 place-items-center rounded-lg bg-surface-page/70 text-rose-500">
-        <Icon name={category.icon as IconName} size={26} />
+      <div
+        className="absolute inset-0 bg-cover bg-center transition-transform duration-500 ease-out group-hover:scale-110"
+        style={{ backgroundImage: `url(${category.image})` }}
+      />
+      <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-black/10" />
+
+      <span className="absolute right-4 top-4 grid size-11 place-items-center rounded-lg bg-white/90 text-rose-500 shadow-sm backdrop-blur-sm">
+        <Icon name={category.icon as IconName} size={22} />
       </span>
-      <span>
-        <span className="block text-h4 font-semibold text-ink-strong">{category.label}</span>
-        <span className="mt-1 block font-mono text-body-sm text-ink-muted">
+
+      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-5">
+        <span className="block text-h4 font-semibold text-white">{category.label}</span>
+        <span className="block font-mono text-body-sm text-white/80">
           <CountUp target={category.countValue} /> {category.countUnit}
         </span>
       </span>
