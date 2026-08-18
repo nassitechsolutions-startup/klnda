@@ -10,6 +10,10 @@
  * `--color-ink*` so it can't collide with the `--text-*` font-size scale
  * below, or with the utility classes Tailwind generates from either.
  */
+/* Manual theme toggle (a button, not just OS preference) — flip dark: utilities and the
+   custom-property overrides below off a `data-theme="dark"` attribute on <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   /* Fonts */
   --font-display: "Outfit", "Segoe UI", system-ui, sans-serif;
@@ -167,7 +171,7 @@
 }
 
 /* Layout constants and gradients: don't fit a Tailwind utility scale on
-   their own — use via var() or an arbitrary value, e.g. max-w-[var(--container-max)]. */
+   their own — use via var() or an arbitrary value, e.g. max-w-(--container-max). */
 :root {
   --container-max: 1200px;
   --container-narrow: 760px;
@@ -191,6 +195,36 @@
   --gradient-halo: radial-gradient(60% 60% at 50% 45%, rgba(255, 61, 119, .28) 0%, rgba(242, 83, 107, .14) 45%, rgba(255, 255, 255, 0) 78%);
   --gradient-page-wash: linear-gradient(180deg, var(--color-rose-50) 0%, var(--color-grey-0) 42%);
   --gradient-inverse: linear-gradient(160deg, var(--color-grey-900) 0%, #241A20 100%);
+}
+
+/* Dark theme — values taken from the Landing mockup's own `.d3[data-theme="dark"]` block
+   where it defines them (bg/card/panel/ink/mut/line/soft/shadows); the extra granularity our
+   semantic scale has beyond that (ink vs ink-strong vs ink-muted vs ink-subtle, border vs
+   border-subtle vs border-strong) is extrapolated consistently with it. */
+[data-theme="dark"] {
+  --color-surface-page: #08080b;
+  --color-surface-sunken: #0e0e13;
+  --color-surface-card: #111116;
+  --color-surface-raised: #111116;
+  --color-surface-brand-soft: #2c0f1c;
+  --color-surface-overlay: rgba(0, 0, 0, 0.6);
+
+  --color-ink-strong: #f3f3f7;
+  --color-ink: #c7c7d1;
+  --color-ink-muted: #9494a2;
+  --color-ink-subtle: #6b6b76;
+
+  --color-border: #2e2e38;
+  --color-border-subtle: #22222b;
+  --color-border-strong: #3e3e48;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.65);
+  --shadow-xl: 0 32px 80px rgba(0, 0, 0, 0.7);
+
+  --gradient-page-wash: linear-gradient(180deg, #2c0f1c 0%, var(--color-grey-900) 42%);
 }
 
 @utility bg-gradient-brand {
