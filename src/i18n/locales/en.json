@@ -1,0 +1,74 @@
+{
+  "nav": {
+    "howItWorks": "How it works",
+    "forBusinesses": "For businesses",
+    "login": "Log in"
+  },
+  "landing": {
+    "badge": "Live availability",
+    "h1a": "Your",
+    "h1b": "without calling anyone.",
+    "words": ["hair", "barber", "nails", "beauty", "spa", "massage", "care", "lashes", "skin", "cosmetics"],
+    "sub": "klnda shows the slots that are actually free near you, holds yours and sends the confirmation. Thirty seconds, start to finish.",
+    "whatPlaceholder": "Hair, braids, nails…",
+    "wherePlaceholder": "Douala, Bonapriso…",
+    "search": "Search",
+    "ctaClient": "I need an appointment",
+    "ctaPro": "I run a business",
+    "categories": {
+      "overline": "Categories",
+      "title": "What people book"
+    },
+    "how": {
+      "title": "Three steps, two minutes."
+    },
+    "pro": {
+      "overline": "For businesses",
+      "title": "Your schedule, on autopilot.",
+      "body": "One dashboard: slots, team, reminders and fill-rate stats. Your clients book, you cash in the time saved.",
+      "cta": "Register my business"
+    },
+    "trust": {
+      "title": "Why klnda"
+    },
+    "businesses": {
+      "title": "Popular businesses",
+      "all": "See all"
+    }
+  },
+  "cookies": {
+    "title": "Cookies",
+    "body": "klnda uses cookies to make booking work and to understand which pages help you find an appointment faster. This is used only to improve your experience.",
+    "link": "Learn more",
+    "accept": "Accept",
+    "refuse": "Refuse"
+  },
+  "footer": {
+    "tagline": "Your beauty & health appointments, booked online. No calling.",
+    "columns": [
+      {
+        "title": "Product",
+        "items": [
+          { "label": "How it works", "href": "/" },
+          { "label": "For businesses", "href": "/entreprises" }
+        ]
+      },
+      {
+        "title": "Support",
+        "items": [
+          { "label": "Contact", "href": "/contact" },
+          { "label": "FAQ", "href": "/faq" },
+          { "label": "Business help", "href": "/aide-entreprises" }
+        ]
+      },
+      {
+        "title": "Legal",
+        "items": [
+          { "label": "Terms", "href": "/cgu" },
+          { "label": "Privacy", "href": "/confidentialite" },
+          { "label": "Cookies", "href": "/cookies" }
+        ]
+      }
+    ]
+  }
+}
