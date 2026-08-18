@@ -1,23 +1,32 @@
-import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from '../../../components/Icon'
+import { useReveal } from '../../../hooks/useReveal'
 import type { TrustPoint } from '../data'
 
-export function Trust({ points }: { points: TrustPoint[] }) {
-  const { t } = useTranslation()
+function TrustCard({ point }: { point: TrustPoint }) {
+  const reveal = useReveal<HTMLLIElement>()
 
   return (
-    <section className="mx-auto max-w-[var(--container-max)] px-6 py-24">
-      <h2 className="text-h1 font-display font-semibold text-ink-strong">{t('landing.trust.title')}</h2>
+    <li
+      ref={reveal.ref}
+      className={`${reveal.className} flex items-center gap-3.5 rounded-md border border-border-subtle bg-surface-card p-5 shadow-sm`}
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
+        <Icon name={point.icon as IconName} />
+      </span>
+      <div>
+        <div className="text-body font-semibold text-ink-strong">{point.title}</div>
+        <div className="text-body-sm text-ink-muted">{point.body}</div>
+      </div>
+    </li>
+  )
+}
 
-      <ul className="mt-10 grid gap-6 md:grid-cols-3">
+export function Trust({ points }: { points: TrustPoint[] }) {
+  return (
+    <section className="border-y border-border-subtle bg-surface-sunken">
+      <ul className="mx-auto grid max-w-(--container-max) gap-6 px-6 py-13 md:grid-cols-3">
         {points.map((point) => (
-          <li key={point.title} className="flex flex-col gap-3">
-            <span className="grid size-10 place-items-center rounded-pill bg-status-success-bg text-status-success-fg">
-              <Icon name={point.icon as IconName} size={18} />
-            </span>
-            <h3 className="text-h4 font-semibold text-ink-strong">{point.title}</h3>
-            <p className="text-body-sm text-ink-muted">{point.body}</p>
-          </li>
+          <TrustCard key={point.title} point={point} />
         ))}
       </ul>
     </section>

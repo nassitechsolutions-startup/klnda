@@ -13,18 +13,19 @@ import { getLandingData } from './data'
 export function LandingPage() {
   const { i18n } = useTranslation()
   const locale = i18n.language === 'en' ? 'en' : 'fr'
-  const { categories, steps, proPoints, trust, businesses } = getLandingData(locale)
+  const { categories, heroSlides, heroStats, steps, proPoints, kpis, agenda, trust, businesses } =
+    getLandingData(locale)
 
   return (
     <div className="min-h-screen bg-surface-page">
       <Header />
       <main>
-        <Hero />
+        <Hero heroSlides={heroSlides} heroStats={heroStats} />
         <Categories categories={categories} />
         <HowItWorks steps={steps} />
-        <ForBusinesses points={proPoints} />
-        <Trust points={trust} />
+        <ForBusinesses points={proPoints} kpis={kpis} agenda={agenda} />
         <PopularBusinesses businesses={businesses} />
+        <Trust points={trust} />
       </main>
       <Footer />
       <CookieBanner />

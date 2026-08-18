@@ -4,6 +4,17 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import '../src/i18n'
 import App from './App'
+import { ThemeProvider } from './providers/ThemeProvider'
+
+function renderApp() {
+  return render(
+    <ThemeProvider>
+      <MemoryRouter>
+        <App />
+      </MemoryRouter>
+    </ThemeProvider>,
+  )
+}
 
 describe('App', () => {
   beforeEach(() => {
@@ -11,20 +22,19 @@ describe('App', () => {
   })
 
   it('renders the landing page hero', () => {
-    render(<App />, { wrapper: MemoryRouter })
-    expect(screen.getByText('Le RDV')).toBeInTheDocument()
+    renderApp()
     expect(screen.getByPlaceholderText('Douala, Bonapriso…')).toBeInTheDocument()
   })
 
   it('renders all 10 categories', () => {
-    render(<App />, { wrapper: MemoryRouter })
-    expect(screen.getByRole('link', { name: /Coiffure/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Cosmétique/ })).toBeInTheDocument()
+    renderApp()
+    expect(screen.getByRole('link', { name: /Coiffure.*214 salons/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Cosmétique.*31 boutiques/ })).toBeInTheDocument()
   })
 
   it('dismisses the cookie banner on accept and remembers the choice', async () => {
     const user = userEvent.setup()
-    render(<App />, { wrapper: MemoryRouter })
+    renderApp()
 
     const acceptButton = screen.getByRole('button', { name: 'Accepter' })
     expect(acceptButton).toBeInTheDocument()
@@ -32,5 +42,15 @@ describe('App', () => {
 
     expect(screen.queryByRole('button', { name: 'Accepter' })).not.toBeInTheDocument()
     expect(localStorage.getItem('klnda:cookie-consent')).toBe('accepted')
+  })
+
+  it('toggles the theme and persists the choice', async () => {
+    const user = userEvent.setup()
+    renderApp()
+
+    await user.click(screen.getAllByRole('button', { name: 'Theme' })[0])
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(localStorage.getItem('klnda:theme')).toBe('dark')
   })
 })
