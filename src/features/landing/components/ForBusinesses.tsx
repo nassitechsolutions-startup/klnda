@@ -1,13 +1,10 @@
 import { useTranslation } from 'react-i18next'
+import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
-import type { ProPoint } from '../data'
-
-interface DashboardKpi {
-  label: string
-  value: string
-}
+import type { DashboardKpi, ProPoint } from '../data'
+import { FluidHeroBackground } from './FluidHeroBackground'
 
 interface DashboardAgendaRow {
   time: string
@@ -30,14 +27,8 @@ export function ForBusinesses({
 
   return (
     <section className="mx-auto max-w-(--container-max) px-6 py-22">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-inverse">
-        <div
-          className="pointer-events-none absolute -top-40 right-[8%] h-[520px] w-[640px] rounded-full"
-          style={{
-            background: 'radial-gradient(closest-side, rgba(255,61,119,.36), transparent 72%)',
-            animation: 'drift 20s ease-in-out infinite',
-          }}
-        />
+      <div className="relative overflow-hidden rounded-2xl">
+        <FluidHeroBackground forceTheme="dark" />
 
         <div className="relative mx-auto grid max-w-[1200px] items-center gap-14 px-6 py-14 sm:py-18 lg:grid-cols-[.9fr_1.1fr]">
           <div ref={textReveal.ref} className={textReveal.className}>
@@ -67,7 +58,7 @@ export function ForBusinesses({
 
           <div
             ref={cardReveal.ref}
-            className={`${cardReveal.className} overflow-hidden rounded-xl border border-white/10 bg-white/4 shadow-2xl`}
+            className={`${cardReveal.className} overflow-hidden rounded-xl border border-white/10 bg-white/4 shadow-2xl backdrop-blur-sm`}
           >
             <div className="flex items-center justify-between border-b border-white/8 px-4.5 py-3.5">
               <span className="font-mono text-caption text-white/60">klnda · dashboard</span>
@@ -83,7 +74,7 @@ export function ForBusinesses({
                 <div key={kpi.label} className="rounded-md border border-white/10 bg-white/3 p-3.5">
                   <div className="font-mono text-[10px] uppercase tracking-[.1em] text-white/55">{kpi.label}</div>
                   <div className="mt-1.5 font-display text-h2 font-semibold tracking-[-.03em] text-ink-on-dark">
-                    {kpi.value}
+                    <CountUp target={kpi.target} prefix={kpi.prefix} suffix={kpi.suffix} />
                   </div>
                 </div>
               ))}

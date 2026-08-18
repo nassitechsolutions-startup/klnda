@@ -1,22 +1,11 @@
 import { useTranslation } from 'react-i18next'
+import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
-import { useCountUp } from '../../../hooks/useCountUp'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
 import { FluidHeroBackground } from './FluidHeroBackground'
-
-function HeroStatValue({ stat, progress }: { stat: HeroStat; progress: number }) {
-  if (stat.value) return <>{stat.value}</>
-  const current = Math.round((stat.target ?? 0) * progress)
-  return (
-    <>
-      {current}
-      {stat.suffix}
-    </>
-  )
-}
 
 export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; image: string; label: string }[]; heroStats: HeroStat[] }) {
   const { t } = useTranslation()
@@ -24,7 +13,6 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
   const textReveal = useReveal<HTMLDivElement>()
   const visualReveal = useReveal<HTMLDivElement>()
   const tilt = useTilt()
-  const countProgress = useCountUp()
 
   return (
     <section className="relative overflow-hidden border-b border-border-subtle bg-surface-sunken py-16 sm:py-24">
@@ -99,7 +87,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
             {heroStats.map((stat) => (
               <div key={stat.label}>
                 <div className="font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">
-                  <HeroStatValue stat={stat} progress={countProgress} />
+                  {stat.value ?? <CountUp target={stat.target ?? 0} prefix={stat.prefix} suffix={stat.suffix} />}
                 </div>
                 <div className="mt-0.5 font-mono text-caption uppercase tracking-[.08em] text-ink-muted">
                   {stat.label}

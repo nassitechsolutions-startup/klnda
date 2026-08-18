@@ -5,9 +5,8 @@
 export interface Category {
   icon: string
   label: string
-  count: string
-  /** Hue (0-360) driving the per-category oklch accent/tile/wash/glow, matching the mockup. */
-  hue: number
+  countValue: number
+  countUnit: string
 }
 
 export interface Step {
@@ -39,9 +38,17 @@ export interface Business {
 export interface HeroStat {
   /** Numeric target for a count-up stat, or a plain string for a static one (e.g. "2 min"). */
   target?: number
+  prefix?: string
   suffix?: string
   value?: string
   label: string
+}
+
+export interface DashboardKpi {
+  label: string
+  target: number
+  prefix?: string
+  suffix?: string
 }
 
 type Locale = 'fr' | 'en'
@@ -54,28 +61,28 @@ const pexelsLarge = (id: number) =>
 
 const categories: Record<Locale, Category[]> = {
   fr: [
-    { icon: 'scissors', label: 'Coiffure', count: '214 salons', hue: 8 },
-    { icon: 'venetian-mask', label: 'Barbier', count: '121 salons', hue: 32 },
-    { icon: 'hand', label: 'Ongles', count: '96 salons', hue: 348 },
-    { icon: 'sparkles', label: 'Institut de beauté', count: '138 lieux', hue: 322 },
-    { icon: 'flower', label: 'Spa & bien-être', count: '62 lieux', hue: 296 },
-    { icon: 'waves', label: 'Massage', count: '54 lieux', hue: 248 },
-    { icon: 'droplets', label: 'Soins capillaires', count: '88 salons', hue: 212 },
-    { icon: 'eye', label: 'Cils & sourcils', count: '73 studios', hue: 178 },
-    { icon: 'stethoscope', label: 'Dermo-esthétique', count: '47 cliniques', hue: 146 },
-    { icon: 'flask-conical', label: 'Cosmétique', count: '31 boutiques', hue: 64 },
+    { icon: 'scissors', label: 'Coiffure', countValue: 214, countUnit: 'salons' },
+    { icon: 'venetian-mask', label: 'Barbier', countValue: 121, countUnit: 'salons' },
+    { icon: 'hand', label: 'Ongles', countValue: 96, countUnit: 'salons' },
+    { icon: 'sparkles', label: 'Institut de beauté', countValue: 138, countUnit: 'lieux' },
+    { icon: 'flower', label: 'Spa & bien-être', countValue: 62, countUnit: 'lieux' },
+    { icon: 'waves', label: 'Massage', countValue: 54, countUnit: 'lieux' },
+    { icon: 'droplets', label: 'Soins capillaires', countValue: 88, countUnit: 'salons' },
+    { icon: 'eye', label: 'Cils & sourcils', countValue: 73, countUnit: 'studios' },
+    { icon: 'stethoscope', label: 'Dermo-esthétique', countValue: 47, countUnit: 'cliniques' },
+    { icon: 'flask-conical', label: 'Cosmétique', countValue: 31, countUnit: 'boutiques' },
   ],
   en: [
-    { icon: 'scissors', label: 'Hair', count: '214 salons', hue: 8 },
-    { icon: 'venetian-mask', label: 'Barber', count: '121 shops', hue: 32 },
-    { icon: 'hand', label: 'Nails', count: '96 salons', hue: 348 },
-    { icon: 'sparkles', label: 'Beauty studio', count: '138 places', hue: 322 },
-    { icon: 'flower', label: 'Spa & wellness', count: '62 places', hue: 296 },
-    { icon: 'waves', label: 'Massage', count: '54 places', hue: 248 },
-    { icon: 'droplets', label: 'Hair treatments', count: '88 salons', hue: 212 },
-    { icon: 'eye', label: 'Lashes & brows', count: '73 studios', hue: 178 },
-    { icon: 'stethoscope', label: 'Skin & aesthetics', count: '47 clinics', hue: 146 },
-    { icon: 'flask-conical', label: 'Cosmetics', count: '31 shops', hue: 64 },
+    { icon: 'scissors', label: 'Hair', countValue: 214, countUnit: 'salons' },
+    { icon: 'venetian-mask', label: 'Barber', countValue: 121, countUnit: 'shops' },
+    { icon: 'hand', label: 'Nails', countValue: 96, countUnit: 'salons' },
+    { icon: 'sparkles', label: 'Beauty studio', countValue: 138, countUnit: 'places' },
+    { icon: 'flower', label: 'Spa & wellness', countValue: 62, countUnit: 'places' },
+    { icon: 'waves', label: 'Massage', countValue: 54, countUnit: 'places' },
+    { icon: 'droplets', label: 'Hair treatments', countValue: 88, countUnit: 'salons' },
+    { icon: 'eye', label: 'Lashes & brows', countValue: 73, countUnit: 'studios' },
+    { icon: 'stethoscope', label: 'Skin & aesthetics', countValue: 47, countUnit: 'clinics' },
+    { icon: 'flask-conical', label: 'Cosmetics', countValue: 31, countUnit: 'shops' },
   ],
 }
 
@@ -108,9 +115,6 @@ const steps: Record<Locale, Step[]> = {
   ],
 }
 
-/** Fixed hue per step index (not per-locale), matching the mockup's `[8, 344, 34]`. */
-export const stepHues = [8, 344, 34]
-
 const proPoints: Record<Locale, ProPoint[]> = {
   fr: [
     { icon: 'calendar-days', text: 'Agenda jour et semaine en temps réel' },
@@ -124,16 +128,16 @@ const proPoints: Record<Locale, ProPoint[]> = {
   ],
 }
 
-const kpis: Record<Locale, { label: string; value: string }[]> = {
+const kpis: Record<Locale, DashboardKpi[]> = {
   fr: [
-    { label: 'Cette semaine', value: '128' },
-    { label: 'No-shows', value: '−31%' },
-    { label: 'Remplissage', value: '82%' },
+    { label: 'Cette semaine', target: 128 },
+    { label: 'No-shows', target: 31, prefix: '−', suffix: '%' },
+    { label: 'Remplissage', target: 82, suffix: '%' },
   ],
   en: [
-    { label: 'This week', value: '128' },
-    { label: 'No-shows', value: '−31%' },
-    { label: 'Fill rate', value: '82%' },
+    { label: 'This week', target: 128 },
+    { label: 'No-shows', target: 31, prefix: '−', suffix: '%' },
+    { label: 'Fill rate', target: 82, suffix: '%' },
   ],
 }
 

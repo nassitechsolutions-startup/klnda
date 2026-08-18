@@ -1,31 +1,23 @@
 import { useTranslation } from 'react-i18next'
+import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
-import { useReveal } from '../../../hooks/useReveal'
-import { useTheme } from '../../../hooks/useTheme'
-import { categoryColors } from '../colors'
+import { Marquee } from '../../../components/Marquee'
 import type { Category } from '../data'
 
-function CategoryCard({ category, dark }: { category: Category; dark: boolean }) {
-  const reveal = useReveal<HTMLAnchorElement>()
-  const colors = categoryColors(category.hue, dark)
-
+function CategoryCard({ category }: { category: Category }) {
   return (
     <a
-      ref={reveal.ref}
       href={`/recherche?categorie=${encodeURIComponent(category.label)}`}
-      className={`${reveal.className} group relative flex flex-col gap-3.5 overflow-hidden rounded-md border border-border-subtle bg-surface-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-(--accent) hover:shadow-(--glow)`}
-      style={{ '--accent': colors.accent, '--glow': colors.glow } as React.CSSProperties}
+      className="flex w-56 shrink-0 flex-col gap-5 rounded-xl border-2 border-rose-200 bg-surface-brand-soft p-7 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-rose-500"
     >
-      <span className="pointer-events-none absolute inset-0" style={{ background: colors.wash }} />
-      <span
-        className="relative grid size-9.5 place-items-center rounded-sm"
-        style={{ background: colors.tile, color: colors.accent }}
-      >
-        <Icon name={category.icon as IconName} />
+      <span className="grid size-14 place-items-center rounded-lg bg-surface-page/70 text-rose-500">
+        <Icon name={category.icon as IconName} size={26} />
       </span>
-      <span className="relative">
-        <span className="block text-body font-semibold text-ink-strong">{category.label}</span>
-        <span className="mt-0.5 block font-mono text-caption text-ink-muted">{category.count}</span>
+      <span>
+        <span className="block text-h4 font-semibold text-ink-strong">{category.label}</span>
+        <span className="mt-1 block font-mono text-body-sm text-ink-muted">
+          <CountUp target={category.countValue} /> {category.countUnit}
+        </span>
       </span>
     </a>
   )
@@ -33,22 +25,24 @@ function CategoryCard({ category, dark }: { category: Category; dark: boolean })
 
 export function Categories({ categories }: { categories: Category[] }) {
   const { t } = useTranslation()
-  const { theme } = useTheme()
-  const dark = theme === 'dark'
 
   return (
-    <section className="mx-auto max-w-(--container-max) px-6 py-22">
-      <p className="font-mono text-overline font-medium uppercase tracking-[.12em] text-rose-500">
-        {t('landing.categories.overline')}
-      </p>
-      <h2 className="mt-3 text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong">
-        {t('landing.categories.title')}
-      </h2>
+    <section className="py-22">
+      <div className="mx-auto max-w-(--container-max) px-6">
+        <p className="font-mono text-overline font-medium uppercase tracking-[.12em] text-rose-500">
+          {t('landing.categories.overline')}
+        </p>
+        <h2 className="mt-3 text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong">
+          {t('landing.categories.title')}
+        </h2>
+      </div>
 
-      <div className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-        {categories.map((category) => (
-          <CategoryCard key={category.label} category={category} dark={dark} />
-        ))}
+      <div className="mx-auto mt-8 max-w-(--container-max) px-6">
+        <Marquee durationSeconds={32}>
+          {categories.map((category) => (
+            <CategoryCard key={category.label} category={category} />
+          ))}
+        </Marquee>
       </div>
     </section>
   )

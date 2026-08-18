@@ -96,11 +96,12 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `
 
-export function FluidHeroBackground() {
+export function FluidHeroBackground({ forceTheme }: { forceTheme?: 'light' | 'dark' }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { theme } = useTheme()
-  const themeRef = useRef(theme)
-  themeRef.current = theme
+  const effectiveTheme = forceTheme ?? theme
+  const themeRef = useRef(effectiveTheme)
+  themeRef.current = effectiveTheme
 
   useEffect(() => {
     const container = containerRef.current
