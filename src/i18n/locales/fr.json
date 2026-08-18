@@ -1,0 +1,74 @@
+{
+  "nav": {
+    "howItWorks": "Comment ça marche",
+    "forBusinesses": "Pour les entreprises",
+    "login": "Connexion"
+  },
+  "landing": {
+    "badge": "Disponibilités en temps réel",
+    "h1a": "Le RDV",
+    "h1b": "sans passer un appel.",
+    "words": ["coiffure", "barbier", "onglerie", "beauté", "spa", "massage", "soins", "cils", "dermo", "cosmétique"],
+    "sub": "klnda montre les créneaux réellement libres près de chez vous, bloque le vôtre et envoie la confirmation. Trente secondes, montre en main.",
+    "whatPlaceholder": "Coiffure, tresses, manucure…",
+    "wherePlaceholder": "Douala, Bonapriso…",
+    "search": "Rechercher",
+    "ctaClient": "Je cherche un RDV",
+    "ctaPro": "J’ai une entreprise",
+    "categories": {
+      "overline": "Catégories",
+      "title": "Ce que les gens réservent"
+    },
+    "how": {
+      "title": "Trois étapes, deux minutes."
+    },
+    "pro": {
+      "overline": "Pour les entreprises",
+      "title": "Votre planning, en pilote automatique.",
+      "body": "Un tableau de bord unique : créneaux, équipe, rappels et statistiques de remplissage. Vos clients réservent, vous encaissez le temps gagné.",
+      "cta": "Inscrire mon entreprise"
+    },
+    "trust": {
+      "title": "Pourquoi klnda"
+    },
+    "businesses": {
+      "title": "Entreprises populaires",
+      "all": "Tout voir"
+    }
+  },
+  "cookies": {
+    "title": "Cookies",
+    "body": "klnda utilise des cookies pour faire fonctionner la réservation et comprendre quelles pages vous aident à trouver un rendez-vous plus vite. Cela nous sert uniquement à améliorer votre expérience.",
+    "link": "En savoir plus",
+    "accept": "Accepter",
+    "refuse": "Refuser"
+  },
+  "footer": {
+    "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
+    "columns": [
+      {
+        "title": "Produit",
+        "items": [
+          { "label": "Comment ça marche", "href": "/" },
+          { "label": "Pour les entreprises", "href": "/entreprises" }
+        ]
+      },
+      {
+        "title": "Support",
+        "items": [
+          { "label": "Contact", "href": "/contact" },
+          { "label": "FAQ", "href": "/faq" },
+          { "label": "Aide entreprises", "href": "/aide-entreprises" }
+        ]
+      },
+      {
+        "title": "Légal",
+        "items": [
+          { "label": "CGU", "href": "/cgu" },
+          { "label": "Confidentialité", "href": "/confidentialite" },
+          { "label": "Cookies", "href": "/cookies" }
+        ]
+      }
+    ]
+  }
+}
