@@ -77,6 +77,66 @@ This document sets the code-level target. Some ASVS L3 requirements are organiza
 formal pen tests) rather than something a single code change can satisfy — those get flagged to
 the user rather than silently marked done.
 
+## Code quality & scalability baseline: Twelve-Factor App + Google Engineering Practices
+
+Beyond the ASVS security bar above, the codebase and architecture must follow two internationally
+recognized references:
+
+- **The Twelve-Factor App** — https://12factor.net — methodology for building scalable,
+  portable, maintainable applications. Governs how the app is configured, deployed, and scaled.
+- **Google Engineering Practices** — https://github.com/google/eng-practices — standards for
+  writing readable, reviewable, maintainable code and for doing code review well.
+
+### Twelve-Factor App — key rules for this stack
+
+1. **Codebase**: one codebase in this git repo, tracked in version control; multiple deploys
+   (dev/staging/prod) come from the same codebase via Firebase projects and Neon branches, not
+   forks or copies.
+2. **Dependencies**: declare all dependencies explicitly in `package.json`; never assume a
+   globally installed package.
+3. **Config**: Firebase config and Neon connection strings live in environment variables, never
+   hardcoded or committed (see the Security baseline above).
+4. **Backing services**: treat Firebase and Neon as attached, swappable resources — reachable
+   only via config, so an environment can be repointed without a code change.
+5. **Build, release, run**: keep build (`vite build`), release (build + config for an
+   environment), and run strictly separate stages.
+6. **Processes**: app processes are stateless; anything that must persist goes in Neon/Firebase,
+   never in memory or on local disk.
+7. **Port binding**: any backend service (e.g. Cloud Functions, a future API layer) is
+   self-contained and exposes itself via port binding rather than relying on an external
+   runtime injecting it into a container.
+8. **Concurrency**: scale out via stateless horizontal scaling rather than growing a single
+   process.
+9. **Disposability**: fast startup and graceful shutdown; processes are safe to kill/restart
+   at any time.
+10. **Dev/prod parity**: keep dev, staging, and prod as close as possible (use Neon branching to
+    mirror prod data/schema in dev/preview environments).
+11. **Logs**: treat logs as event streams written to stdout/stderr or a logging service
+    (Firebase/Neon/Cloud logging), never managed as local log files by the app itself.
+12. **Admin processes**: one-off admin/maintenance tasks (migrations, backfills) run as one-off
+    processes in the same environment and codebase as the app, not as ad hoc scripts elsewhere.
+
+### Google Engineering Practices — key rules
+
+- Keep changes small, focused, and independently reviewable — one logical change per commit/PR
+  (this is why work here is committed in separate, purpose-scoped pieces).
+- Every change has a clear, single purpose reflected in its commit message: what changed and why.
+- Write code for the reader, not just for it to work — favor clarity over cleverness, even if
+  more verbose.
+- Enforce consistent style through the linter (`oxlint`, already configured) rather than manual
+  nitpicking, so review focuses on correctness and design.
+- Behavior changes come with tests where feasible, so regressions are caught automatically, not
+  by re-reading the diff later.
+
+### How Claude must apply this
+
+- Default new code and architecture decisions to these two references, the same way the
+  Security baseline is the default for anything security-relevant.
+- Prefer many small, focused commits over one large one (already the working pattern in this
+  project).
+- If a scalability/architecture decision has a real trade-off (e.g. cost vs. horizontal
+  scalability, simplicity vs. Twelve-Factor purity), ask the user rather than picking silently.
+
 ## Mandatory human review of AI-generated code
 
 Any developer who uses Claude (or any other AI assistant) to produce code, config, or
