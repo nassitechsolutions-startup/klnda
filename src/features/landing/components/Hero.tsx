@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from '../../../components/Icon'
+import { Button } from '../../../components/ui/button'
 import { useCountUp } from '../../../hooks/useCountUp'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
@@ -91,28 +92,21 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
                 className="w-full bg-transparent text-body outline-none placeholder:text-ink-subtle"
               />
             </label>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-gradient-brand px-6 py-3 text-body font-semibold text-ink-on-brand shadow-brand transition-transform active:scale-[.96]"
-            >
+            <Button type="submit" size="lg" className="shadow-brand">
               {t('landing.search')}
-            </button>
+            </Button>
           </form>
 
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
-            <a
-              href="/recherche"
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-surface-card px-5 py-2.5 text-body-sm font-semibold text-ink transition-colors hover:border-border-brand"
-            >
-              {t('landing.ctaClient')}
-            </a>
-            <a
-              href="/entreprises"
-              className="inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-body-sm font-semibold text-ink-muted transition-colors hover:border-border-brand hover:text-ink"
-            >
-              {t('landing.ctaPro')}
-              <Icon name="arrow-right" size={16} />
-            </a>
+            <Button asChild variant="outline">
+              <a href="/recherche">{t('landing.ctaClient')}</a>
+            </Button>
+            <Button asChild variant="ghost">
+              <a href="/entreprises">
+                {t('landing.ctaPro')}
+                <Icon name="arrow-right" size={16} />
+              </a>
+            </Button>
           </div>
 
           <div className="mt-9 flex gap-9">

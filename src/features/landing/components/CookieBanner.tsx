@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../components/Icon'
+import { Button } from '../../../components/ui/button'
 
 const STORAGE_KEY = 'klnda:cookie-consent'
 
@@ -34,20 +35,12 @@ export function CookieBanner() {
       </div>
       <p className="mt-3.5 text-body-sm text-ink-muted">{t('cookies.body')}</p>
       <div className="mt-5 flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => respond('accepted')}
-          className="min-h-11.5 flex-1 rounded-md bg-gradient-brand text-body-sm font-semibold text-ink-on-brand shadow-brand-sm"
-        >
+        <Button onClick={() => respond('accepted')} className="min-h-11.5 flex-1">
           {t('cookies.accept')}
-        </button>
-        <button
-          type="button"
-          onClick={() => respond('refused')}
-          className="min-h-11.5 flex-1 rounded-md border border-border-subtle text-body-sm font-semibold text-ink-strong hover:bg-surface-sunken"
-        >
+        </Button>
+        <Button onClick={() => respond('refused')} variant="outline" className="min-h-11.5 flex-1">
           {t('cookies.refuse')}
-        </button>
+        </Button>
       </div>
       <a
         href="/cookies"

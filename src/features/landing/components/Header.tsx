@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
 import { Logo } from '../../../components/Logo'
+import { Button } from '../../../components/ui/button'
 import { useTheme } from '../../../hooks/useTheme'
 
 export function Header() {
@@ -59,18 +60,12 @@ export function Header() {
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
           </button>
-          <a
-            href="/connexion"
-            className="inline-flex items-center rounded-md border border-border-subtle px-4 py-2.5 text-body-sm font-semibold text-ink-strong hover:bg-surface-sunken"
-          >
-            {t('nav.login')}
-          </a>
-          <a
-            href="/recherche"
-            className="inline-flex items-center rounded-md bg-gradient-brand px-4.5 py-2.5 text-body-sm font-semibold text-ink-on-brand shadow-brand-sm transition-transform active:scale-[.97]"
-          >
-            {t('landing.book')}
-          </a>
+          <Button asChild variant="outline" size="sm">
+            <a href="/connexion">{t('nav.login')}</a>
+          </Button>
+          <Button asChild size="sm">
+            <a href="/recherche">{t('landing.book')}</a>
+          </Button>
         </div>
 
         <button
