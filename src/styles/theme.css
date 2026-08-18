@@ -191,10 +191,9 @@
   --duration-ambient: 1200ms;
   --press-scale: .97;
 
-  --gradient-brand: linear-gradient(135deg, var(--color-coral-500) 0%, var(--color-rose-500) 55%, var(--color-rose-600) 100%);
-  --gradient-halo: radial-gradient(60% 60% at 50% 45%, rgba(255, 61, 119, .28) 0%, rgba(242, 83, 107, .14) 45%, rgba(255, 255, 255, 0) 78%);
-  --gradient-page-wash: linear-gradient(180deg, var(--color-rose-50) 0%, var(--color-grey-0) 42%);
-  --gradient-inverse: linear-gradient(160deg, var(--color-grey-900) 0%, #241A20 100%);
+  /* Wider than the visible box (200% background-size, see .animate-gradient in animations.css)
+     so shifting its position reads as color genuinely moving, not just a static diagonal. */
+  --gradient-brand: linear-gradient(135deg, var(--color-coral-500) 0%, var(--color-rose-500) 35%, var(--color-rose-600) 65%, var(--color-coral-500) 100%);
 }
 
 /* Dark theme — values taken from the Landing mockup's own `.d3[data-theme="dark"]` block
@@ -223,19 +222,8 @@
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.65);
   --shadow-xl: 0 32px 80px rgba(0, 0, 0, 0.7);
-
-  --gradient-page-wash: linear-gradient(180deg, #2c0f1c 0%, var(--color-grey-900) 42%);
 }
 
 @utility bg-gradient-brand {
   background-image: var(--gradient-brand);
-}
-@utility bg-gradient-halo {
-  background-image: var(--gradient-halo);
-}
-@utility bg-gradient-page-wash {
-  background-image: var(--gradient-page-wash);
-}
-@utility bg-gradient-inverse {
-  background-image: var(--gradient-inverse);
 }

@@ -34,7 +34,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
               <span className="hero-word-roll flex flex-col">
                 {[...words, words[0]].map((word, i) => (
                   // eslint-disable-next-line react/no-array-index-key -- word list order is fixed content, not a reorderable collection
-                  <span key={i} className="whitespace-nowrap bg-gradient-brand bg-clip-text text-transparent">
+                  <span key={i} className="animate-gradient whitespace-nowrap bg-gradient-brand bg-clip-text text-transparent">
                     {word}
                   </span>
                 ))}

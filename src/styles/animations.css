@@ -106,6 +106,19 @@
   animation-iteration-count: infinite;
 }
 
+/* Living gradient: for small UI (buttons, gradient text) where a full WebGL shader canvas isn't
+   worth it (a page can only sanely run a handful of WebGL contexts at once) but a flat, static
+   gradient still reads as dead. Shifting the background-position across an oversized gradient
+   makes the color visibly drift instead of sitting still. */
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.animate-gradient {
+  background-size: 240% 240%;
+  animation: gradient-shift 6s ease-in-out infinite;
+}
+
 /* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
    carousel — but keep the word rotation and fade (its own comment calls these "low risk"), and
    keep the category/business marquees running too: they're how the rest of that content is
@@ -114,4 +127,5 @@
 @media (prefers-reduced-motion: reduce) {
   .tilt-layer { transform: none !important; }
   .carousel-slide { animation-duration: 30s; }
+  .animate-gradient { animation: none; background-position: 35% 50%; }
 }
