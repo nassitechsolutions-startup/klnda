@@ -15,6 +15,9 @@
     "search": "Rechercher",
     "ctaClient": "Je cherche un RDV",
     "ctaPro": "J’ai une entreprise",
+    "book": "Réserver un RDV",
+    "slotsLabel": "Créneaux · samedi",
+    "toastTitle": "Réservation confirmée",
     "categories": {
       "overline": "Catégories",
       "title": "Ce que les gens réservent"

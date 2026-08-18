@@ -15,6 +15,9 @@
     "search": "Search",
     "ctaClient": "I need an appointment",
     "ctaPro": "I run a business",
+    "book": "Book now",
+    "slotsLabel": "Slots · Saturday",
+    "toastTitle": "Booking confirmed",
     "categories": {
       "overline": "Categories",
       "title": "What people book"
