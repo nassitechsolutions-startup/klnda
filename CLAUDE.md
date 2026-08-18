@@ -12,6 +12,15 @@
 - **Styling**: Tailwind CSS (v4, via `@tailwindcss/vite`) — the default for UI work on this
   project; don't introduce a second styling approach (CSS-in-JS, another CSS framework) without
   asking first.
+- **Component pattern**: shadcn/ui's approach for interactive primitives (Button, Input, and
+  later Dialog/Select/Tabs/Tooltip/etc.) — component source lives in `src/components/ui/`,
+  copied in and fully owned (not an installed styled-component-library dependency), built on
+  Radix UI primitives for accessibility/keyboard/focus behavior, restyled with klnda's own
+  tokens from `src/styles/theme.css` rather than shadcn's default palette. A prebuilt styled
+  library (MUI, Chakra, Ant Design, Mantine) was considered and rejected: they ship their own
+  strong visual identity that would fight the bespoke klnda design system rather than reuse it.
+  `components.json` + the `@/*` path alias are configured so `npx shadcn add <component>` works
+  for pulling in new primitives.
 - **Backend / Auth**: custom Node backend, auth implemented from scratch against Neon (email/password,
   Google OAuth, phone OTP over WhatsApp with SMS fallback, hashed codes, sessions, admin
   temporary-password flow) — per `docs/klnda-spec.md` §6. Firebase Auth was

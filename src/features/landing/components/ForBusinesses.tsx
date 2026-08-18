@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from '../../../components/Icon'
+import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
 import type { ProPoint } from '../data'
 
@@ -59,12 +60,9 @@ export function ForBusinesses({
               ))}
             </div>
 
-            <a
-              href="/entreprises"
-              className="mt-7 inline-flex w-fit items-center gap-2 rounded-md bg-gradient-brand px-6 py-3.5 text-body font-semibold text-ink-on-brand shadow-brand transition-transform active:scale-[.97]"
-            >
-              {t('landing.pro.cta')}
-            </a>
+            <Button asChild size="lg" className="mt-7 w-fit shadow-brand">
+              <a href="/entreprises">{t('landing.pro.cta')}</a>
+            </Button>
           </div>
 
           <div
