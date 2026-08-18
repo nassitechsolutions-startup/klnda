@@ -94,9 +94,9 @@
   transition: transform .5s cubic-bezier(.16, 1, .3, 1);
 }
 
+/* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
+   carousel — but keep the word rotation and fade (its own comment calls these "low risk"). */
 @media (prefers-reduced-motion: reduce) {
   .tilt-layer { transform: none !important; }
   .carousel-slide { animation-duration: 30s; }
-  .hero-word-roll { animation: none; }
-  .reveal { opacity: 1; transform: none; transition: none; }
 }
