@@ -5,6 +5,7 @@ import { useCountUp } from '../../../hooks/useCountUp'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
+import { FluidHeroBackground } from './FluidHeroBackground'
 
 function HeroStatValue({ stat, progress }: { stat: HeroStat; progress: number }) {
   if (stat.value) return <>{stat.value}</>
@@ -27,22 +28,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
 
   return (
     <section className="relative overflow-hidden border-b border-border-subtle bg-surface-sunken py-16 sm:py-24">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-50"
-        style={{
-          backgroundImage:
-            'linear-gradient(var(--color-border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--color-border-subtle) 1px, transparent 1px)',
-          backgroundSize: '72px 72px',
-          maskImage: 'radial-gradient(closest-side at 50% 30%, #000, transparent)',
-        }}
-      />
-      <div
-        className="pointer-events-none absolute -top-[220px] left-1/2 h-[640px] w-[820px] rounded-full blur-[6px]"
-        style={{
-          background: 'radial-gradient(closest-side, rgba(255,61,119,.34), rgba(242,83,107,.12) 55%, transparent 75%)',
-          animation: 'drift 18s ease-in-out infinite',
-        }}
-      />
+      <FluidHeroBackground />
 
       <div className="relative mx-auto grid max-w-(--container-max) items-center gap-14 px-6 lg:grid-cols-2">
         <div ref={textReveal.ref} className={textReveal.className}>
