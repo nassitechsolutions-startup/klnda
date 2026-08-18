@@ -6,6 +6,8 @@ export interface Category {
   icon: string
   label: string
   count: string
+  /** Hue (0-360) driving the per-category oklch accent/tile/wash/glow, matching the mockup. */
+  hue: number
 }
 
 export interface Step {
@@ -34,37 +36,64 @@ export interface Business {
   image: string
 }
 
+export interface HeroStat {
+  /** Numeric target for a count-up stat, or a plain string for a static one (e.g. "2 min"). */
+  target?: number
+  suffix?: string
+  value?: string
+  label: string
+}
+
 type Locale = 'fr' | 'en'
 
-const pexels = (id: number) =>
+export const pexels = (id: number) =>
   `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=900`
+
+const pexelsLarge = (id: number) =>
+  `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=1000`
 
 const categories: Record<Locale, Category[]> = {
   fr: [
-    { icon: 'scissors', label: 'Coiffure', count: '214 salons' },
-    { icon: 'venetian-mask', label: 'Barbier', count: '121 salons' },
-    { icon: 'hand', label: 'Ongles', count: '96 salons' },
-    { icon: 'sparkles', label: 'Institut de beauté', count: '138 lieux' },
-    { icon: 'flower', label: 'Spa & bien-être', count: '62 lieux' },
-    { icon: 'waves', label: 'Massage', count: '54 lieux' },
-    { icon: 'droplets', label: 'Soins capillaires', count: '88 salons' },
-    { icon: 'eye', label: 'Cils & sourcils', count: '73 studios' },
-    { icon: 'stethoscope', label: 'Dermo-esthétique', count: '47 cliniques' },
-    { icon: 'flask-conical', label: 'Cosmétique', count: '31 boutiques' },
+    { icon: 'scissors', label: 'Coiffure', count: '214 salons', hue: 8 },
+    { icon: 'venetian-mask', label: 'Barbier', count: '121 salons', hue: 32 },
+    { icon: 'hand', label: 'Ongles', count: '96 salons', hue: 348 },
+    { icon: 'sparkles', label: 'Institut de beauté', count: '138 lieux', hue: 322 },
+    { icon: 'flower', label: 'Spa & bien-être', count: '62 lieux', hue: 296 },
+    { icon: 'waves', label: 'Massage', count: '54 lieux', hue: 248 },
+    { icon: 'droplets', label: 'Soins capillaires', count: '88 salons', hue: 212 },
+    { icon: 'eye', label: 'Cils & sourcils', count: '73 studios', hue: 178 },
+    { icon: 'stethoscope', label: 'Dermo-esthétique', count: '47 cliniques', hue: 146 },
+    { icon: 'flask-conical', label: 'Cosmétique', count: '31 boutiques', hue: 64 },
   ],
   en: [
-    { icon: 'scissors', label: 'Hair', count: '214 salons' },
-    { icon: 'venetian-mask', label: 'Barber', count: '121 shops' },
-    { icon: 'hand', label: 'Nails', count: '96 salons' },
-    { icon: 'sparkles', label: 'Beauty studio', count: '138 places' },
-    { icon: 'flower', label: 'Spa & wellness', count: '62 places' },
-    { icon: 'waves', label: 'Massage', count: '54 places' },
-    { icon: 'droplets', label: 'Hair treatments', count: '88 salons' },
-    { icon: 'eye', label: 'Lashes & brows', count: '73 studios' },
-    { icon: 'stethoscope', label: 'Skin & aesthetics', count: '47 clinics' },
-    { icon: 'flask-conical', label: 'Cosmetics', count: '31 shops' },
+    { icon: 'scissors', label: 'Hair', count: '214 salons', hue: 8 },
+    { icon: 'venetian-mask', label: 'Barber', count: '121 shops', hue: 32 },
+    { icon: 'hand', label: 'Nails', count: '96 salons', hue: 348 },
+    { icon: 'sparkles', label: 'Beauty studio', count: '138 places', hue: 322 },
+    { icon: 'flower', label: 'Spa & wellness', count: '62 places', hue: 296 },
+    { icon: 'waves', label: 'Massage', count: '54 places', hue: 248 },
+    { icon: 'droplets', label: 'Hair treatments', count: '88 salons', hue: 212 },
+    { icon: 'eye', label: 'Lashes & brows', count: '73 studios', hue: 178 },
+    { icon: 'stethoscope', label: 'Skin & aesthetics', count: '47 clinics', hue: 146 },
+    { icon: 'flask-conical', label: 'Cosmetics', count: '31 shops', hue: 64 },
   ],
 }
+
+// Icon + image used per hero-carousel slide — not always the same icon as the matching
+// category tile (e.g. slide 2 uses "users" while the Barbier category tile uses
+// "venetian-mask"). Reproduced as-is from the mockup rather than "fixed" for consistency.
+const heroCarouselIconsAndImages: { icon: string; image: string }[] = [
+  { icon: 'scissors', image: pexelsLarge(3065171) },
+  { icon: 'users', image: pexelsLarge(1570807) },
+  { icon: 'hand', image: pexelsLarge(887352) },
+  { icon: 'sparkles', image: pexelsLarge(3985360) },
+  { icon: 'flower', image: pexelsLarge(6663368) },
+  { icon: 'waves', image: pexelsLarge(3757942) },
+  { icon: 'droplets', image: pexelsLarge(3993449) },
+  { icon: 'eye', image: pexelsLarge(2035214) },
+  { icon: 'stethoscope', image: pexelsLarge(5069432) },
+  { icon: 'flask-conical', image: pexelsLarge(6621462) },
+]
 
 const steps: Record<Locale, Step[]> = {
   fr: [
@@ -79,6 +108,9 @@ const steps: Record<Locale, Step[]> = {
   ],
 }
 
+/** Fixed hue per step index (not per-locale), matching the mockup's `[8, 344, 34]`. */
+export const stepHues = [8, 344, 34]
+
 const proPoints: Record<Locale, ProPoint[]> = {
   fr: [
     { icon: 'calendar-days', text: 'Agenda jour et semaine en temps réel' },
@@ -91,6 +123,28 @@ const proPoints: Record<Locale, ProPoint[]> = {
     { icon: 'users', text: 'New clients from the marketplace' },
   ],
 }
+
+const kpis: Record<Locale, { label: string; value: string }[]> = {
+  fr: [
+    { label: 'Cette semaine', value: '128' },
+    { label: 'No-shows', value: '−31%' },
+    { label: 'Remplissage', value: '82%' },
+  ],
+  en: [
+    { label: 'This week', value: '128' },
+    { label: 'No-shows', value: '−31%' },
+    { label: 'Fill rate', value: '82%' },
+  ],
+}
+
+// Demo agenda rows for the dashboard mock — kept in French in both locales, matching the
+// mockup (client names/services aren't translated there either).
+const agenda = [
+  { time: '09:00', name: 'Aïcha N.', service: 'Tresses · 120 min' },
+  { time: '11:30', name: 'Serge M.', service: 'Coupe · 30 min' },
+  { time: '14:00', name: 'Laure T.', service: 'Manucure · 45 min' },
+  { time: '16:15', name: 'Ngo B.', service: 'Soin visage · 60 min' },
+]
 
 const trust: Record<Locale, TrustPoint[]> = {
   fr: [
@@ -132,12 +186,34 @@ const businesses: Record<Locale, Business[]> = {
   ],
 }
 
+const heroStats: Record<Locale, HeroStat[]> = {
+  fr: [
+    { target: 680, suffix: '+', label: 'entreprises' },
+    { target: 31, suffix: '%', label: 'no-shows en moins' },
+    { value: '2 min', label: 'pour réserver' },
+  ],
+  en: [
+    { target: 680, suffix: '+', label: 'businesses' },
+    { target: 31, suffix: '%', label: 'fewer no-shows' },
+    { value: '2 min', label: 'to book' },
+  ],
+}
+
+/** Fixed demo time slots for the hero's floating slots card; index 3 (14:00) is "selected". */
+export const heroSlots = ['09:00', '10:30', '12:00', '14:00', '15:30', '17:00']
+export const heroSelectedSlotIndex = 3
+
 export function getLandingData(locale: Locale) {
+  const cats = categories[locale]
   return {
-    categories: categories[locale],
+    categories: cats,
+    heroSlides: heroCarouselIconsAndImages.map((slide, i) => ({ ...slide, label: cats[i].label })),
     steps: steps[locale],
     proPoints: proPoints[locale],
+    kpis: kpis[locale],
+    agenda,
     trust: trust[locale],
     businesses: businesses[locale],
+    heroStats: heroStats[locale],
   }
 }
