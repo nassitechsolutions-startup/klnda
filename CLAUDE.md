@@ -137,6 +137,45 @@ recognized references:
 - If a scalability/architecture decision has a real trade-off (e.g. cost vs. horizontal
   scalability, simplicity vs. Twelve-Factor purity), ask the user rather than picking silently.
 
+## Testing baseline: everything must be testable
+
+All code in this project must be written to be testable, and **unit and integration tests are
+mandatory for any new logic, not optional**. This follows two references, chosen for consistency
+with the baselines above:
+
+- **Software Engineering at Google — testing chapters** — free online at
+  https://abseil.io/resources/swe-book — source of the "test sizes" model (small/unit,
+  medium/integration, large/e2e) used below. Consistent with the Google Engineering Practices
+  already adopted.
+- **Testing Library Guiding Principles** — https://testing-library.com/docs/guiding-principles/
+  — "The more your tests resemble the way your software is used, the more confidence they can
+  give you." Governs how React components are tested (behavior, not implementation details).
+- **Firebase Local Emulator Suite** — https://firebase.google.com/docs/emulator-suite — required
+  for any test that touches Auth/Firestore/Functions, so tests never run against real Firebase
+  projects or production data.
+
+### Test types required in this project
+
+- **Unit tests (small)** — pure functions, hooks, isolated logic. Runner: Vitest.
+- **Component tests** — React components rendered and interacted with via React Testing Library,
+  asserting on what a user would see/do, never on internal implementation details.
+- **Integration tests (medium)** — behavior across a real boundary: a component wired to Firebase
+  Auth/Firestore via the Local Emulator Suite, or a data-access function against Neon (a
+  disposable test database or a throwaway Neon branch) — not mocked into meaninglessness.
+- **End-to-end tests (large)** — reserved for critical user flows once there's enough surface to
+  justify them (e.g. Playwright). Not required from day one, but the app must be built so adding
+  them later isn't blocked.
+
+### How Claude must apply this
+
+- No new function, hook, component, Firebase Security Rule, or Neon query ships without at least
+  one test exercising it — the only exception is pure markup/styling with no logic.
+- Favor testable design by default: pure functions for business logic, dependency injection for
+  Firebase/Neon clients, so tests can substitute fakes/emulators instead of hitting real services.
+- Tests for new behavior land in the same commit/PR as that behavior, never as a "follow-up".
+- Tests run in CI (see the `CI` workflow) on every push and PR to `main`; a red test blocks merge
+  the same way a failed build does.
+
 ## Mandatory human review of AI-generated code
 
 Any developer who uses Claude (or any other AI assistant) to produce code, config, or
@@ -152,3 +191,15 @@ responsibility for the code they submit:
   never merge code you can't explain yourself.
 - The developer who commits AI-assisted code remains accountable for it, the same as for any
   other code they write.
+
+## Git workflow: `main` is protected
+
+`main` requires a pull request for every change — direct pushes are blocked, including for
+repo admins. No separate approval is required (the project is currently solo), but the CI
+workflow (lint + build + test) must pass before a PR can be merged.
+
+- Claude works on a feature branch (e.g. `feat/...`, `fix/...`, `docs/...`), commits there in
+  small, focused pieces per the Google Engineering Practices baseline above, then pushes the
+  branch and opens a PR — never attempts a direct push to `main`.
+- The PR merges once CI is green; the user decides whether they merge it themselves or ask
+  Claude to.
