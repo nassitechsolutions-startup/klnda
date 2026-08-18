@@ -1,16 +1,24 @@
 # klnda
 
-> **À propos de ce fichier** : ce document est réservé aux développeurs travaillant sur ce
-> projet assistés par Claude (Claude Code / IA). Il est chargé automatiquement par Claude au
-> début de chaque session sur ce dépôt et fixe les règles que l'IA doit suivre — stack du
-> projet, baseline de sécurité obligatoire, et comportement attendu en cas de doute. Ce n'est
-> pas une documentation utilisateur ni un guide d'installation classique.
+> **About this file**: this document is for developers working on this project with Claude's
+> help (Claude Code / AI assistance). It is loaded automatically by Claude at the start of every
+> session on this repo and sets the rules the AI must follow — project stack, mandatory security
+> baseline, coding language, and expected behavior when in doubt. This is not end-user
+> documentation or an installation guide.
 
 ## Stack
 
 - **Frontend**: React + TypeScript + Vite
 - **Backend / Auth**: Firebase (Authentication, and likely Functions/Hosting as the project grows)
 - **Database**: Neon (Postgres 18, AWS `eu-central-1`)
+
+## Language: English only in code
+
+All code must be written in English — variable/function/class names, comments, docstrings,
+commit messages, log messages, error messages returned by the code, and code-level documentation
+(READMEs under `src/`, JSDoc, etc.). This applies regardless of the language used in conversation
+with the user. User-facing UI text is the only exception, and only once the project defines an
+i18n/localization strategy — until then, default UI copy is also English.
 
 ## Security baseline: OWASP ASVS Level 3 — mandatory, project-wide
 
