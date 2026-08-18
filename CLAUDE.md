@@ -76,3 +76,19 @@ Reference: https://github.com/OWASP/ASVS (v5.0.0)
 This document sets the code-level target. Some ASVS L3 requirements are organizational (audits,
 formal pen tests) rather than something a single code change can satisfy — those get flagged to
 the user rather than silently marked done.
+
+## Mandatory human review of AI-generated code
+
+Any developer who uses Claude (or any other AI assistant) to produce code, config, or
+infrastructure changes for this project **must review that output line by line** before
+committing or merging it. AI assistance does not replace a developer's understanding and
+responsibility for the code they submit:
+
+- Do not accept a diff you have not read and understood in full, no matter how small it looks.
+- Pay particular attention to anything touching authentication, authorization, Firebase Security
+  Rules, Neon/Postgres queries, secrets/config, and dependencies — this is exactly where an
+  unreviewed AI mistake becomes a security incident under the ASVS L3 bar set above.
+- If something in the AI's output isn't understood, ask the AI to explain it before merging —
+  never merge code you can't explain yourself.
+- The developer who commits AI-assisted code remains accountable for it, the same as for any
+  other code they write.
