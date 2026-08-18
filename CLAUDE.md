@@ -192,14 +192,21 @@ responsibility for the code they submit:
 - The developer who commits AI-assisted code remains accountable for it, the same as for any
   other code they write.
 
-## Git workflow: `main` is protected
+## Git workflow: `main` goes through PRs, by discipline
 
-`main` requires a pull request for every change — direct pushes are blocked, including for
-repo admins. No separate approval is required (the project is currently solo), but the CI
-workflow (lint + build + test) must pass before a PR can be merged.
+Every change to `main` goes through a feature branch + pull request, gated on green CI
+(lint + build + test). No separate approval is required (the project is currently solo).
+
+Note: this is currently **enforced by discipline, not by GitHub**. `klnda` is a private repo
+on an organization's Free plan, and GitHub only offers branch protection rules on private repos
+starting at the Team plan — attempting to enable it returns a 404. If the org upgrades to Team
+(or the repo ever needs to go public), turn on branch protection on `main` (require PR, require
+the `Lint, build, test` status check, `enforce_admins: true`) to make this a hard technical
+block instead of a followed convention.
 
 - Claude works on a feature branch (e.g. `feat/...`, `fix/...`, `docs/...`), commits there in
   small, focused pieces per the Google Engineering Practices baseline above, then pushes the
-  branch and opens a PR — never attempts a direct push to `main`.
+  branch and opens a PR — Claude does not push directly to `main`, even though nothing currently
+  blocks it from doing so technically.
 - The PR merges once CI is green; the user decides whether they merge it themselves or ask
   Claude to.
