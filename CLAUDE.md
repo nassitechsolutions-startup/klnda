@@ -1,5 +1,11 @@
 # klnda
 
+> **À propos de ce fichier** : ce document est réservé aux développeurs travaillant sur ce
+> projet assistés par Claude (Claude Code / IA). Il est chargé automatiquement par Claude au
+> début de chaque session sur ce dépôt et fixe les règles que l'IA doit suivre — stack du
+> projet, baseline de sécurité obligatoire, et comportement attendu en cas de doute. Ce n'est
+> pas une documentation utilisateur ni un guide d'installation classique.
+
 ## Stack
 
 - **Frontend**: React + TypeScript + Vite
