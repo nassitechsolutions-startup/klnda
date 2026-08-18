@@ -12,8 +12,20 @@
 - **Styling**: Tailwind CSS (v4, via `@tailwindcss/vite`) — the default for UI work on this
   project; don't introduce a second styling approach (CSS-in-JS, another CSS framework) without
   asking first.
-- **Backend / Auth**: Firebase (Authentication, and likely Functions/Hosting as the project grows)
+- **Backend / Auth**: custom Node backend, auth implemented from scratch against Neon (email/password,
+  Google OAuth, phone OTP over WhatsApp with SMS fallback, hashed codes, sessions, admin
+  temporary-password flow) — per `handoff-claude-code/klnda-spec.md` §6. Firebase Auth was
+  evaluated and rejected: its built-in flows don't cover custom WhatsApp/SMS OTP, hashed codes,
+  or admin-issued temporary passwords, so building auth ourselves on Neon was the closer fit and
+  keeps everything reviewable under the ASVS L3 bar below. Object storage for KYC documents
+  (RCCM/NIU uploads) is still an open choice — decide it before the KYC/onboarding phase.
 - **Database**: Neon (Postgres 18, AWS `eu-central-1`)
+- **Product spec**: `handoff-claude-code/klnda-spec.md` (imported from the Claude Design project)
+  is the normative source for business logic, DB schema, and copy — when it conflicts with a
+  mockup, the spec wins; where the spec is silent, the mockup (`*.dc.html` files) is authoritative.
+- **i18n**: French is the default locale, English is fully supported (`users.locale`); this
+  supersedes the general "default UI copy is English" fallback below — UI copy for this product
+  ships in both languages from the start.
 
 ## Language: English only in code
 
