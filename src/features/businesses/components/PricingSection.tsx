@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AuroraBackground } from '@/components/AuroraBackground'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { formatFcfa } from '@/lib/currency'
@@ -41,8 +42,10 @@ function PlanCard({
         }
       }}
       className={cn(
-        'relative cursor-pointer rounded-3xl border p-7.5 shadow-sm transition-shadow hover:shadow-lg',
-        selected ? 'border-rose-500 bg-surface-brand-soft' : 'border-border-subtle bg-surface-card',
+        'relative cursor-pointer rounded-3xl border p-7.5 shadow-sm transition-shadow duration-300 hover:shadow-[0_28px_56px_-16px_rgba(255,61,119,0.4)]',
+        selected
+          ? 'border-rose-500 bg-surface-brand-soft shadow-[0_20px_44px_-16px_rgba(255,61,119,0.32)]'
+          : 'border-border-subtle bg-surface-card',
       )}
     >
       {badge && (
@@ -94,51 +97,54 @@ export function PricingSection({
   const saved = PRICING.monthlyFcfa * 12 - PRICING.yearlyFcfa
 
   return (
-    <section id="tarifs" className="mx-auto max-w-(--container-max) px-6 py-20">
-      <div className="text-center">
-        <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('businesses.priceOverline')}</p>
-        <h2 className="mt-3 font-display text-h1 font-semibold tracking-tight text-ink-strong">
-          {t('businesses.priceTitle')}
-        </h2>
-        <p className="mx-auto mt-2.5 max-w-[52ch] text-body-lg text-ink-muted">{t('businesses.priceSub')}</p>
-      </div>
-
-      <div ref={reveal.ref} className={`${reveal.className} mx-auto mt-9 grid max-w-220 gap-5 sm:grid-cols-2`}>
-        <PlanCard
-          title={t('businesses.monthly')}
-          price={formatFcfa(PRICING.monthlyFcfa)}
-          priceUnit={t('businesses.perMonth')}
-          note={t('businesses.noCommit')}
-          features={featuresMonthly}
-          selected={plan === 'monthly'}
-          onSelect={() => setPlan('monthly')}
-        />
-        <PlanCard
-          title={t('businesses.yearly')}
-          price={formatFcfa(PRICING.yearlyFcfa)}
-          priceUnit={t('businesses.perYear')}
-          note={t('businesses.savingLine', { amount: formatFcfa(saved) })}
-          noteClassName="text-rose-500"
-          features={featuresYearly}
-          selected={plan === 'yearly'}
-          onSelect={() => setPlan('yearly')}
-          badge={`−${PRICING.discountPercent}%`}
-        />
-      </div>
-
-      <div className="mx-auto mt-5 flex max-w-220 flex-col items-center gap-4 rounded-2xl border border-border-subtle bg-surface-sunken p-5.5 sm:flex-row">
-        <span className="grid size-10.5 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
-          <Icon name="sparkles" size={20} />
-        </span>
-        <div className="flex-1 text-center sm:text-left">
-          <div className="font-semibold text-ink-strong">{t('businesses.trialTitle', { days: PRICING.trialDays })}</div>
-          <div className="text-body-sm text-ink-muted">{t('businesses.trialBody')}</div>
+    <section id="tarifs" className="relative overflow-hidden">
+      <AuroraBackground />
+      <div className="relative mx-auto max-w-(--container-max) px-6 py-20">
+        <div className="text-center">
+          <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('businesses.priceOverline')}</p>
+          <h2 className="mt-3 font-display text-h1 font-semibold tracking-tight text-ink-strong">
+            {t('businesses.priceTitle')}
+          </h2>
+          <p className="mx-auto mt-2.5 max-w-[52ch] text-body-lg text-ink-muted">{t('businesses.priceSub')}</p>
         </div>
-        <Button asChild className="shrink-0">
-          <a href="/connexion">{t('landing.pro.cta')}</a>
-        </Button>
+
+        <div ref={reveal.ref} className={`${reveal.className} mx-auto mt-9 grid max-w-220 gap-5 sm:grid-cols-2`}>
+          <PlanCard
+            title={t('businesses.monthly')}
+            price={formatFcfa(PRICING.monthlyFcfa)}
+            priceUnit={t('businesses.perMonth')}
+            note={t('businesses.noCommit')}
+            features={featuresMonthly}
+            selected={plan === 'monthly'}
+            onSelect={() => setPlan('monthly')}
+          />
+          <PlanCard
+            title={t('businesses.yearly')}
+            price={formatFcfa(PRICING.yearlyFcfa)}
+            priceUnit={t('businesses.perYear')}
+            note={t('businesses.savingLine', { amount: formatFcfa(saved) })}
+            noteClassName="text-rose-500"
+            features={featuresYearly}
+            selected={plan === 'yearly'}
+            onSelect={() => setPlan('yearly')}
+            badge={`−${PRICING.discountPercent}%`}
+          />
+        </div>
+
+        <div className="mx-auto mt-5 flex max-w-220 flex-col items-center gap-4 rounded-2xl border border-border-subtle bg-surface-card p-5.5 shadow-[0_18px_40px_-20px_rgba(255,61,119,0.35)] sm:flex-row">
+          <span className="grid size-10.5 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
+            <Icon name="sparkles" size={20} />
+          </span>
+          <div className="flex-1 text-center sm:text-left">
+            <div className="font-semibold text-ink-strong">{t('businesses.trialTitle', { days: PRICING.trialDays })}</div>
+            <div className="text-body-sm text-ink-muted">{t('businesses.trialBody')}</div>
+          </div>
+          <Button asChild className="shrink-0">
+            <a href="/connexion">{t('landing.pro.cta')}</a>
+          </Button>
+        </div>
+        <p className="mt-3.5 text-center font-mono text-caption text-ink-muted">{t('businesses.payNote')}</p>
       </div>
-      <p className="mt-3.5 text-center font-mono text-caption text-ink-muted">{t('businesses.payNote')}</p>
     </section>
   )
 }
