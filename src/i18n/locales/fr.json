@@ -39,6 +39,70 @@
       "all": "Tout voir"
     }
   },
+  "booking": {
+    "notFound": {
+      "title": "Cette page n'existe pas",
+      "body": "Le lien de réservation demandé est invalide ou n'est plus actif.",
+      "home": "Retour à l'accueil"
+    },
+    "badge": "Prend des réservations",
+    "steps": ["Service", "Créneau", "Détails"],
+    "service": {
+      "title": "Que réservez-vous ?",
+      "free": "Gratuit"
+    },
+    "time": {
+      "title": "Choisissez un créneau",
+      "previousMonth": "Mois précédent",
+      "nextMonth": "Mois suivant",
+      "dow": {
+        "mon": "L",
+        "tue": "M",
+        "wed": "M",
+        "thu": "J",
+        "fri": "V",
+        "sat": "S",
+        "sun": "D"
+      }
+    },
+    "details": {
+      "title": "Vos coordonnées",
+      "firstName": "Prénom",
+      "firstNamePlaceholder": "Léa",
+      "lastName": "Nom",
+      "lastNamePlaceholder": "Ngo",
+      "email": "E-mail",
+      "emailPlaceholder": "lea@exemple.cm",
+      "emailHint": "La confirmation et les rappels arrivent ici.",
+      "mobile": "Mobile",
+      "mobilePlaceholder": "+237 6 XX XX XX XX",
+      "mobileHint": "Pour le rappel par SMS. Facultatif.",
+      "notes": "Autre chose à préciser ?",
+      "notesPlaceholder": "Allergies, préférences, stationnement…",
+      "reminder": "M'envoyer un rappel 1 heure avant"
+    },
+    "nav": {
+      "back": "Retour",
+      "continue": "Continuer",
+      "confirm": "Confirmer la réservation"
+    },
+    "summary": {
+      "title": "Votre réservation",
+      "service": "Service",
+      "duration": "Durée",
+      "when": "Quand",
+      "notPicked": "Pas encore choisi",
+      "total": "Total",
+      "cancellation": "Annulation gratuite jusqu'à 24 heures avant le rendez-vous."
+    },
+    "confirmation": {
+      "title": "C'est réservé.",
+      "body": "{{service}} · {{when}}. La confirmation et le rappel arrivent par SMS.",
+      "again": "Réserver à nouveau",
+      "addToCalendar": "Ajouter à mon agenda"
+    },
+    "poweredBy": "Propulsé par"
+  },
   "cookies": {
     "title": "Cookies",
     "body": "klnda utilise des cookies pour faire fonctionner la réservation et comprendre quelles pages vous aident à trouver un rendez-vous plus vite. Cela nous sert uniquement à améliorer votre expérience.",
