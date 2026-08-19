@@ -1,21 +1,11 @@
 import { useTranslation } from 'react-i18next'
+import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
-import { useCountUp } from '../../../hooks/useCountUp'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
-
-function HeroStatValue({ stat, progress }: { stat: HeroStat; progress: number }) {
-  if (stat.value) return <>{stat.value}</>
-  const current = Math.round((stat.target ?? 0) * progress)
-  return (
-    <>
-      {current}
-      {stat.suffix}
-    </>
-  )
-}
+import { FluidHeroBackground } from './FluidHeroBackground'
 
 export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; image: string; label: string }[]; heroStats: HeroStat[] }) {
   const { t } = useTranslation()
@@ -23,26 +13,10 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
   const textReveal = useReveal<HTMLDivElement>()
   const visualReveal = useReveal<HTMLDivElement>()
   const tilt = useTilt()
-  const countProgress = useCountUp()
 
   return (
     <section className="relative overflow-hidden border-b border-border-subtle bg-surface-sunken py-16 sm:py-24">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-50"
-        style={{
-          backgroundImage:
-            'linear-gradient(var(--color-border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--color-border-subtle) 1px, transparent 1px)',
-          backgroundSize: '72px 72px',
-          maskImage: 'radial-gradient(closest-side at 50% 30%, #000, transparent)',
-        }}
-      />
-      <div
-        className="pointer-events-none absolute -top-[220px] left-1/2 h-[640px] w-[820px] rounded-full blur-[6px]"
-        style={{
-          background: 'radial-gradient(closest-side, rgba(255,61,119,.34), rgba(242,83,107,.12) 55%, transparent 75%)',
-          animation: 'drift 18s ease-in-out infinite',
-        }}
-      />
+      <FluidHeroBackground />
 
       <div className="relative mx-auto grid max-w-(--container-max) items-center gap-14 px-6 lg:grid-cols-2">
         <div ref={textReveal.ref} className={textReveal.className}>
@@ -60,7 +34,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
               <span className="hero-word-roll flex flex-col">
                 {[...words, words[0]].map((word, i) => (
                   // eslint-disable-next-line react/no-array-index-key -- word list order is fixed content, not a reorderable collection
-                  <span key={i} className="whitespace-nowrap bg-gradient-brand bg-clip-text text-transparent">
+                  <span key={i} className="animate-gradient whitespace-nowrap bg-gradient-brand bg-clip-text text-transparent">
                     {word}
                   </span>
                 ))}
@@ -113,7 +87,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
             {heroStats.map((stat) => (
               <div key={stat.label}>
                 <div className="font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">
-                  <HeroStatValue stat={stat} progress={countProgress} />
+                  {stat.value ?? <CountUp target={stat.target ?? 0} prefix={stat.prefix} suffix={stat.suffix} />}
                 </div>
                 <div className="mt-0.5 font-mono text-caption uppercase tracking-[.08em] text-ink-muted">
                   {stat.label}

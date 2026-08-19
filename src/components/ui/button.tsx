@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'rounded-md bg-gradient-brand text-ink-on-brand shadow-brand-sm transition-transform active:scale-[.97] hover:shadow-brand',
+          'animate-gradient rounded-md bg-gradient-brand text-ink-on-brand shadow-brand-sm transition-transform active:scale-[.97] hover:shadow-brand',
         outline:
           'rounded-md border border-border bg-surface-card text-ink-strong hover:border-border-brand',
         ghost: 'rounded-md text-ink-muted hover:text-ink-strong',

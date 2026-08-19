@@ -94,9 +94,38 @@
   transition: transform .5s cubic-bezier(.16, 1, .3, 1);
 }
 
+/* Infinite marquee scroll (Categories, PopularBusinesses): the track is duplicated in the DOM,
+   so scrolling exactly -50% loops seamlessly back to the start. */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation-name: marquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* Living gradient: for small UI (buttons, gradient text) where a full WebGL shader canvas isn't
+   worth it (a page can only sanely run a handful of WebGL contexts at once) but a flat, static
+   gradient still reads as dead. Shifting the background-position across an oversized gradient
+   makes the color visibly drift instead of sitting still. */
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.animate-gradient {
+  background-size: 240% 240%;
+  animation: gradient-shift 6s ease-in-out infinite;
+}
+
 /* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
-   carousel — but keep the word rotation and fade (its own comment calls these "low risk"). */
+   carousel — but keep the word rotation and fade (its own comment calls these "low risk"), and
+   keep the category/business marquees running too: they're how the rest of that content is
+   ever seen, not ambient decoration, so pausing them would hide content rather than protect
+   comfort. Only the depth/parallax-heavy effects are cut here. */
 @media (prefers-reduced-motion: reduce) {
   .tilt-layer { transform: none !important; }
   .carousel-slide { animation-duration: 30s; }
+  .animate-gradient { animation: none; background-position: 35% 50%; }
 }
