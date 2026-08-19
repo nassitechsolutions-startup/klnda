@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { useTheme } from '../../../hooks/useTheme'
+import { useTheme } from '@/hooks/useTheme'
 
 // Cursor-reactive WebGL background: a domain-warped simplex-noise flow field, in the klnda
 // rose/coral palette, with a swirl distortion centered on the pointer — no camera/scene graph,

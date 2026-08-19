@@ -5,7 +5,7 @@ import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
-import { FluidHeroBackground } from './FluidHeroBackground'
+import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 
 export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; image: string; label: string }[]; heroStats: HeroStat[] }) {
   const { t } = useTranslation()
