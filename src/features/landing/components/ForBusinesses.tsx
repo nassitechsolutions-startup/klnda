@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
 import type { DashboardKpi, ProPoint } from '../data'
-import { FluidHeroBackground } from './FluidHeroBackground'
+import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 
 interface DashboardAgendaRow {
   time: string

@@ -39,6 +39,70 @@
       "all": "See all"
     }
   },
+  "booking": {
+    "notFound": {
+      "title": "This page doesn't exist",
+      "body": "The booking link you followed is invalid or no longer active.",
+      "home": "Back to home"
+    },
+    "badge": "Taking bookings",
+    "steps": ["Service", "Time", "Details"],
+    "service": {
+      "title": "What are you booking?",
+      "free": "Free"
+    },
+    "time": {
+      "title": "Pick a time",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "dow": {
+        "mon": "M",
+        "tue": "T",
+        "wed": "W",
+        "thu": "T",
+        "fri": "F",
+        "sat": "S",
+        "sun": "S"
+      }
+    },
+    "details": {
+      "title": "Your details",
+      "firstName": "First name",
+      "firstNamePlaceholder": "Léa",
+      "lastName": "Last name",
+      "lastNamePlaceholder": "Ngo",
+      "email": "Email",
+      "emailPlaceholder": "lea@example.cm",
+      "emailHint": "Confirmation and reminders go here.",
+      "mobile": "Mobile",
+      "mobileHint": "For the SMS reminder. Optional.",
+      "mobilePlaceholder": "+237 6 XX XX XX XX",
+      "notes": "Anything we should know?",
+      "notesPlaceholder": "Allergies, preferences, parking…",
+      "reminder": "Text me a reminder 1 hour before"
+    },
+    "nav": {
+      "back": "Back",
+      "continue": "Continue",
+      "confirm": "Confirm booking"
+    },
+    "summary": {
+      "title": "Your booking",
+      "service": "Service",
+      "duration": "Duration",
+      "when": "When",
+      "notPicked": "Not picked",
+      "total": "Total",
+      "cancellation": "Free to cancel up to 24 hours before the appointment."
+    },
+    "confirmation": {
+      "title": "You're booked.",
+      "body": "{{service}} · {{when}}. The confirmation and reminder are sent by SMS.",
+      "again": "Book another",
+      "addToCalendar": "Add to calendar"
+    },
+    "poweredBy": "Powered by"
+  },
   "cookies": {
     "title": "Cookies",
     "body": "klnda uses cookies to make booking work and to understand which pages help you find an appointment faster. This is used only to improve your experience.",

@@ -1,7 +1,7 @@
 import { Icon, type IconName } from '../../../components/Icon'
 import { useReveal } from '../../../hooks/useReveal'
 import type { TrustPoint } from '../data'
-import { FluidHeroBackground } from './FluidHeroBackground'
+import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 
 function TrustCard({ point }: { point: TrustPoint }) {
   const reveal = useReveal<HTMLLIElement>()
