@@ -39,6 +39,54 @@
       "all": "See all"
     }
   },
+  "search": {
+    "whatPlaceholder": "What service? (hair, braids…)",
+    "wherePlaceholder": "Where? (city / area)",
+    "search": "Search",
+    "activeFilters": "Active filters",
+    "removeFilter": "Remove filter: {{label}}",
+    "clearAll": "Clear all",
+    "near": "around",
+    "wholeCameroon": "Cameroon",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "listTab": "List",
+    "mapTab": "Map",
+    "availability": {
+      "any": "Any time",
+      "today": "Today",
+      "week": "This week"
+    },
+    "sort": {
+      "label": "Sort",
+      "prox": "Distance",
+      "rel": "Relevance",
+      "az": "Name A-Z"
+    },
+    "results": {
+      "book": "Book",
+      "count_one": "{{count}} business found",
+      "count_other": "{{count}} businesses found",
+      "loadMore": "Load more",
+      "endOfList": "End of results"
+    },
+    "empty": {
+      "title": "No business matches.",
+      "body": "Nothing for these filters in Douala. Try widening your search or removing a filter.",
+      "clearFilters": "Remove filters",
+      "widen": "Widen to all Cameroon"
+    },
+    "error": {
+      "title": "Connection lost.",
+      "body": "Could not load results. Check your connection and try again.",
+      "retry": "Try again"
+    },
+    "map": {
+      "loading": "Loading map",
+      "captionArea": "{{city}} · {{count}} areas",
+      "captionWide": "{{city}} · {{count}} places"
+    }
+  },
   "booking": {
     "notFound": {
       "title": "This page doesn't exist",

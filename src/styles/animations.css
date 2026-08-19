@@ -119,6 +119,41 @@
   animation: gradient-shift 6s ease-in-out infinite;
 }
 
+/* Search results page: loading skeletons, spinners, and map pins — ported from the
+   "Search - Tech.dc.html" mockup's own <style> block. */
+@keyframes shimmer {
+  0% { background-position: -320px 0; }
+  100% { background-position: 320px 0; }
+}
+.animate-shimmer {
+  background-image: linear-gradient(90deg, var(--color-grey-100) 25%, var(--color-grey-200) 50%, var(--color-grey-100) 75%);
+  background-size: 320px 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+[data-theme='dark'] .animate-shimmer {
+  background-image: linear-gradient(90deg, var(--color-surface-sunken) 25%, var(--color-border) 50%, var(--color-surface-sunken) 75%);
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+.animate-spin-slow {
+  animation: spin-slow .8s linear infinite;
+}
+@keyframes pin-pop {
+  from { transform: translate(-50%, -100%) scale(.6); opacity: 0; }
+  to { transform: translate(-50%, -100%) scale(1); opacity: 1; }
+}
+.animate-pin-pop {
+  animation: pin-pop .25s cubic-bezier(.16, 1, .3, 1);
+}
+@keyframes map-ping {
+  0% { transform: translate(-50%, -50%) scale(.6); opacity: .6; }
+  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+}
+.animate-map-ping {
+  animation: map-ping 1.8s ease-out infinite;
+}
+
 /* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
    carousel — but keep the word rotation and fade (its own comment calls these "low risk"), and
    keep the category/business marquees running too: they're how the rest of that content is
