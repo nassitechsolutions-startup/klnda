@@ -39,6 +39,58 @@
       "all": "See all"
     }
   },
+  "staticPages": {
+    "support": "Support",
+    "forPros": "Businesses",
+    "contactUs": "Contact us",
+    "tabs": {
+      "contact": "Contact",
+      "faq": "FAQ",
+      "help": "Business help",
+      "cgu": "Terms",
+      "privacy": "Privacy",
+      "cookies": "Cookies"
+    },
+    "contact": {
+      "title": "Write to us",
+      "sub": "A question about a booking, an account or an invoice? Write to us — we answer within 24 working hours.",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "fieldName": "Name",
+      "fieldEmail": "Email",
+      "fieldMessage": "Message",
+      "placeholderName": "Aïcha Ngo",
+      "placeholderEmail": "you@example.cm",
+      "placeholderMessage": "Describe your request in a few lines.",
+      "privacyNote": "Your details are used only to reply to you.",
+      "send": "Send message",
+      "sending": "Sending…",
+      "sentTitle": "Message sent.",
+      "sentBody": "We reply to the address you gave within 24 working hours.",
+      "sendAnother": "Write another message",
+      "adminNote": "These details are editable from Admin › Settings › Public contact info."
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "sub": "The essentials on booking, cancelling and business accounts."
+    },
+    "help": {
+      "title": "Business help",
+      "sub": "The short guide to getting your business online and taking your first bookings.",
+      "topics": "Common topics",
+      "ctaTitle": "Not finding it?",
+      "ctaBody": "Support answers business accounts within 24 working hours."
+    },
+    "legal": {
+      "overline": "Legal",
+      "updated": "Updated",
+      "updatedDate": "Jul 14, 2026",
+      "onThisPage": "On this page",
+      "contactLine": "A question about this document? Write to us.",
+      "placeholderNote": "Sample content — replace with the final legal text before going live."
+    }
+  },
   "businesses": {
     "trialBadge": "{{days}}-day free trial",
     "h1a": "Your calendar,",

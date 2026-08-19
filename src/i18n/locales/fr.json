@@ -39,6 +39,58 @@
       "all": "Tout voir"
     }
   },
+  "staticPages": {
+    "support": "Support",
+    "forPros": "Entreprises",
+    "contactUs": "Nous contacter",
+    "tabs": {
+      "contact": "Contact",
+      "faq": "FAQ",
+      "help": "Aide entreprises",
+      "cgu": "CGU",
+      "privacy": "Confidentialité",
+      "cookies": "Cookies"
+    },
+    "contact": {
+      "title": "Nous écrire",
+      "sub": "Une question sur une réservation, un compte ou une facture ? Écrivez-nous, la réponse arrive sous 24 heures ouvrées.",
+      "phone": "Téléphone",
+      "email": "E-mail",
+      "address": "Adresse",
+      "fieldName": "Nom",
+      "fieldEmail": "E-mail",
+      "fieldMessage": "Message",
+      "placeholderName": "Aïcha Ngo",
+      "placeholderEmail": "vous@exemple.cm",
+      "placeholderMessage": "Décrivez votre demande en quelques lignes.",
+      "privacyNote": "Vos coordonnées servent uniquement à vous répondre.",
+      "send": "Envoyer le message",
+      "sending": "Envoi…",
+      "sentTitle": "Message envoyé.",
+      "sentBody": "Nous répondons à l'adresse indiquée sous 24 heures ouvrées.",
+      "sendAnother": "Écrire un autre message",
+      "adminNote": "Ces coordonnées sont modifiables depuis Admin › Paramètres › Infos de contact publiques."
+    },
+    "faq": {
+      "title": "Questions fréquentes",
+      "sub": "L'essentiel sur la réservation, l'annulation et les comptes entreprise."
+    },
+    "help": {
+      "title": "Aide entreprises",
+      "sub": "Le guide court pour mettre votre entreprise en ligne et prendre vos premières réservations.",
+      "topics": "Sujets fréquents",
+      "ctaTitle": "Vous ne trouvez pas ?",
+      "ctaBody": "L'équipe support répond aux comptes entreprise sous 24 heures ouvrées."
+    },
+    "legal": {
+      "overline": "Légal",
+      "updated": "Mise à jour",
+      "updatedDate": "14 juil. 2026",
+      "onThisPage": "Sur cette page",
+      "contactLine": "Une question sur ce document ? Écrivez-nous.",
+      "placeholderNote": "Contenu d'exemple — à remplacer par le texte juridique définitif avant mise en ligne."
+    }
+  },
   "businesses": {
     "trialBadge": "{{days}} jours d'essai gratuit",
     "h1a": "Votre planning,",
