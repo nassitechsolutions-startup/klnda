@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Icon } from '@/components/Icon'
+import { Button } from '@/components/ui/button'
+import { formatFcfa } from '@/lib/currency'
+import { cn } from '@/lib/utils'
+import { useReveal } from '@/hooks/useReveal'
+import { PRICING } from '../data'
+
+function PlanCard({
+  title,
+  price,
+  priceUnit,
+  note,
+  noteClassName,
+  features,
+  selected,
+  onSelect,
+  badge,
+}: {
+  title: string
+  price: string
+  priceUnit: string
+  note: string
+  noteClassName?: string
+  features: string[]
+  selected: boolean
+  onSelect: () => void
+  badge?: string
+}) {
+  return (
+    <div
+      onClick={onSelect}
+      role="radio"
+      aria-checked={selected}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelect()
+        }
+      }}
+      className={cn(
+        'relative cursor-pointer rounded-3xl border p-7.5 shadow-sm transition-shadow hover:shadow-lg',
+        selected ? 'border-rose-500 bg-surface-brand-soft' : 'border-border-subtle bg-surface-card',
+      )}
+    >
+      {badge && (
+        <span className="animate-gradient absolute top-[-13px] right-6 rounded-pill bg-gradient-brand px-3.5 py-1 text-caption font-semibold text-ink-on-brand shadow-brand-sm">
+          {badge}
+        </span>
+      )}
+      <div className="flex items-center justify-between">
+        <span className="font-display text-h4 font-semibold tracking-tight text-ink-strong">{title}</span>
+        <span
+          className={cn(
+            'grid size-5.5 place-items-center rounded-full border-[1.5px]',
+            selected ? 'border-rose-500 bg-rose-500 text-white' : 'border-border text-transparent',
+          )}
+        >
+          <Icon name={selected ? 'check' : 'minus'} size={13} />
+        </span>
+      </div>
+      <div className="mt-4.5 flex items-baseline gap-2">
+        <span className="font-display text-display-lg font-semibold tracking-tight text-ink-strong">{price}</span>
+        <span className="text-body text-ink-muted">{priceUnit}</span>
+      </div>
+      <div className={cn('mt-1 font-mono text-caption', noteClassName ?? 'text-ink-muted')}>{note}</div>
+      <div className="my-5.5 h-px bg-border-subtle" />
+      <div className="flex flex-col gap-2.5">
+        {features.map((feature) => (
+          <div key={feature} className="flex items-center gap-2.5 text-body-sm text-ink-strong">
+            <span className="grid shrink-0 place-items-center text-rose-500">
+              <Icon name="check" size={16} />
+            </span>
+            {feature}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function PricingSection({
+  featuresMonthly,
+  featuresYearly,
+}: {
+  featuresMonthly: string[]
+  featuresYearly: string[]
+}) {
+  const { t } = useTranslation()
+  const [plan, setPlan] = useState<'monthly' | 'yearly'>('yearly')
+  const reveal = useReveal<HTMLDivElement>()
+  const saved = PRICING.monthlyFcfa * 12 - PRICING.yearlyFcfa
+
+  return (
+    <section id="tarifs" className="mx-auto max-w-(--container-max) px-6 py-20">
+      <div className="text-center">
+        <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('businesses.priceOverline')}</p>
+        <h2 className="mt-3 font-display text-h1 font-semibold tracking-tight text-ink-strong">
+          {t('businesses.priceTitle')}
+        </h2>
+        <p className="mx-auto mt-2.5 max-w-[52ch] text-body-lg text-ink-muted">{t('businesses.priceSub')}</p>
+      </div>
+
+      <div ref={reveal.ref} className={`${reveal.className} mx-auto mt-9 grid max-w-220 gap-5 sm:grid-cols-2`}>
+        <PlanCard
+          title={t('businesses.monthly')}
+          price={formatFcfa(PRICING.monthlyFcfa)}
+          priceUnit={t('businesses.perMonth')}
+          note={t('businesses.noCommit')}
+          features={featuresMonthly}
+          selected={plan === 'monthly'}
+          onSelect={() => setPlan('monthly')}
+        />
+        <PlanCard
+          title={t('businesses.yearly')}
+          price={formatFcfa(PRICING.yearlyFcfa)}
+          priceUnit={t('businesses.perYear')}
+          note={t('businesses.savingLine', { amount: formatFcfa(saved) })}
+          noteClassName="text-rose-500"
+          features={featuresYearly}
+          selected={plan === 'yearly'}
+          onSelect={() => setPlan('yearly')}
+          badge={`−${PRICING.discountPercent}%`}
+        />
+      </div>
+
+      <div className="mx-auto mt-5 flex max-w-220 flex-col items-center gap-4 rounded-2xl border border-border-subtle bg-surface-sunken p-5.5 sm:flex-row">
+        <span className="grid size-10.5 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
+          <Icon name="sparkles" size={20} />
+        </span>
+        <div className="flex-1 text-center sm:text-left">
+          <div className="font-semibold text-ink-strong">{t('businesses.trialTitle', { days: PRICING.trialDays })}</div>
+          <div className="text-body-sm text-ink-muted">{t('businesses.trialBody')}</div>
+        </div>
+        <Button asChild className="shrink-0">
+          <a href="/connexion">{t('landing.pro.cta')}</a>
+        </Button>
+      </div>
+      <p className="mt-3.5 text-center font-mono text-caption text-ink-muted">{t('businesses.payNote')}</p>
+    </section>
+  )
+}

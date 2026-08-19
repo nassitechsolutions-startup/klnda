@@ -39,6 +39,30 @@
       "all": "See all"
     }
   },
+  "businesses": {
+    "trialBadge": "{{days}}-day free trial",
+    "h1a": "Your calendar,",
+    "h1b": "on autopilot.",
+    "sub": "klnda fills your agenda, reminds your clients and puts you in front of the people searching for your service nearby.",
+    "seePrices": "See pricing",
+    "today": "Today",
+    "argOverline": "Why klnda",
+    "argTitle": "Three problems solved in the first week.",
+    "priceOverline": "Pricing",
+    "priceTitle": "One price, every feature.",
+    "priceSub": "No commission on your bookings. The price does not move with volume.",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "perMonth": "/ month",
+    "perYear": "/ year",
+    "noCommit": "No commitment · cancel any time",
+    "savingLine": "That is {{amount}} saved",
+    "trialTitle": "{{days}}-day free trial",
+    "trialBody": "Every feature, no payment method asked at sign-up.",
+    "payNote": "Paid by Mobile Money · invoice available in the pro workspace",
+    "endTitle": "Done with the phone?",
+    "endBody": "Create your page, add your services and share your link. About twenty minutes."
+  },
   "search": {
     "whatPlaceholder": "What service? (hair, braids…)",
     "wherePlaceholder": "Where? (city / area)",

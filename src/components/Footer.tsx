@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Icon } from '../../../components/Icon'
-import { Logo } from '../../../components/Logo'
+import { Icon } from '@/components/Icon'
+import { Logo } from '@/components/Logo'
 
 interface FooterColumn {
   title: string

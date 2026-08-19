@@ -3,14 +3,9 @@ import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
-import type { DashboardKpi, ProPoint } from '../data'
+import type { ProPoint } from '../data'
 import { FluidHeroBackground } from '@/components/FluidHeroBackground'
-
-interface DashboardAgendaRow {
-  time: string
-  name: string
-  service: string
-}
+import type { DashboardAgendaRow, DashboardKpi } from '@/data/dashboardDemo'
 
 export function ForBusinesses({
   points,
