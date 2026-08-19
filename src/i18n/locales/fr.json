@@ -39,6 +39,54 @@
       "all": "Tout voir"
     }
   },
+  "search": {
+    "whatPlaceholder": "Quel service ? (coiffure, tresses…)",
+    "wherePlaceholder": "Où ? (ville / quartier)",
+    "search": "Rechercher",
+    "activeFilters": "Filtres actifs",
+    "removeFilter": "Retirer le filtre : {{label}}",
+    "clearAll": "Tout effacer",
+    "near": "autour de",
+    "wholeCameroon": "Cameroun",
+    "today": "Aujourd'hui",
+    "tomorrow": "Demain",
+    "listTab": "Liste",
+    "mapTab": "Carte",
+    "availability": {
+      "any": "Toutes dispos",
+      "today": "Aujourd'hui",
+      "week": "Cette semaine"
+    },
+    "sort": {
+      "label": "Tri",
+      "prox": "Proximité",
+      "rel": "Pertinence",
+      "az": "Nom A-Z"
+    },
+    "results": {
+      "book": "Réserver",
+      "count_one": "{{count}} entreprise trouvée",
+      "count_other": "{{count}} entreprises trouvées",
+      "loadMore": "Charger plus",
+      "endOfList": "Fin des résultats"
+    },
+    "empty": {
+      "title": "Aucune entreprise ne correspond.",
+      "body": "Aucun résultat pour ces filtres à Douala. Essayez d'élargir votre recherche ou de retirer un filtre.",
+      "clearFilters": "Retirer les filtres",
+      "widen": "Élargir à tout le Cameroun"
+    },
+    "error": {
+      "title": "Connexion perdue.",
+      "body": "Impossible de charger les résultats. Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer"
+    },
+    "map": {
+      "loading": "Chargement de la carte",
+      "captionArea": "{{city}} · {{count}} quartiers",
+      "captionWide": "{{city}} · {{count}} lieux"
+    }
+  },
   "booking": {
     "notFound": {
       "title": "Cette page n'existe pas",

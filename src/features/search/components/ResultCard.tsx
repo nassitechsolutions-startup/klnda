@@ -1,0 +1,62 @@
+import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { Icon } from '@/components/Icon'
+import { cn } from '@/lib/utils'
+import { type SearchBusiness } from '../data'
+
+export function ResultCard({
+  business,
+  nextSlotLabel,
+  hovered,
+  onHoverStart,
+  onHoverEnd,
+}: {
+  business: SearchBusiness
+  nextSlotLabel: string
+  hovered: boolean
+  onHoverStart: () => void
+  onHoverEnd: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div
+      onMouseEnter={onHoverStart}
+      onMouseLeave={onHoverEnd}
+      className={cn(
+        'flex gap-3.5 rounded-xl border bg-surface-card p-3.5 shadow-sm transition-all duration-200',
+        hovered ? 'border-rose-500 shadow-lg' : 'border-border-subtle',
+      )}
+      style={hovered ? { transform: 'translateY(-2px)' } : undefined}
+    >
+      <div className="size-26 shrink-0 overflow-hidden rounded-lg bg-surface-sunken">
+        <img src={business.image} alt={business.name} className="size-full object-cover" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-baseline justify-between gap-2.5">
+          <span className="font-display text-h4 font-semibold text-ink-strong">{business.name}</span>
+          <span className="shrink-0 font-mono text-caption text-ink-muted">{business.distanceKm.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</span>
+        </div>
+        <div className="mt-1 flex items-center gap-1.5 text-body-sm text-ink-muted">
+          <span className="rounded-pill border border-border-subtle px-2.5 py-0.5 text-caption font-semibold text-ink-strong">
+            {business.category}
+          </span>
+          <Icon name="map-pin" size={14} />
+          {business.area}
+        </div>
+        <div className="mt-1.5 text-body-sm text-ink-muted">{business.services.join(' · ')}</div>
+        <div className="mt-auto flex items-center justify-between gap-2.5 pt-3">
+          <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-brand-soft px-3 py-1.5 text-body-sm font-semibold text-rose-500">
+            <span className="size-1.5 rounded-full bg-rose-500" />
+            {nextSlotLabel}
+          </span>
+          <Link
+            to={`/${business.slug}`}
+            className="animate-gradient inline-flex h-10 items-center rounded-md bg-gradient-brand px-4 text-body-sm font-semibold text-ink-on-brand"
+          >
+            {t('search.results.book')}
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
