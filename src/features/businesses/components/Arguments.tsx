@@ -8,7 +8,7 @@ function ArgumentCard({ argument }: { argument: Argument }) {
   return (
     <div
       ref={reveal.ref}
-      className={`${reveal.className} relative overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-7 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg`}
+      className={`${reveal.className} relative overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-7 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:border-rose-300 hover:shadow-[0_28px_56px_-16px_rgba(255,61,119,0.4)]`}
     >
       <div className="absolute -top-10 -right-10 size-38 rounded-full bg-rose-500/10 blur-2xl" />
       <div className="relative">

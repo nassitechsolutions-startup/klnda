@@ -154,6 +154,45 @@
   animation: map-ping 1.8s ease-out infinite;
 }
 
+/* Aurora backdrop (AuroraBackground.tsx): blurred, drifting radial/conic blooms in the brand
+   rose/coral palette — a cheap, WebGL-free technique for section variety on pages that already
+   run FluidHeroBackground elsewhere (a page can only sanely host a handful of GL contexts).
+   Recipe: a few static radial "bloom" layers plus one oversized, heavily blurred conic-gradient
+   layer that slowly drifts and rotates. The conic layer is sized well past the section bounds
+   so the blur has room to fall off softly instead of cutting at a hard edge. */
+@keyframes aurora-drift {
+  0% { transform: translate3d(-4%, -2%, 0) rotate(0deg); }
+  100% { transform: translate3d(4%, 3%, 0) rotate(8deg); }
+}
+.aurora-conic {
+  position: absolute;
+  inset: -30%;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    var(--color-rose-500),
+    var(--color-coral-500),
+    var(--color-rose-300),
+    var(--color-coral-300),
+    var(--color-rose-500)
+  );
+  opacity: 0.16;
+  filter: blur(80px) saturate(1.4);
+  animation: aurora-drift 20s ease-in-out infinite alternate;
+}
+[data-theme='dark'] .aurora-conic {
+  opacity: 0.32;
+}
+.aurora-bloom {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.14;
+}
+[data-theme='dark'] .aurora-bloom {
+  opacity: 0.3;
+}
+
 /* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
    carousel — but keep the word rotation and fade (its own comment calls these "low risk"), and
    keep the category/business marquees running too: they're how the rest of that content is
@@ -163,4 +202,5 @@
   .tilt-layer { transform: none !important; }
   .carousel-slide { animation-duration: 30s; }
   .animate-gradient { animation: none; background-position: 35% 50%; }
+  .aurora-conic { animation: none; }
 }
