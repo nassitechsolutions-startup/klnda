@@ -2,6 +2,8 @@
 // (docs/klnda-spec.md §20: "utilisez-les comme seed de développement"). Once the search
 // API exists (roadmap Phase 3), categories/businesses come from the backend instead.
 
+import { dashboardAgenda, dashboardKpis } from '@/data/dashboardDemo'
+
 export interface Category {
   icon: string
   label: string
@@ -43,13 +45,6 @@ export interface HeroStat {
   suffix?: string
   value?: string
   label: string
-}
-
-export interface DashboardKpi {
-  label: string
-  target: number
-  prefix?: string
-  suffix?: string
 }
 
 type Locale = 'fr' | 'en'
@@ -133,28 +128,6 @@ const proPoints: Record<Locale, ProPoint[]> = {
   ],
 }
 
-const kpis: Record<Locale, DashboardKpi[]> = {
-  fr: [
-    { label: 'Cette semaine', target: 128 },
-    { label: 'No-shows', target: 31, prefix: '−', suffix: '%' },
-    { label: 'Remplissage', target: 82, suffix: '%' },
-  ],
-  en: [
-    { label: 'This week', target: 128 },
-    { label: 'No-shows', target: 31, prefix: '−', suffix: '%' },
-    { label: 'Fill rate', target: 82, suffix: '%' },
-  ],
-}
-
-// Demo agenda rows for the dashboard mock — kept in French in both locales, matching the
-// mockup (client names/services aren't translated there either).
-const agenda = [
-  { time: '09:00', name: 'Aïcha N.', service: 'Tresses · 120 min' },
-  { time: '11:30', name: 'Serge M.', service: 'Coupe · 30 min' },
-  { time: '14:00', name: 'Laure T.', service: 'Manucure · 45 min' },
-  { time: '16:15', name: 'Ngo B.', service: 'Soin visage · 60 min' },
-]
-
 const trust: Record<Locale, TrustPoint[]> = {
   fr: [
     { icon: 'check', title: '100% gratuit pour les clients', body: 'Aucun frais de réservation.' },
@@ -219,8 +192,8 @@ export function getLandingData(locale: Locale) {
     heroSlides: heroCarouselIconsAndImages.map((slide, i) => ({ ...slide, label: cats[i].label })),
     steps: steps[locale],
     proPoints: proPoints[locale],
-    kpis: kpis[locale],
-    agenda,
+    kpis: dashboardKpis[locale],
+    agenda: dashboardAgenda,
     trust: trust[locale],
     businesses: businesses[locale],
     heroStats: heroStats[locale],

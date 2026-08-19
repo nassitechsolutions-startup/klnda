@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Icon } from '../../../components/Icon'
-import { Button } from '../../../components/ui/button'
+import { Icon } from '@/components/Icon'
+import { Button } from '@/components/ui/button'
 
 const STORAGE_KEY = 'klnda:cookie-consent'
 
