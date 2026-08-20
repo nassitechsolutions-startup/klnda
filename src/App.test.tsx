@@ -53,4 +53,17 @@ describe('App', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(localStorage.getItem('klnda:theme')).toBe('dark')
   })
+
+  it('navigates from the hero search bar to filtered results', async () => {
+    const user = userEvent.setup()
+    renderApp()
+
+    await user.type(screen.getByPlaceholderText('Coiffure, tresses, manucure…'), 'tresses')
+    await user.type(screen.getByPlaceholderText('Douala, Bonapriso…'), 'Akwa')
+    await user.click(screen.getByRole('button', { name: 'Rechercher' }))
+
+    expect(await screen.findByText('3 entreprises trouvées')).toBeInTheDocument()
+    expect(screen.getByText('« tresses »')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Akwa')).toBeInTheDocument()
+  })
 })

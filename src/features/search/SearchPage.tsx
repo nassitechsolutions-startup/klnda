@@ -36,12 +36,17 @@ export function SearchPage() {
   const [searchParams] = useSearchParams()
   const categoryParam = searchParams.get('categorie')
   const businessParam = searchParams.get('entreprise')
+  // "q"/"city" match the GET /api/search query params from klnda-spec.md §11.2 — what the
+  // landing page's own hero search bar sends (Categories.tsx/PopularBusinesses.tsx send
+  // "categorie"/"entreprise" instead, kept separate since they carry different semantics).
+  const qParam = searchParams.get('q')
+  const cityParam = searchParams.get('city')
   const initialCategory = useMemo(() => resolveCategoryFromParam(categoryParam), [categoryParam])
 
   const [query, setQuery] = useState(
-    () => businessParam ?? (initialCategory === 'all' ? (categoryParam ?? '') : ''),
+    () => qParam ?? businessParam ?? (initialCategory === 'all' ? (categoryParam ?? '') : ''),
   )
-  const [city, setCity] = useState('Douala')
+  const [city, setCity] = useState(() => cityParam ?? 'Douala')
   const [widened, setWidened] = useState(false)
   const [category, setCategory] = useState<CategoryOption['key']>(initialCategory)
   const [availability, setAvailability] = useState<AvailabilityFilter>('any')
