@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { CountUp } from '../../../components/CountUp'
 import { Icon, type IconName } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
@@ -13,6 +15,17 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
   const textReveal = useReveal<HTMLDivElement>()
   const visualReveal = useReveal<HTMLDivElement>()
   const tilt = useTilt()
+  const navigate = useNavigate()
+  const [what, setWhat] = useState('')
+  const [where, setWhere] = useState('')
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault()
+    const params = new URLSearchParams()
+    if (what.trim()) params.set('q', what.trim())
+    if (where.trim()) params.set('city', where.trim())
+    navigate(params.size > 0 ? `/recherche?${params.toString()}` : '/recherche')
+  }
 
   return (
     <section className="relative overflow-hidden border-b border-border-subtle bg-surface-sunken py-16 sm:py-24">
@@ -47,12 +60,14 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
 
           <form
             className="mt-8 flex flex-col items-stretch gap-2 rounded-lg border border-border-subtle bg-surface-card p-2.5 shadow-lg sm:flex-row sm:items-center"
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={handleSearch}
           >
             <label className="flex flex-1 items-center gap-2 px-3 py-2">
               <Icon name="search" className="shrink-0 text-ink-subtle" />
               <input
                 type="text"
+                value={what}
+                onChange={(e) => setWhat(e.target.value)}
                 placeholder={t('landing.whatPlaceholder')}
                 className="w-full bg-transparent text-body outline-none placeholder:text-ink-subtle"
               />
@@ -62,6 +77,8 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
               <Icon name="map-pin" className="shrink-0 text-ink-subtle" />
               <input
                 type="text"
+                value={where}
+                onChange={(e) => setWhere(e.target.value)}
                 placeholder={t('landing.wherePlaceholder')}
                 className="w-full bg-transparent text-body outline-none placeholder:text-ink-subtle"
               />
