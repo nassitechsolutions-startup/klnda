@@ -377,6 +377,36 @@
       "expiredLink": "Ce lien a expiré. Demandez-en un nouveau."
     }
   },
+  "adminChangePassword": {
+    "badge": "admin",
+    "step": "Première connexion · étape obligatoire",
+    "title": "Changez votre mot de passe.",
+    "sub": "Votre compte a été créé avec un mot de passe temporaire. Choisissez le vôtre pour accéder au back-office.",
+    "blocking": "Cette étape ne peut pas être passée : l'accès à /admin reste bloqué jusqu'à la définition d'un mot de passe personnel.",
+    "tempLabel": "Mot de passe temporaire reçu",
+    "newLabel": "Nouveau mot de passe",
+    "confirmLabel": "Confirmer le nouveau mot de passe",
+    "cta": "Enregistrer et accéder au back-office",
+    "noSkip": "Aucun accès possible avant la validation de cette étape.",
+    "rules": {
+      "length": "12 caractères minimum",
+      "upperLower": "Une majuscule et une minuscule",
+      "digit": "Au moins un chiffre",
+      "different": "Différent du mot de passe temporaire",
+      "match": "Les deux saisies sont identiques"
+    },
+    "success": {
+      "title": "Mot de passe enregistré.",
+      "body": "Le mot de passe temporaire est désormais invalide.",
+      "cta": "Ouvrir le back-office"
+    },
+    "errors": {
+      "tempRequired": "Saisissez le mot de passe temporaire reçu.",
+      "tempIncorrect": "Mot de passe temporaire incorrect.",
+      "passwordWeak": "Le mot de passe ne respecte pas les règles ci-dessous.",
+      "passwordMismatch": "Les deux saisies ne sont pas identiques."
+    }
+  },
   "footer": {
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
     "columns": [

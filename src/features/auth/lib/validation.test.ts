@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adminPasswordRules,
   isOtpComplete,
   passwordResetRules,
   passwordStrength,
@@ -98,5 +99,48 @@ describe('passwordResetRules', () => {
 
   it('does not consider two empty fields a match', () => {
     expect(passwordResetRules('', '')).toEqual({ length: false, digit: false, match: false })
+  })
+})
+
+describe('adminPasswordRules', () => {
+  it('flags each of the five spec §6.5 rules independently', () => {
+    expect(adminPasswordRules('short', 'Klnda-7F2K9Q', 'short')).toEqual({
+      length: false,
+      upperLower: false,
+      digit: false,
+      different: true,
+      match: true,
+    })
+    expect(adminPasswordRules('alllowercase123456', 'Klnda-7F2K9Q', 'alllowercase123456')).toEqual({
+      length: true,
+      upperLower: false,
+      digit: true,
+      different: true,
+      match: true,
+    })
+    expect(adminPasswordRules('Klnda-7F2K9Q', 'Klnda-7F2K9Q', 'Klnda-7F2K9Q')).toEqual({
+      length: true,
+      upperLower: true,
+      digit: true,
+      different: false,
+      match: true,
+    })
+    expect(adminPasswordRules('GoodPassw0rd12', 'Klnda-7F2K9Q', 'GoodPassw0rd12')).toEqual({
+      length: true,
+      upperLower: true,
+      digit: true,
+      different: true,
+      match: true,
+    })
+  })
+
+  it('does not consider two empty fields a match', () => {
+    expect(adminPasswordRules('', 'Klnda-7F2K9Q', '')).toEqual({
+      length: false,
+      upperLower: false,
+      digit: false,
+      different: false,
+      match: false,
+    })
   })
 })
