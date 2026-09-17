@@ -328,6 +328,55 @@
       ]
     }
   },
+  "forgotPassword": {
+    "steps": ["Email", "Confirmation", "New password"],
+    "screens": {
+      "ask": {
+        "title": "Forgot your password?",
+        "sub": "Enter your account email address. We will send a link to set a new password."
+      },
+      "sent": {
+        "title": "Check your inbox.",
+        "sub": "A link has been sent if this account exists. It stays valid for 30 minutes."
+      },
+      "reset": {
+        "title": "New password.",
+        "sub": "Pick a password you do not use anywhere else."
+      }
+    },
+    "email": { "label": "Email" },
+    "password": { "label": "New password" },
+    "passwordConfirm": { "label": "Confirm password" },
+    "send": "Send the link",
+    "backToLogin": "Back to login",
+    "sentTo": "Sent to",
+    "tips": [
+      "The link usually arrives within a minute.",
+      "Remember to check your spam folder.",
+      "If nothing arrives after 10 minutes, check the address you typed."
+    ],
+    "resend": "Resend the link",
+    "resendIn": "Resend in {{seconds}} s",
+    "openLink": "I got the link — continue",
+    "rules": {
+      "length": "8 characters minimum",
+      "digit": "At least one digit",
+      "match": "Both entries match"
+    },
+    "save": "Save password",
+    "success": {
+      "title": "Password changed.",
+      "body": "You can now log in with your new password.",
+      "cta": "Log in"
+    },
+    "errors": {
+      "emailRequired": "Enter your email.",
+      "emailInvalid": "Invalid email format — e.g. you@example.cm",
+      "passwordTooShort": "8 characters minimum.",
+      "passwordMismatch": "The two passwords do not match.",
+      "expiredLink": "This link has expired. Request a new one."
+    }
+  },
   "footer": {
     "tagline": "Your beauty & health appointments, booked online. No calling.",
     "columns": [

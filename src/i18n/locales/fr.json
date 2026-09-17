@@ -328,6 +328,55 @@
       ]
     }
   },
+  "forgotPassword": {
+    "steps": ["E-mail", "Confirmation", "Nouveau mot de passe"],
+    "screens": {
+      "ask": {
+        "title": "Mot de passe oublié ?",
+        "sub": "Indiquez l'adresse e-mail de votre compte. Nous vous envoyons un lien pour définir un nouveau mot de passe."
+      },
+      "sent": {
+        "title": "Vérifiez votre boîte.",
+        "sub": "Un lien vous a été envoyé si ce compte existe. Il reste valable 30 minutes."
+      },
+      "reset": {
+        "title": "Nouveau mot de passe.",
+        "sub": "Choisissez un mot de passe que vous n'utilisez pas ailleurs."
+      }
+    },
+    "email": { "label": "E-mail" },
+    "password": { "label": "Nouveau mot de passe" },
+    "passwordConfirm": { "label": "Confirmer le mot de passe" },
+    "send": "Envoyer le lien",
+    "backToLogin": "Retour à la connexion",
+    "sentTo": "Envoyé à",
+    "tips": [
+      "Le lien arrive en général sous une minute.",
+      "Pensez à regarder le dossier indésirables.",
+      "Sans e-mail au bout de 10 minutes, vérifiez l'adresse saisie."
+    ],
+    "resend": "Renvoyer le lien",
+    "resendIn": "Renvoyer dans {{seconds}} s",
+    "openLink": "J'ai reçu le lien — continuer",
+    "rules": {
+      "length": "8 caractères minimum",
+      "digit": "Au moins un chiffre",
+      "match": "Les deux saisies sont identiques"
+    },
+    "save": "Enregistrer le mot de passe",
+    "success": {
+      "title": "Mot de passe modifié.",
+      "body": "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.",
+      "cta": "Se connecter"
+    },
+    "errors": {
+      "emailRequired": "Entrez votre e-mail.",
+      "emailInvalid": "Format d'e-mail invalide — exemple : vous@exemple.cm",
+      "passwordTooShort": "8 caractères minimum.",
+      "passwordMismatch": "Les deux mots de passe ne sont pas identiques.",
+      "expiredLink": "Ce lien a expiré. Demandez-en un nouveau."
+    }
+  },
   "footer": {
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
     "columns": [

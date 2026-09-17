@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isOtpComplete,
+  passwordResetRules,
   passwordStrength,
   validateEmail,
   validateName,
@@ -84,5 +85,18 @@ describe('passwordStrength', () => {
     expect(passwordStrength('1234')).toBe(1)
     expect(passwordStrength('12345678')).toBe(2)
     expect(passwordStrength('a'.repeat(40))).toBe(3)
+  })
+})
+
+describe('passwordResetRules', () => {
+  it('flags each rule independently', () => {
+    expect(passwordResetRules('short', 'short')).toEqual({ length: false, digit: false, match: true })
+    expect(passwordResetRules('longenough', 'longenough')).toEqual({ length: true, digit: false, match: true })
+    expect(passwordResetRules('longenough1', 'somethingelse')).toEqual({ length: true, digit: true, match: false })
+    expect(passwordResetRules('longenough1', 'longenough1')).toEqual({ length: true, digit: true, match: true })
+  })
+
+  it('does not consider two empty fields a match', () => {
+    expect(passwordResetRules('', '')).toEqual({ length: false, digit: false, match: false })
   })
 })

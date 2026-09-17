@@ -46,3 +46,18 @@ export function isOtpComplete(code: string[]): boolean {
 export function passwordStrength(value: string): 0 | 1 | 2 | 3 {
   return Math.min(3, Math.floor(value.length / 4)) as 0 | 1 | 2 | 3
 }
+
+// Password-reset rule checklist (spec §6.4 point 3): length and match gate submission, the digit
+// rule is shown live but informational only — same non-blocking precedent as passwordStrength.
+export interface PasswordResetRules {
+  length: boolean
+  digit: boolean
+  match: boolean
+}
+export function passwordResetRules(password: string, confirm: string): PasswordResetRules {
+  return {
+    length: password.length >= 8,
+    digit: /\d/.test(password),
+    match: password.length > 0 && password === confirm,
+  }
+}
