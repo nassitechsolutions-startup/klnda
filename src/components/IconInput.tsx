@@ -4,7 +4,8 @@ import { cn } from '@/lib/utils'
 
 // Icon-prefixed bordered field: a bare <input> inside a manually-built bordered box (same
 // pattern as the landing hero's search bar, see Input.tsx's header comment for why the
-// standalone Input primitive doesn't fit this compound layout).
+// standalone Input primitive doesn't fit this compound layout). Shared across features (auth,
+// business onboarding, …) — see IconSelect for the <select> counterpart.
 export function IconInput({
   icon,
   error,

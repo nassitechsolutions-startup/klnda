@@ -407,6 +407,86 @@
       "passwordMismatch": "The two entries do not match."
     }
   },
+  "onboarding": {
+    "badge": "pro",
+    "help": "Business help",
+    "overline": "Business sign-up",
+    "steps": ["Business info", "Documents", "Summary"],
+    "screens": {
+      "step1": {
+        "title": "Tell us about your business.",
+        "sub": "This is what makes up your public page — what clients see before they book."
+      },
+      "step2": {
+        "title": "Your documents.",
+        "sub": "Two documents are enough. They only serve to check the business exists and is yours."
+      },
+      "step3": {
+        "title": "Check, then send.",
+        "sub": "Read the file over before sending it to our team. You can change anything later from your dashboard."
+      }
+    },
+    "cards": {
+      "info": "Business information",
+      "documents": "KYC documents"
+    },
+    "fields": {
+      "logo": "Business logo",
+      "logoHint": "Square JPG or PNG, 500 × 500 minimum, 2 MB maximum.",
+      "logoPick": "Choose a file",
+      "logoReplace": "Replace the logo",
+      "name": "Business name",
+      "category": "Category",
+      "phone": "Phone",
+      "address": "Address",
+      "area": "Area",
+      "city": "City",
+      "email": "Email",
+      "selectPlaceholder": "Choose…"
+    },
+    "documents": {
+      "formats": "PDF or JPG · 5 MB maximum",
+      "pick": "Upload the document",
+      "replace": "Replace",
+      "remove": "Remove the document",
+      "note": "Only these two documents are required. The name on them must match the business record.",
+      "missingError": "Upload the RCCM and the NIU to continue.",
+      "rccm": {
+        "label": "RCCM",
+        "description": "Trade register certificate, in the business name."
+      },
+      "niu": {
+        "label": "NIU",
+        "description": "Unique taxpayer number certificate issued by the tax office."
+      }
+    },
+    "reviewNote": "Answer within 48 working hours. Your page stays out of searches until it is approved.",
+    "edit": "Edit",
+    "back": "Back",
+    "next": "Continue",
+    "submit": "Send my file",
+    "doneTitle": "File sent.",
+    "doneBody": "Your file is under review. You get an email as soon as our team has decided.",
+    "doneCta": "Go to my dashboard",
+    "doneHelp": "Business help",
+    "done": {
+      "item1": "Answer within 48 working hours.",
+      "item2": "Meanwhile, set up your services, hours and profile — all of it is already open.",
+      "item3": "Your page is not in searches yet and takes no bookings. Your 14-day trial starts on approval."
+    },
+    "errors": {
+      "name": "Enter your business name.",
+      "category": "Choose a category.",
+      "phone": "Enter a phone number.",
+      "address": "Enter your address.",
+      "area": "Enter your area.",
+      "city": "Choose your city.",
+      "email": "Enter an email.",
+      "emailInvalid": "Invalid email format — e.g. contact@example.cm",
+      "docType": "Unsupported format — PDF or JPG only.",
+      "docSize": "File too large — 5 MB maximum."
+    }
+  },
   "footer": {
     "tagline": "Your beauty & health appointments, booked online. No calling.",
     "columns": [
