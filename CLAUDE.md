@@ -8,6 +8,7 @@
 
 ## Stack
 
+
 - **Frontend**: React + TypeScript + Vite
 - **Styling**: Tailwind CSS (v4, via `@tailwindcss/vite`) — the default for UI work on this
   project; don't introduce a second styling approach (CSS-in-JS, another CSS framework) without
