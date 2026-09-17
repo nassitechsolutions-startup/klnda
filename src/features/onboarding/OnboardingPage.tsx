@@ -1,0 +1,485 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { Icon } from '@/components/Icon'
+import { IconInput } from '@/components/IconInput'
+import { IconSelect } from '@/components/IconSelect'
+import { Logo } from '@/components/Logo'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { useTheme } from '@/hooks/useTheme'
+import { validateEmail } from '@/lib/email'
+import { cn } from '@/lib/utils'
+import { DocumentUploadCard } from './components/DocumentUploadCard'
+import { OnboardingStepper } from './components/OnboardingStepper'
+import { BUSINESS_CATEGORIES, BUSINESS_CITIES } from './lib/categories'
+import { formatFileSize, validateDocumentFile, validateRequired } from './lib/validation'
+
+type Step = 1 | 2 | 3
+type FieldName = 'name' | 'category' | 'phone' | 'address' | 'area' | 'city' | 'email'
+
+// Frontend-only simulation of network latency until the real API and file storage land.
+const SUBMIT_DELAY_MS = 400
+
+// Business onboarding — spec §9.0: info, KYC documents (RCCM + NIU only), then a summary before
+// submission. Reached after a pro account is created (§6); this PR builds the wizard itself, not
+// that account-creation entry point (out of scope, tracked separately).
+export function OnboardingPage() {
+  const { t, i18n } = useTranslation()
+  const { theme, toggleTheme } = useTheme()
+
+  const [step, setStep] = useState<Step>(1)
+  const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState('')
+  const [phone, setPhone] = useState('')
+  const [address, setAddress] = useState('')
+  const [area, setArea] = useState('')
+  const [city, setCity] = useState('')
+  const [email, setEmail] = useState('')
+  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({})
+
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [rccmFile, setRccmFile] = useState<File | null>(null)
+  const [niuFile, setNiuFile] = useState<File | null>(null)
+  const [docError, setDocError] = useState<string>()
+  const [fileErrors, setFileErrors] = useState<{ rccm?: string; niu?: string }>({})
+
+  const timeouts = useRef<number[]>([])
+  useEffect(() => () => timeouts.current.forEach((id) => window.clearTimeout(id)), [])
+
+  const categories = BUSINESS_CATEGORIES[i18n.language === 'en' ? 'en' : 'fr']
+
+  const fieldErrors = useMemo(() => {
+    const errors: Partial<Record<FieldName, string>> = {}
+    if (validateRequired(name)) errors.name = t('onboarding.errors.name')
+    if (validateRequired(category)) errors.category = t('onboarding.errors.category')
+    if (validateRequired(phone)) errors.phone = t('onboarding.errors.phone')
+    if (validateRequired(address)) errors.address = t('onboarding.errors.address')
+    if (validateRequired(area)) errors.area = t('onboarding.errors.area')
+    if (validateRequired(city)) errors.city = t('onboarding.errors.city')
+    const emailError = validateEmail(email)
+    if (emailError) errors.email = t(emailError === 'required' ? 'onboarding.errors.email' : 'onboarding.errors.emailInvalid')
+    return errors
+  }, [name, category, phone, address, area, city, email, t])
+
+  function showError(field: FieldName) {
+    return touched[field] ? fieldErrors[field] : undefined
+  }
+
+  function markTouched(field: FieldName) {
+    setTouched((prev) => ({ ...prev, [field]: true }))
+  }
+
+  function handlePickDoc(kind: 'rccm' | 'niu', file: File) {
+    const error = validateDocumentFile(file)
+    if (error) {
+      setFileErrors((prev) => ({ ...prev, [kind]: t(error === 'unsupportedType' ? 'onboarding.errors.docType' : 'onboarding.errors.docSize') }))
+      return
+    }
+    setFileErrors((prev) => ({ ...prev, [kind]: undefined }))
+    setDocError(undefined)
+    if (kind === 'rccm') setRccmFile(file)
+    else setNiuFile(file)
+  }
+
+  function handleNext() {
+    if (step === 1) {
+      if (Object.keys(fieldErrors).length > 0) {
+        setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
+        return
+      }
+      setStep(2)
+      return
+    }
+    if (step === 2) {
+      if (!rccmFile || !niuFile) {
+        setDocError(t('onboarding.documents.missingError'))
+        return
+      }
+      setStep(3)
+      return
+    }
+    setSubmitting(true)
+    timeouts.current.push(
+      window.setTimeout(() => {
+        setSubmitting(false)
+        setSubmitted(true)
+      }, SUBMIT_DELAY_MS),
+    )
+  }
+
+  function handleBack() {
+    setStep((s) => (s === 1 ? s : ((s - 1) as Step)))
+    setDocError(undefined)
+  }
+
+  const stepLabels = t('onboarding.steps', { returnObjects: true }) as string[]
+  const stepTitle = t(`onboarding.screens.step${step}.title`)
+  const stepSub = t(`onboarding.screens.step${step}.sub`)
+  const nextLabel = step === 3 ? t('onboarding.submit') : t('onboarding.next')
+
+  const recap: { label: string; value: string }[] = [
+    { label: t('onboarding.fields.name'), value: name },
+    { label: t('onboarding.fields.category'), value: category },
+    { label: t('onboarding.fields.phone'), value: phone },
+    { label: t('onboarding.fields.address'), value: address },
+    { label: t('onboarding.fields.area'), value: area },
+    { label: t('onboarding.fields.city'), value: city },
+    { label: t('onboarding.fields.email'), value: email },
+  ]
+
+  const doneItems = [
+    { icon: 'clock', tone: 'brand', text: t('onboarding.done.item1') },
+    { icon: 'settings', tone: 'muted', text: t('onboarding.done.item2') },
+    { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
+  ] as const
+
+  return (
+    <div className="flex min-h-screen flex-col bg-surface-page">
+      <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-page/85 px-6 py-3.5 backdrop-blur-md">
+        <Link to="/" className="flex items-center gap-2.5">
+          <Logo size={26} />
+          <span className="rounded-pill bg-surface-brand-soft px-2.5 py-1 font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+            {t('onboarding.badge')}
+          </span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
+            <button
+              type="button"
+              onClick={() => i18n.changeLanguage('fr')}
+              className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+            >
+              FR
+            </button>
+            <button
+              type="button"
+              onClick={() => i18n.changeLanguage('en')}
+              className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+            >
+              EN
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Theme"
+            className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+          </button>
+          <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
+            <Link to="/aide-entreprises">
+              <Icon name="life-buoy" size={15} />
+              {t('onboarding.help')}
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      {!submitted ? (
+        <div className="mx-auto flex w-full max-w-190 flex-1 flex-col gap-5.5 px-6 py-8">
+          <div>
+            <div className="font-mono text-overline text-rose-500 uppercase">{t('onboarding.overline')}</div>
+            <h1 className="mt-2 font-display text-display-lg font-semibold tracking-[-.035em] text-ink-strong">{stepTitle}</h1>
+            <p className="mt-2.5 max-w-[60ch] text-body text-ink-muted">{stepSub}</p>
+          </div>
+
+          <OnboardingStepper current={step} labels={stepLabels} />
+
+          {step === 1 && (
+            <div className="rounded-lg border border-border-subtle bg-surface-card p-4.5 shadow-sm sm:p-6">
+              <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+                {t('onboarding.cards.info')}
+              </span>
+
+              <div className="mt-4 flex items-center gap-4">
+                <span className="grid size-19 shrink-0 place-items-center rounded-lg border border-dashed border-border bg-surface-sunken text-ink-muted">
+                  <Icon name="image-plus" size={22} />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-semibold text-body-sm">{t('onboarding.fields.logo')}</div>
+                  <div className="text-caption text-ink-muted">{t('onboarding.fields.logoHint')}</div>
+                  <label className="mt-2 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3.5 text-body-sm font-semibold text-rose-500 hover:border-rose-500">
+                    <Icon name="upload" size={15} />
+                    {logoFile ? t('onboarding.fields.logoReplace') : t('onboarding.fields.logoPick')}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      className="hidden"
+                      onChange={(e) => {
+                        const picked = e.target.files?.[0]
+                        if (picked) setLogoFile(picked)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <Field label={t('onboarding.fields.name')} htmlFor="business-name" error={showError('name')} className="sm:col-span-2">
+                  <IconInput
+                    id="business-name"
+                    icon="store"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onBlur={() => markTouched('name')}
+                    placeholder="Salon Éclat"
+                    error={Boolean(showError('name'))}
+                  />
+                </Field>
+
+                <Field label={t('onboarding.fields.category')} htmlFor="business-category" error={showError('category')}>
+                  <IconSelect
+                    id="business-category"
+                    icon="sparkles"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    onBlur={() => markTouched('category')}
+                    error={Boolean(showError('category'))}
+                  >
+                    <option value="">{t('onboarding.fields.selectPlaceholder')}</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </IconSelect>
+                </Field>
+
+                <Field label={t('onboarding.fields.phone')} htmlFor="business-phone" error={showError('phone')}>
+                  <IconInput
+                    id="business-phone"
+                    icon="phone"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    onBlur={() => markTouched('phone')}
+                    placeholder="+237 6 99 12 34 56"
+                    error={Boolean(showError('phone'))}
+                  />
+                </Field>
+
+                <Field label={t('onboarding.fields.address')} htmlFor="business-address" error={showError('address')} className="sm:col-span-2">
+                  <IconInput
+                    id="business-address"
+                    icon="map-pin"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    onBlur={() => markTouched('address')}
+                    placeholder="Rue Njo-Njo"
+                    error={Boolean(showError('address'))}
+                  />
+                </Field>
+
+                <Field label={t('onboarding.fields.area')} htmlFor="business-area" error={showError('area')}>
+                  <IconInput
+                    id="business-area"
+                    icon="navigation"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    onBlur={() => markTouched('area')}
+                    placeholder="Bonapriso"
+                    error={Boolean(showError('area'))}
+                  />
+                </Field>
+
+                <Field label={t('onboarding.fields.city')} htmlFor="business-city" error={showError('city')}>
+                  <IconSelect
+                    id="business-city"
+                    icon="building-2"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    onBlur={() => markTouched('city')}
+                    error={Boolean(showError('city'))}
+                  >
+                    <option value="">{t('onboarding.fields.selectPlaceholder')}</option>
+                    {BUSINESS_CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </IconSelect>
+                </Field>
+
+                <Field label={t('onboarding.fields.email')} htmlFor="business-email" error={showError('email')} className="sm:col-span-2">
+                  <IconInput
+                    id="business-email"
+                    type="email"
+                    icon="mail"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onBlur={() => markTouched('email')}
+                    placeholder="contact@saloneclat.cm"
+                    error={Boolean(showError('email'))}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="rounded-lg border border-border-subtle bg-surface-card p-4.5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+                  {t('onboarding.cards.documents')}
+                </span>
+                <span className="text-caption text-ink-muted">{t('onboarding.documents.formats')}</span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <DocumentUploadCard
+                  label={t('onboarding.documents.rccm.label')}
+                  description={t('onboarding.documents.rccm.description')}
+                  file={rccmFile}
+                  error={fileErrors.rccm}
+                  onPick={(file) => handlePickDoc('rccm', file)}
+                  onRemove={() => setRccmFile(null)}
+                />
+                <DocumentUploadCard
+                  label={t('onboarding.documents.niu.label')}
+                  description={t('onboarding.documents.niu.description')}
+                  file={niuFile}
+                  error={fileErrors.niu}
+                  onPick={(file) => handlePickDoc('niu', file)}
+                  onRemove={() => setNiuFile(null)}
+                />
+              </div>
+
+              <div className="mt-4 flex items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken px-3.5 py-3 text-body-sm text-ink-muted">
+                <Icon name="info" size={16} className="mt-0.5 shrink-0 text-rose-500" />
+                <span>{t('onboarding.documents.note')}</span>
+              </div>
+
+              {docError && (
+                <div className="mt-3 flex items-center gap-2 text-body-sm text-status-danger-fg">
+                  <Icon name="alert-circle" size={15} />
+                  {docError}
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="flex flex-col gap-4">
+              <div className="rounded-lg border border-border-subtle bg-surface-card p-4.5 shadow-sm sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+                    {t('onboarding.cards.info')}
+                  </span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
+                    <Icon name="pencil" size={13} />
+                    {t('onboarding.edit')}
+                  </Button>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {recap.map((item) => (
+                    <div key={item.label} className="rounded-md border border-border-subtle bg-surface-page px-3.5 py-3">
+                      <div className="font-mono text-caption text-ink-muted uppercase">{item.label}</div>
+                      <div className="mt-0.5 truncate text-body-sm text-ink-strong">{item.value || '—'}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border-subtle bg-surface-card p-4.5 shadow-sm sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+                    {t('onboarding.cards.documents')}
+                  </span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setStep(2)}>
+                    <Icon name="pencil" size={13} />
+                    {t('onboarding.edit')}
+                  </Button>
+                </div>
+                <div className="mt-4 flex flex-col gap-2.5">
+                  {[
+                    { label: t('onboarding.documents.rccm.label'), file: rccmFile },
+                    { label: t('onboarding.documents.niu.label'), file: niuFile },
+                  ].map((d) => (
+                    <div key={d.label} className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface-page px-3.5 py-3">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-status-success-bg text-status-success-fg">
+                        <Icon name="file-check-2" size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-body-sm font-semibold text-ink-strong">{d.label}</span>
+                        <span className="block truncate font-mono text-caption text-ink-muted">
+                          {d.file ? `${d.file.name} · ${formatFileSize(d.file.size, i18n.language)}` : ''}
+                        </span>
+                      </span>
+                      <Icon name="check" size={15} className="shrink-0 text-status-success-fg" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-md border border-rose-500 bg-surface-brand-soft px-3.5 py-3 text-body-sm text-ink-strong">
+                <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-rose-500" />
+                <span>{t('onboarding.reviewNote')}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            {step > 1 && (
+              <Button type="button" variant="outline" onClick={handleBack}>
+                <Icon name="arrow-left" size={15} />
+                {t('onboarding.back')}
+              </Button>
+            )}
+            <Button type="button" onClick={handleNext} disabled={submitting} size="lg" className="flex-1">
+              {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : nextLabel}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-190 flex-1 flex-col px-6 py-8">
+          <div className="rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-xl sm:p-8.5">
+            <span className="grid size-14 place-items-center rounded-pill bg-surface-brand-soft text-rose-500">
+              <Icon name="send" size={22} />
+            </span>
+            <h2 className="mt-4.5 font-display text-display-lg font-semibold tracking-[-.035em] text-ink-strong">
+              {t('onboarding.doneTitle')}
+            </h2>
+            <p className="mt-2.5 max-w-[56ch] text-body text-ink-muted">{t('onboarding.doneBody')}</p>
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              {doneItems.map((item) => (
+                <div key={item.text} className="flex items-start gap-2.5 rounded-md border border-border-subtle bg-surface-page px-3.5 py-3">
+                  <span
+                    className={cn(
+                      'grid size-6.5 shrink-0 place-items-center rounded-sm',
+                      item.tone === 'brand' ? 'bg-surface-brand-soft text-rose-500' : 'bg-surface-sunken text-ink-muted',
+                    )}
+                  >
+                    <Icon name={item.icon} size={14} />
+                  </span>
+                  <span className="text-body-sm text-ink-strong">{item.text}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5.5 flex flex-wrap gap-2.5">
+              <Button asChild size="lg">
+                <Link to="/espace-pro">
+                  <Icon name="arrow-right" size={16} />
+                  {t('onboarding.doneCta')}
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg">
+                <Link to="/aide-entreprises">
+                  <Icon name="life-buoy" size={16} />
+                  {t('onboarding.doneHelp')}
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

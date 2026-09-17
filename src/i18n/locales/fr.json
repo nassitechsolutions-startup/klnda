@@ -407,6 +407,86 @@
       "passwordMismatch": "Les deux saisies ne sont pas identiques."
     }
   },
+  "onboarding": {
+    "badge": "pro",
+    "help": "Aide entreprises",
+    "overline": "Inscription entreprise",
+    "steps": ["Infos entreprise", "Justificatifs", "Récapitulatif"],
+    "screens": {
+      "step1": {
+        "title": "Parlez-nous de votre entreprise.",
+        "sub": "Ces informations composent votre fiche publique : c'est ce que vos clients voient avant de réserver."
+      },
+      "step2": {
+        "title": "Vos justificatifs.",
+        "sub": "Deux pièces suffisent. Elles servent uniquement à vérifier que l'entreprise existe et qu'elle est bien la vôtre."
+      },
+      "step3": {
+        "title": "Vérifiez, puis envoyez.",
+        "sub": "Relisez le dossier avant de l'envoyer à notre équipe. Vous pourrez tout modifier ensuite depuis votre espace."
+      }
+    },
+    "cards": {
+      "info": "Informations de l'entreprise",
+      "documents": "Justificatifs KYC"
+    },
+    "fields": {
+      "logo": "Logo de l'entreprise",
+      "logoHint": "JPG ou PNG carré, 500 × 500 minimum, 2 Mo maximum.",
+      "logoPick": "Choisir un fichier",
+      "logoReplace": "Remplacer le logo",
+      "name": "Nom de l'entreprise",
+      "category": "Catégorie",
+      "phone": "Téléphone",
+      "address": "Adresse",
+      "area": "Quartier",
+      "city": "Ville",
+      "email": "E-mail",
+      "selectPlaceholder": "Choisir…"
+    },
+    "documents": {
+      "formats": "PDF ou JPG · 5 Mo maximum",
+      "pick": "Déposer le document",
+      "replace": "Remplacer",
+      "remove": "Retirer le document",
+      "note": "Seules ces deux pièces sont demandées. Le nom porté sur les documents doit correspondre à celui de la fiche entreprise.",
+      "missingError": "Déposez le RCCM et le NIU pour continuer.",
+      "rccm": {
+        "label": "RCCM",
+        "description": "Registre du Commerce et du Crédit Mobilier, au nom de l'entreprise."
+      },
+      "niu": {
+        "label": "NIU",
+        "description": "Attestation de Numéro Identifiant Unique délivrée par les impôts."
+      }
+    },
+    "reviewNote": "Réponse sous 48 heures ouvrées. Votre fiche reste invisible dans les recherches jusqu'à la validation.",
+    "edit": "Modifier",
+    "back": "Retour",
+    "next": "Continuer",
+    "submit": "Envoyer mon dossier",
+    "doneTitle": "Dossier envoyé.",
+    "doneBody": "Votre dossier est en cours d'examen. Vous recevez un e-mail dès que notre équipe a tranché.",
+    "doneCta": "Aller à mon espace",
+    "doneHelp": "Aide entreprises",
+    "done": {
+      "item1": "Réponse sous 48 heures ouvrées.",
+      "item2": "En attendant, configurez vos services, vos horaires et votre profil : tout est déjà accessible.",
+      "item3": "Votre fiche n'apparaît pas encore dans les recherches et n'accepte pas de réservations. Vos 14 jours d'essai démarrent à la validation."
+    },
+    "errors": {
+      "name": "Indiquez le nom de votre entreprise.",
+      "category": "Choisissez une catégorie.",
+      "phone": "Indiquez un numéro de téléphone.",
+      "address": "Indiquez votre adresse.",
+      "area": "Indiquez votre quartier.",
+      "city": "Choisissez votre ville.",
+      "email": "Entrez un e-mail.",
+      "emailInvalid": "Format d'e-mail invalide — exemple : contact@exemple.cm",
+      "docType": "Format non supporté — PDF ou JPG uniquement.",
+      "docSize": "Fichier trop volumineux — 5 Mo maximum."
+    }
+  },
   "footer": {
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
     "columns": [
