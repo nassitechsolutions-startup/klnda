@@ -234,6 +234,100 @@
     "accept": "Accept",
     "refuse": "Refuse"
   },
+  "auth": {
+    "screens": {
+      "login": {
+        "title": "Welcome back.",
+        "sub": "Log in to manage your appointments.",
+        "submit": "Log in",
+        "switchText": "No account yet?",
+        "switchLink": "Sign up"
+      },
+      "signup": {
+        "title": "Create your account.",
+        "sub": "Two minutes, and your bookings run themselves.",
+        "submit": "Create account",
+        "switchText": "Already have an account?",
+        "switchLink": "Log in"
+      },
+      "profile": {
+        "stepTag": "Step 2 of 3 · Your number",
+        "title": "Your number, for reminders.",
+        "sub": "Add your number to get appointment reminders by SMS and WhatsApp. This is the number the salon sees if anything changes.",
+        "submit": "Continue"
+      },
+      "otp": {
+        "stepTag": "Step 3 of 3 · Verification",
+        "title": "Verify your number.",
+        "sub": "A 6-digit code was just sent on WhatsApp — by SMS if you do not have WhatsApp.",
+        "submit": "Verify"
+      }
+    },
+    "fields": {
+      "name": { "label": "Full name", "placeholder": "Aïcha Nkomo" },
+      "email": { "label": "Email" },
+      "password": { "label": "Password" },
+      "passwordConfirm": { "label": "Confirm password" },
+      "phone": {
+        "label": "Phone number",
+        "hint": "Cameroon format: 9 digits, starts with 6.",
+        "countryAria": "Country code"
+      }
+    },
+    "forgotPassword": "Forgot password?",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "otp": {
+      "label": "Verification code",
+      "sentTo": "Sent to",
+      "change": "Change",
+      "channelHint": "Sent on WhatsApp — by SMS if you do not have WhatsApp.",
+      "resend": "Resend the code",
+      "resendIn": "Resend in {{seconds}} s",
+      "digitAria": "Digit"
+    },
+    "or": "or",
+    "google": "Continue with Google",
+    "terms": {
+      "prefix": "I accept the",
+      "cgu": "Terms",
+      "and": "and the",
+      "privacy": "privacy policy"
+    },
+    "notices": {
+      "login": "Your account has no phone number yet. Add it to reach your dashboard — it is required.",
+      "google": "Google account connected. Only your number is missing.",
+      "signup": "Account created. One last step before your dashboard."
+    },
+    "success": {
+      "title": "All set.",
+      "body": "Your account is ready. Taking you to your dashboard.",
+      "redirecting": "Redirecting…"
+    },
+    "errors": {
+      "nameRequired": "Enter your full name.",
+      "emailRequired": "Enter your email.",
+      "emailInvalid": "Invalid email format — e.g. you@example.cm",
+      "passwordRequired": "Enter your password.",
+      "passwordTooShort": "8 characters minimum.",
+      "passwordMismatch": "The two passwords do not match.",
+      "phoneRequired": "Enter your number.",
+      "phoneIncomplete": "Incomplete number — 9 digits expected.",
+      "termsRequired": "You must accept the terms to continue.",
+      "otpInvalid": "Incorrect code. Check it and try again.",
+      "serverBadCredentials": "Incorrect credentials. Check your email and your password.",
+      "serverEmailTaken": "That email is already in use. Log in or pick another."
+    },
+    "visual": {
+      "overline": "klnda · Cameroon",
+      "title": "Beauty appointments, booked without a single call.",
+      "stats": [
+        { "value": "680+", "label": "businesses" },
+        { "value": "−31%", "label": "no-shows" },
+        { "value": "2 min", "label": "to book" }
+      ]
+    }
+  },
   "footer": {
     "tagline": "Your beauty & health appointments, booked online. No calling.",
     "columns": [

@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import { AuthPage } from './features/auth/AuthPage'
 import { BookingPage } from './features/booking/BookingPage'
 import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
@@ -17,6 +18,10 @@ function App() {
       <Route path="/cgu" element={<StaticPage page="cgu" />} />
       <Route path="/confidentialite" element={<StaticPage page="privacy" />} />
       <Route path="/cookies" element={<StaticPage page="cookies" />} />
+      {/* key forces a remount when navigating between the two — they render the same component
+          type, and React Router only re-renders in place (initialScreen wouldn't re-apply). */}
+      <Route path="/connexion" element={<AuthPage key="login" initialScreen="login" />} />
+      <Route path="/inscription" element={<AuthPage key="signup" initialScreen="signup" />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

@@ -1,0 +1,552 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router-dom'
+import { Icon } from '@/components/Icon'
+import { Logo } from '@/components/Logo'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field } from '@/components/ui/field'
+import { useTheme } from '@/hooks/useTheme'
+import { cn } from '@/lib/utils'
+import { AuthVisualPanel } from './components/AuthVisualPanel'
+import { GoogleGlyph } from './components/GoogleGlyph'
+import { IconInput } from './components/IconInput'
+import { OtpInput } from './components/OtpInput'
+import { PasswordStrengthMeter } from './components/PasswordStrengthMeter'
+import { PHONE_COUNTRIES } from './lib/countries'
+import { DEMO_GOOGLE_EMAIL, hasVerifiedPhone, INVALID_OTP_DEMO_CODE, isEmailAlreadyTaken, isWrongPassword } from './lib/demoBackend'
+import { isOtpComplete, validateEmail, validateName, validatePassword, validatePasswordConfirm, validatePhone } from './lib/validation'
+
+type Screen = 'login' | 'signup' | 'profile' | 'otp'
+type NoticeReason = 'login' | 'google' | 'signup'
+type FieldName = 'name' | 'email' | 'password' | 'passwordConfirm' | 'phone' | 'terms'
+
+const EMPTY_CODE = ['', '', '', '', '', '']
+// Frontend-only simulation of network latency until the real API lands (see lib/demoBackend.ts).
+const SUBMIT_DELAY_MS = 350
+const REDIRECT_DELAY_MS = 1200
+const RESEND_LOCK_SECONDS = 60
+
+// Login, signup, the mandatory phone step, and OTP verification — spec §6.1-6.3.1. Forgot
+// password, admin password change, and company onboarding are separate mockups/screens, out of
+// scope for this page.
+export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' | 'signup' }) {
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const { theme, toggleTheme } = useTheme()
+
+  const [screen, setScreen] = useState<Screen>(initialScreen)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [passwordConfirm, setPasswordConfirm] = useState('')
+  const [country, setCountry] = useState<string>(PHONE_COUNTRIES[0].code)
+  const [phone, setPhone] = useState('')
+  const [termsAccepted, setTermsAccepted] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({})
+  const [code, setCode] = useState<string[]>(EMPTY_CODE)
+  const [otpError, setOtpError] = useState(false)
+  const [resendLeft, setResendLeft] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [serverError, setServerError] = useState<string>()
+  const [noticeReason, setNoticeReason] = useState<NoticeReason>()
+  const [success, setSuccess] = useState(false)
+
+  const timeouts = useRef<number[]>([])
+  const resendInterval = useRef<number | undefined>(undefined)
+
+  useEffect(
+    () => () => {
+      timeouts.current.forEach((id) => window.clearTimeout(id))
+      window.clearInterval(resendInterval.current)
+    },
+    [],
+  )
+
+  function after(ms: number, run: () => void) {
+    timeouts.current.push(window.setTimeout(run, ms))
+  }
+
+  function startResendCountdown() {
+    window.clearInterval(resendInterval.current)
+    setResendLeft(RESEND_LOCK_SECONDS)
+    resendInterval.current = window.setInterval(() => {
+      setResendLeft((s) => {
+        if (s <= 1) {
+          window.clearInterval(resendInterval.current)
+          return 0
+        }
+        return s - 1
+      })
+    }, 1000)
+  }
+
+  const isLogin = screen === 'login'
+  const isSignup = screen === 'signup'
+  const isProfile = screen === 'profile'
+  const isOtp = screen === 'otp'
+
+  const fieldErrors = useMemo(() => {
+    const errors: Partial<Record<FieldName, string>> = {}
+
+    if (isSignup) {
+      if (validateName(name)) errors.name = t('auth.errors.nameRequired')
+    }
+
+    if (isLogin || isSignup) {
+      const emailError = validateEmail(email)
+      if (emailError) errors.email = t(emailError === 'required' ? 'auth.errors.emailRequired' : 'auth.errors.emailInvalid')
+
+      const passwordError = validatePassword(password)
+      if (passwordError) errors.password = t(passwordError === 'required' ? 'auth.errors.passwordRequired' : 'auth.errors.passwordTooShort')
+    }
+
+    if (isSignup && validatePasswordConfirm(password, passwordConfirm)) {
+      errors.passwordConfirm = t('auth.errors.passwordMismatch')
+    }
+
+    if (isProfile) {
+      const phoneError = validatePhone(phone)
+      if (phoneError) errors.phone = t(phoneError === 'required' ? 'auth.errors.phoneRequired' : 'auth.errors.phoneIncomplete')
+    }
+
+    return errors
+  }, [isLogin, isSignup, isProfile, name, email, password, passwordConfirm, phone, t])
+
+  const termsMissing = isSignup && !termsAccepted
+  const otpIncomplete = isOtp && !isOtpComplete(code)
+  // Spec §6.3: the phone step's Continue stays disabled until the number is valid; the other
+  // screens let the client submit and surface the errors instead.
+  const blocked = (isProfile && Boolean(fieldErrors.phone)) || (isOtp && otpIncomplete)
+
+  function showError(field: FieldName) {
+    return touched[field] ? fieldErrors[field] : undefined
+  }
+
+  function markTouched(field: FieldName) {
+    setTouched((prev) => ({ ...prev, [field]: true }))
+  }
+
+  function finish() {
+    setLoading(false)
+    setGoogleLoading(false)
+    setSuccess(true)
+    after(REDIRECT_DELAY_MS, () => navigate('/'))
+  }
+
+  function handleSubmit() {
+    if (Object.keys(fieldErrors).length > 0 || termsMissing) {
+      setTouched({ name: true, email: true, password: true, passwordConfirm: true, phone: true, terms: true })
+      return
+    }
+
+    setServerError(undefined)
+    setLoading(true)
+
+    after(SUBMIT_DELAY_MS, () => {
+      if (isSignup && isEmailAlreadyTaken(email)) {
+        setLoading(false)
+        setServerError(t('auth.errors.serverEmailTaken'))
+        return
+      }
+      if (isLogin && isWrongPassword(password)) {
+        setLoading(false)
+        setServerError(t('auth.errors.serverBadCredentials'))
+        return
+      }
+      if (isSignup) {
+        setLoading(false)
+        setScreen('profile')
+        setNoticeReason('signup')
+        setTouched({})
+        return
+      }
+      if (isProfile) {
+        setLoading(false)
+        setScreen('otp')
+        setCode(EMPTY_CODE)
+        setOtpError(false)
+        setTouched({})
+        startResendCountdown()
+        return
+      }
+      if (isOtp) {
+        if (code.join('') === INVALID_OTP_DEMO_CODE) {
+          setLoading(false)
+          setOtpError(true)
+          return
+        }
+        finish()
+        return
+      }
+      // login
+      if (!hasVerifiedPhone(email)) {
+        setLoading(false)
+        setScreen('profile')
+        setNoticeReason('login')
+        setTouched({})
+        return
+      }
+      finish()
+    })
+  }
+
+  function handleGoogleAuth() {
+    setServerError(undefined)
+    setGoogleLoading(true)
+    after(SUBMIT_DELAY_MS, () => {
+      setGoogleLoading(false)
+      setEmail(DEMO_GOOGLE_EMAIL)
+      setScreen('profile')
+      setNoticeReason('google')
+      setTouched({})
+    })
+  }
+
+  function handleSwitchScreen() {
+    setScreen(isLogin ? 'signup' : 'login')
+    setTouched({})
+    setServerError(undefined)
+  }
+
+  function handleResend() {
+    if (resendLeft > 0) return
+    setCode(EMPTY_CODE)
+    setOtpError(false)
+    startResendCountdown()
+  }
+
+  function handleBackToPhone() {
+    window.clearInterval(resendInterval.current)
+    setResendLeft(0)
+    setOtpError(false)
+    setScreen('profile')
+    setTouched({})
+  }
+
+  const passwordAutoComplete = isSignup ? 'new-password' : 'current-password'
+
+  return (
+    <div className="relative flex min-h-screen bg-surface-page">
+      <AuthVisualPanel />
+
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center justify-between px-6 py-6 sm:px-10">
+          <Link to="/" className="flex items-center">
+            <Logo size={26} />
+          </Link>
+          <div className="flex items-center gap-2">
+            <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('fr')}
+                className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+              >
+                FR
+              </button>
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('en')}
+                className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+              >
+                EN
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Theme"
+              className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col justify-center px-6 pb-10 sm:px-10">
+          <div className="mx-auto w-full max-w-105">
+            {(isProfile || isOtp) && (
+              <div className="mb-3.5 flex items-center gap-2 font-mono text-overline text-ink-muted uppercase">
+                <span className="text-rose-500">{t(`auth.screens.${screen}.stepTag`)}</span>
+                <span className="h-px flex-1 bg-border-subtle" />
+              </div>
+            )}
+
+            <h1 className="font-display text-h1 font-semibold tracking-[-.035em] text-ink-strong">
+              {t(`auth.screens.${screen}.title`)}
+            </h1>
+            <p className="mt-2.5 text-body text-ink-muted">{t(`auth.screens.${screen}.sub`)}</p>
+
+            {isProfile && noticeReason && (
+              <div className="mt-5 flex items-start gap-2.5 rounded-md border border-rose-500 bg-surface-brand-soft px-3.5 py-3 text-body-sm text-ink-strong">
+                <Icon name="info" size={17} className="mt-0.5 shrink-0 text-rose-500" />
+                <span>{t(`auth.notices.${noticeReason}`)}</span>
+              </div>
+            )}
+
+            {serverError && (
+              <div className="mt-5 flex items-start gap-2.5 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
+                <Icon name="alert-circle" size={17} className="mt-0.5 shrink-0" />
+                <span>{serverError}</span>
+              </div>
+            )}
+
+            <div className="mt-5.5 flex flex-col gap-3.5">
+              {isSignup && (
+                <Field label={t('auth.fields.name.label')} htmlFor="name" error={showError('name')}>
+                  <IconInput
+                    id="name"
+                    icon="user"
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onBlur={() => markTouched('name')}
+                    placeholder={t('auth.fields.name.placeholder')}
+                    error={Boolean(showError('name'))}
+                  />
+                </Field>
+              )}
+
+              {(isLogin || isSignup) && (
+                <Field label={t('auth.fields.email.label')} htmlFor="email" error={showError('email')}>
+                  <IconInput
+                    id="email"
+                    type="email"
+                    icon="mail"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onBlur={() => markTouched('email')}
+                    placeholder="vous@exemple.cm"
+                    error={Boolean(showError('email'))}
+                  />
+                </Field>
+              )}
+
+              {(isLogin || isSignup) && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between">
+                    <label htmlFor="password" className="text-body-sm font-semibold text-ink-strong">
+                      {t('auth.fields.password.label')}
+                    </label>
+                    {isLogin && (
+                      <Link to="/mot-de-passe-oublie" className="text-body-sm font-semibold text-rose-500 hover:text-rose-600">
+                        {t('auth.forgotPassword')}
+                      </Link>
+                    )}
+                  </div>
+                  <IconInput
+                    id="password"
+                    icon="lock"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={passwordAutoComplete}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onBlur={() => markTouched('password')}
+                    placeholder="••••••••"
+                    error={Boolean(showError('password'))}
+                    trailing={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((s) => !s)}
+                        aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
+                        className="shrink-0 text-ink-subtle hover:text-ink-strong"
+                      >
+                        <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
+                      </button>
+                    }
+                  />
+                  {showError('password') && <span className="text-caption text-status-danger-fg">{showError('password')}</span>}
+                  {isSignup && password && <PasswordStrengthMeter password={password} />}
+                </div>
+              )}
+
+              {isSignup && (
+                <Field label={t('auth.fields.passwordConfirm.label')} htmlFor="passwordConfirm" error={showError('passwordConfirm')}>
+                  <IconInput
+                    id="passwordConfirm"
+                    icon="lock"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={passwordConfirm}
+                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    onBlur={() => markTouched('passwordConfirm')}
+                    placeholder="••••••••"
+                    error={Boolean(showError('passwordConfirm'))}
+                  />
+                </Field>
+              )}
+
+              {isProfile && (
+                <Field
+                  label={t('auth.fields.phone.label')}
+                  htmlFor="phone"
+                  error={showError('phone')}
+                  hint={t('auth.fields.phone.hint')}
+                >
+                  <div
+                    className={cn(
+                      'flex items-stretch overflow-hidden rounded-md border bg-surface-card',
+                      showError('phone') ? 'border-status-danger-fg' : 'border-border',
+                    )}
+                  >
+                    <select
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      aria-label={t('auth.fields.phone.countryAria')}
+                      className="border-0 border-r border-border bg-transparent px-3 font-mono text-body text-ink-strong outline-none"
+                    >
+                      {PHONE_COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      id="phone"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      onBlur={() => markTouched('phone')}
+                      placeholder="6 XX XX XX XX"
+                      className="h-13 min-w-0 flex-1 border-0 bg-transparent px-3.5 text-body text-ink-strong outline-none placeholder:text-ink-subtle"
+                    />
+                  </div>
+                </Field>
+              )}
+
+              {isOtp && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center gap-2.5 rounded-md border border-border bg-surface-card px-3.5 py-2.5">
+                    <span className="grid size-7.5 shrink-0 place-items-center rounded-pill bg-surface-brand-soft text-rose-500">
+                      <Icon name="message-circle" size={16} />
+                    </span>
+                    <span className="min-w-0 flex-1 text-body-sm text-ink-muted">
+                      {t('auth.otp.sentTo')}{' '}
+                      <span className="font-mono text-body-sm font-medium text-ink-strong">
+                        {country} {phone}
+                      </span>
+                    </span>
+                    <button type="button" onClick={handleBackToPhone} className="shrink-0 text-body-sm font-semibold text-rose-500">
+                      {t('auth.otp.change')}
+                    </button>
+                  </div>
+
+                  <span className="text-body-sm font-semibold text-ink-strong">{t('auth.otp.label')}</span>
+                  <OtpInput
+                    value={code}
+                    onChange={(next) => {
+                      setCode(next)
+                      setOtpError(false)
+                    }}
+                    error={otpError}
+                    digitAriaLabel={(position) => `${t('auth.otp.digitAria')} ${position}`}
+                  />
+
+                  {otpError && (
+                    <span className="flex items-center gap-1.5 text-caption text-status-danger-fg">
+                      <Icon name="alert-circle" size={14} />
+                      {t('auth.errors.otpInvalid')}
+                    </span>
+                  )}
+                  <span className="flex items-center gap-2 text-caption text-ink-muted">
+                    <Icon name="smartphone" size={14} className="text-rose-500" />
+                    {t('auth.otp.channelHint')}
+                  </span>
+                </div>
+              )}
+
+              {isSignup && (
+                <div className="mt-0.5 flex flex-col gap-1.5">
+                  <label className="flex items-start gap-2.5">
+                    <Checkbox
+                      checked={termsAccepted}
+                      onCheckedChange={(checked) => setTermsAccepted(checked === true)}
+                      onBlur={() => markTouched('terms')}
+                      className="mt-0.5"
+                    />
+                    <span className="text-body-sm text-ink-muted">
+                      {t('auth.terms.prefix')}{' '}
+                      <Link to="/cgu" className="font-semibold text-rose-500 hover:text-rose-600">
+                        {t('auth.terms.cgu')}
+                      </Link>{' '}
+                      {t('auth.terms.and')}{' '}
+                      <Link to="/confidentialite" className="font-semibold text-rose-500 hover:text-rose-600">
+                        {t('auth.terms.privacy')}
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                  {touched.terms && termsMissing && (
+                    <span className="text-caption text-status-danger-fg">{t('auth.errors.termsRequired')}</span>
+                  )}
+                </div>
+              )}
+
+              <Button type="button" onClick={handleSubmit} disabled={blocked || loading} size="lg" className="mt-1">
+                {loading ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : t(`auth.screens.${screen}.submit`)}
+              </Button>
+
+              {isOtp && (
+                <div className="-mt-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    disabled={resendLeft > 0}
+                    className={cn('py-1.5 text-body-sm font-semibold', resendLeft > 0 ? 'text-ink-muted' : 'text-rose-500')}
+                  >
+                    {resendLeft > 0 ? t('auth.otp.resendIn', { seconds: resendLeft }) : t('auth.otp.resend')}
+                  </button>
+                </div>
+              )}
+
+              {(isLogin || isSignup) && (
+                <div className="flex flex-col gap-3.5">
+                  <div className="flex items-center gap-3.5 text-caption text-ink-muted">
+                    <span className="h-px flex-1 bg-border-subtle" />
+                    {t('auth.or')}
+                    <span className="h-px flex-1 bg-border-subtle" />
+                  </div>
+                  <Button type="button" variant="outline" size="lg" onClick={handleGoogleAuth} disabled={googleLoading}>
+                    {googleLoading ? <Icon name="rotate-cw" size={16} className="animate-spin-slow text-rose-500" /> : <GoogleGlyph />}
+                    {t('auth.google')}
+                  </Button>
+                </div>
+              )}
+
+              {(isLogin || isSignup) && (
+                <div className="flex justify-center gap-1.5 text-body text-ink-muted">
+                  {t(`auth.screens.${screen}.switchText`)}
+                  <button type="button" onClick={handleSwitchScreen} className="font-semibold text-rose-500 hover:text-rose-600">
+                    {t(`auth.screens.${screen}.switchLink`)}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {success && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-surface-page/85 p-6 backdrop-blur-md">
+          <div className="max-w-90 rounded-2xl border border-border-subtle bg-surface-card p-8.5 text-center shadow-xl">
+            <div className="mx-auto grid size-14.5 place-items-center rounded-pill bg-gradient-brand text-white shadow-brand">
+              <Icon name="check" size={22} />
+            </div>
+            <div className="mt-4.5 font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">
+              {t('auth.success.title')}
+            </div>
+            <p className="mt-2 text-body-sm text-ink-muted">{t('auth.success.body')}</p>
+            <div className="mt-4 flex items-center justify-center gap-2 font-mono text-caption text-ink-muted uppercase tracking-[.1em]">
+              <Icon name="rotate-cw" size={13} className="animate-spin-slow" />
+              {t('auth.success.redirecting')}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
