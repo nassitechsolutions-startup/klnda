@@ -1,20 +1,13 @@
 // Validation rules from docs/klnda-spec.md §6.1 and §6.3 — messages are resolved by the caller
 // via i18n (auth.errors.*), these functions only classify the failure.
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
+export { type EmailError, validateEmail } from '@/lib/email'
+
 const PHONE_DIGITS = 9
 
 export type NameError = 'required'
 export function validateName(value: string): NameError | undefined {
   return value.trim() ? undefined : 'required'
-}
-
-export type EmailError = 'required' | 'invalid'
-export function validateEmail(value: string): EmailError | undefined {
-  const trimmed = value.trim()
-  if (!trimmed) return 'required'
-  if (!EMAIL_RE.test(trimmed)) return 'invalid'
-  return undefined
 }
 
 export type PasswordError = 'required' | 'tooShort'
