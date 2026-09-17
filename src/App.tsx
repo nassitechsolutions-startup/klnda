@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { AuthPage } from './features/auth/AuthPage'
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { BookingPage } from './features/booking/BookingPage'
 import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
@@ -22,6 +23,7 @@ function App() {
           type, and React Router only re-renders in place (initialScreen wouldn't re-apply). */}
       <Route path="/connexion" element={<AuthPage key="login" initialScreen="login" />} />
       <Route path="/inscription" element={<AuthPage key="signup" initialScreen="signup" />} />
+      <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )
