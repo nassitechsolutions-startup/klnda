@@ -234,6 +234,100 @@
     "accept": "Accepter",
     "refuse": "Refuser"
   },
+  "auth": {
+    "screens": {
+      "login": {
+        "title": "Bon retour.",
+        "sub": "Connectez-vous pour gérer vos rendez-vous.",
+        "submit": "Se connecter",
+        "switchText": "Pas encore de compte ?",
+        "switchLink": "S'inscrire"
+      },
+      "signup": {
+        "title": "Créez votre compte.",
+        "sub": "Deux minutes, et vos RDV se réservent tout seuls.",
+        "submit": "Créer mon compte",
+        "switchText": "Déjà un compte ?",
+        "switchLink": "Se connecter"
+      },
+      "profile": {
+        "stepTag": "Étape 2 sur 3 · Votre numéro",
+        "title": "Votre numéro, pour vos rappels.",
+        "sub": "Ajoutez votre numéro pour recevoir vos rappels de RDV par SMS et WhatsApp. C'est ce numéro que le salon voit en cas d'imprévu.",
+        "submit": "Continuer"
+      },
+      "otp": {
+        "stepTag": "Étape 3 sur 3 · Vérification",
+        "title": "Vérifiez votre numéro.",
+        "sub": "Un code à 6 chiffres vient d'être envoyé par WhatsApp — par SMS si vous n'avez pas WhatsApp.",
+        "submit": "Vérifier"
+      }
+    },
+    "fields": {
+      "name": { "label": "Nom complet", "placeholder": "Aïcha Nkomo" },
+      "email": { "label": "Email" },
+      "password": { "label": "Mot de passe" },
+      "passwordConfirm": { "label": "Confirmer le mot de passe" },
+      "phone": {
+        "label": "Numéro de téléphone",
+        "hint": "Format Cameroun : 9 chiffres, commence par 6.",
+        "countryAria": "Indicatif pays"
+      }
+    },
+    "forgotPassword": "Mot de passe oublié ?",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "otp": {
+      "label": "Code de vérification",
+      "sentTo": "Envoyé au",
+      "change": "Modifier",
+      "channelHint": "Envoyé par WhatsApp — par SMS si vous n'avez pas WhatsApp.",
+      "resend": "Renvoyer le code",
+      "resendIn": "Renvoyer dans {{seconds}} s",
+      "digitAria": "Chiffre"
+    },
+    "or": "ou",
+    "google": "Continuer avec Google",
+    "terms": {
+      "prefix": "J'accepte les",
+      "cgu": "CGU",
+      "and": "et la",
+      "privacy": "politique de confidentialité"
+    },
+    "notices": {
+      "login": "Votre compte n'a pas encore de numéro de téléphone. Ajoutez-le pour accéder à votre espace — c'est obligatoire.",
+      "google": "Compte Google connecté. Il ne manque que votre numéro pour finaliser.",
+      "signup": "Compte créé. Dernière étape avant votre espace."
+    },
+    "success": {
+      "title": "C'est bon.",
+      "body": "Votre compte est prêt. On vous emmène sur votre tableau de bord.",
+      "redirecting": "Redirection…"
+    },
+    "errors": {
+      "nameRequired": "Entrez votre nom complet.",
+      "emailRequired": "Entrez votre email.",
+      "emailInvalid": "Format d'email invalide — exemple : vous@exemple.cm",
+      "passwordRequired": "Entrez votre mot de passe.",
+      "passwordTooShort": "8 caractères minimum.",
+      "passwordMismatch": "Les deux mots de passe ne sont pas identiques.",
+      "phoneRequired": "Entrez votre numéro.",
+      "phoneIncomplete": "Numéro incomplet — 9 chiffres attendus.",
+      "termsRequired": "Vous devez accepter les CGU pour continuer.",
+      "otpInvalid": "Code incorrect. Vérifiez et réessayez.",
+      "serverBadCredentials": "Identifiants incorrects. Vérifiez votre email et votre mot de passe.",
+      "serverEmailTaken": "Cet email est déjà utilisé. Connectez-vous ou choisissez-en un autre."
+    },
+    "visual": {
+      "overline": "klnda · Cameroun",
+      "title": "Vos RDV beauté, réservés sans un seul appel.",
+      "stats": [
+        { "value": "680+", "label": "entreprises" },
+        { "value": "−31%", "label": "no-shows" },
+        { "value": "2 min", "label": "pour réserver" }
+      ]
+    }
+  },
   "footer": {
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
     "columns": [
