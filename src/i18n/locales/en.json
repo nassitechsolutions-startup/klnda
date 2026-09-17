@@ -377,6 +377,36 @@
       "expiredLink": "This link has expired. Request a new one."
     }
   },
+  "adminChangePassword": {
+    "badge": "admin",
+    "step": "First login · required step",
+    "title": "Change your password.",
+    "sub": "Your account was created with a temporary password. Pick your own to reach the back-office.",
+    "blocking": "This step cannot be skipped: access to /admin stays blocked until a personal password is set.",
+    "tempLabel": "Temporary password received",
+    "newLabel": "New password",
+    "confirmLabel": "Confirm the new password",
+    "cta": "Save and open the back-office",
+    "noSkip": "No access is possible before this step is completed.",
+    "rules": {
+      "length": "12 characters minimum",
+      "upperLower": "One upper and one lower case letter",
+      "digit": "At least one digit",
+      "different": "Different from the temporary password",
+      "match": "Both entries match"
+    },
+    "success": {
+      "title": "Password saved.",
+      "body": "The temporary password is now invalid.",
+      "cta": "Open the back-office"
+    },
+    "errors": {
+      "tempRequired": "Enter the temporary password you received.",
+      "tempIncorrect": "Wrong temporary password.",
+      "passwordWeak": "The password does not meet the rules below.",
+      "passwordMismatch": "The two entries do not match."
+    }
+  },
   "footer": {
     "tagline": "Your beauty & health appointments, booked online. No calling.",
     "columns": [

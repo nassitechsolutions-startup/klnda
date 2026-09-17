@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import { AdminChangePasswordPage } from './features/auth/AdminChangePasswordPage'
 import { AuthPage } from './features/auth/AuthPage'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { BookingPage } from './features/booking/BookingPage'
@@ -24,6 +25,7 @@ function App() {
       <Route path="/connexion" element={<AuthPage key="login" initialScreen="login" />} />
       <Route path="/inscription" element={<AuthPage key="signup" initialScreen="signup" />} />
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+      <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

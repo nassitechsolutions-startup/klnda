@@ -317,12 +317,11 @@ export function ForgotPasswordPage() {
                 </Field>
 
                 <PasswordRulesChecklist
-                  rules={rules}
-                  labels={{
-                    length: t('forgotPassword.rules.length'),
-                    digit: t('forgotPassword.rules.digit'),
-                    match: t('forgotPassword.rules.match'),
-                  }}
+                  items={[
+                    { id: 'length', label: t('forgotPassword.rules.length'), ok: rules.length },
+                    { id: 'digit', label: t('forgotPassword.rules.digit'), ok: rules.digit },
+                    { id: 'match', label: t('forgotPassword.rules.match'), ok: rules.match },
+                  ]}
                 />
 
                 <Button type="button" onClick={handleSavePassword} disabled={!resetReady || loading} size="lg">

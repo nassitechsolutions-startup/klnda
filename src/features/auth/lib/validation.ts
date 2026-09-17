@@ -61,3 +61,22 @@ export function passwordResetRules(password: string, confirm: string): PasswordR
     match: password.length > 0 && password === confirm,
   }
 }
+
+// Admin forced password-change rules (spec §6.5) — stricter than the client reset above, and all
+// five rules gate submission (no informational-only exception this time).
+export interface AdminPasswordRules {
+  length: boolean
+  upperLower: boolean
+  digit: boolean
+  different: boolean
+  match: boolean
+}
+export function adminPasswordRules(newPassword: string, tempPassword: string, confirm: string): AdminPasswordRules {
+  return {
+    length: newPassword.length >= 12,
+    upperLower: /[a-z]/.test(newPassword) && /[A-Z]/.test(newPassword),
+    digit: /\d/.test(newPassword),
+    different: newPassword.length > 0 && newPassword !== tempPassword,
+    match: newPassword.length > 0 && newPassword === confirm,
+  }
+}

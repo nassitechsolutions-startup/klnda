@@ -10,8 +10,9 @@ export function IconInput({
   error,
   trailing,
   className,
+  inputClassName,
   ...props
-}: ComponentProps<'input'> & { icon: IconName; error?: boolean; trailing?: ReactNode }) {
+}: ComponentProps<'input'> & { icon: IconName; error?: boolean; trailing?: ReactNode; inputClassName?: string }) {
   return (
     <div
       className={cn(
@@ -22,7 +23,10 @@ export function IconInput({
     >
       <Icon name={icon} size={17} className="shrink-0 text-ink-subtle" />
       <input
-        className="h-13 min-w-0 flex-1 border-0 bg-transparent text-body text-ink-strong outline-none placeholder:text-ink-subtle"
+        className={cn(
+          'h-13 min-w-0 flex-1 border-0 bg-transparent text-body text-ink-strong outline-none placeholder:text-ink-subtle',
+          inputClassName,
+        )}
         {...props}
       />
       {trailing}
