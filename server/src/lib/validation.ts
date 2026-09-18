@@ -32,6 +32,18 @@ export const verifyCodeBodySchema = z.object({
 })
 export type VerifyCodeBody = z.infer<typeof verifyCodeBodySchema>
 
+export const forgotPasswordBodySchema = z.object({
+  email: z.string().default(''),
+})
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>
+
+export const resetPasswordBodySchema = z.object({
+  token: z.string().default(''),
+  password: z.string().default(''),
+  passwordConfirm: z.string().default(''),
+})
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>
+
 export type FieldErrorCode =
   | 'REQUIRED'
   | 'EMAIL_INVALID'

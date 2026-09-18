@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
 import type { Queryable } from './db.js'
 import { env } from './env.js'
+import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import type { OtpProvider } from './lib/otp.js'
 import { authRoutes } from './routes/auth.js'
@@ -17,16 +18,17 @@ function hasClientStatusCode(err: unknown): err is { statusCode: number } {
 export interface BuildAppOptions {
   db: Queryable
   otpProvider: OtpProvider
+  emailProvider: EmailProvider
 }
 
-export function buildApp({ db, otpProvider }: BuildAppOptions): FastifyInstance {
+export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: true, trustProxy: true })
 
   app.register(cors, { origin: env.corsOrigin, credentials: true })
   app.register(cookie, { secret: env.cookieSecret })
 
   app.get('/health', async () => ({ status: 'ok' }))
-  app.register(authRoutes, { prefix: '/api/auth', db, otpProvider })
+  app.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {

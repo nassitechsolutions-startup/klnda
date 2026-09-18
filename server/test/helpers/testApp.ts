@@ -1,4 +1,5 @@
 import { buildApp } from '../../src/app.js'
+import type { EmailProvider } from '../../src/lib/email.js'
 import type { OtpProvider } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
 
@@ -16,10 +17,27 @@ export class RecordingOtpProvider implements OtpProvider {
   }
 }
 
+export class RecordingEmailProvider implements EmailProvider {
+  sent: { to: string; resetUrl: string }[] = []
+
+  async sendPasswordResetEmail(to: string, resetUrl: string): Promise<void> {
+    this.sent.push({ to, resetUrl })
+  }
+
+  lastResetToken(): string {
+    const last = this.sent.at(-1)
+    if (!last) throw new Error('No reset email was sent')
+    const token = new URL(last.resetUrl).searchParams.get('token')
+    if (!token) throw new Error('Reset URL had no token: ' + last.resetUrl)
+    return token
+  }
+}
+
 export function buildTestApp() {
   const otpProvider = new RecordingOtpProvider()
-  const app = buildApp({ db: testDb(), otpProvider })
-  return { app, otpProvider }
+  const emailProvider = new RecordingEmailProvider()
+  const app = buildApp({ db: testDb(), otpProvider, emailProvider })
+  return { app, otpProvider, emailProvider }
 }
 
 // light-my-request's inject() exposes parsed Set-Cookie values via response.cookies, but only

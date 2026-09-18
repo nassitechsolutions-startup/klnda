@@ -29,5 +29,6 @@ export const Errors = {
   otpExpired: () => new ApiError(400, 'OTP_EXPIRED'),
   otpResendTooSoon: (retryAfterSeconds: number) => new ApiError(429, 'OTP_RESEND_TOO_SOON', { retryAfterSeconds }),
   otpRateLimited: () => new ApiError(429, 'OTP_RATE_LIMITED'),
+  linkExpired: () => new ApiError(400, 'LINK_EXPIRED'),
   notFound: () => new ApiError(404, 'NOT_FOUND'),
 }
