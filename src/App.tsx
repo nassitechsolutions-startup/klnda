@@ -6,6 +6,7 @@ import { BookingPage } from './features/booking/BookingPage'
 import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
+import { ProRequestsPage } from './features/pro/ProRequestsPage'
 import { SearchPage } from './features/search/SearchPage'
 import { StaticPage } from './features/staticPages/StaticPage'
 
@@ -28,6 +29,7 @@ function App() {
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="/onboarding-entreprise" element={<OnboardingPage />} />
+      <Route path="/pro" element={<ProRequestsPage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

@@ -131,11 +131,14 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
 
   function finish() {
     setSuccess(true)
-    void session.refresh()
     // A page that requires a session (e.g. booking) redirects here with location.state.from —
-    // send the user back there instead of always landing on the homepage.
+    // send the user back there instead of always landing on the homepage. Without one, a
+    // business_owner lands on the espace pro rather than the client homepage.
     const from = (location.state as { from?: string } | null)?.from
-    after(REDIRECT_DELAY_MS, () => navigate(from ?? '/'))
+    session.refresh().then((me) => {
+      const destination = from ?? (me?.role === 'business_owner' ? '/pro' : '/')
+      after(REDIRECT_DELAY_MS, () => navigate(destination))
+    })
   }
 
   // Codes the UI doesn't special-case (below) fall back to this generic banner message. In

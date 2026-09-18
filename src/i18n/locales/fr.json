@@ -516,5 +516,62 @@
         ]
       }
     ]
+  },
+  "pro": {
+    "badge": "pro",
+    "area": "Espace entreprise",
+    "navRequests": "Demandes",
+    "helpLink": "Aide entreprises",
+    "logout": "Déconnexion",
+    "title": "Demandes",
+    "tabs": { "pending": "En attente", "history": "Historique" },
+    "status": {
+      "EN_ATTENTE": "En attente",
+      "CONFIRME": "Confirmé",
+      "MODIFIE": "Modifié",
+      "REFUSE": "Refusé",
+      "ANNULE": "Annulé",
+      "TERMINE": "Terminé",
+      "NO_SHOW": "Non honoré"
+    },
+    "block": "{{start}} → {{end}} · +10 min remise en état",
+    "actions": { "confirm": "Confirmer", "propose": "Proposer une autre date", "refuse": "Refuser" },
+    "empty": {
+      "title": "Aucune demande en attente",
+      "body": "Tout est traité. Les nouvelles demandes arrivent ici et déclenchent une notification."
+    },
+    "readOnlyNotice": "Lecture seule : votre abonnement est impayé. Réglez-le pour modifier à nouveau.",
+    "decline": {
+      "title": "Refuser",
+      "reasonLabel": "Motif du refus",
+      "reasonPlaceholder": "Expliquez brièvement pourquoi ce créneau n'est pas possible.",
+      "reasonRequired": "Le motif est obligatoire — il est envoyé au client.",
+      "reasonHint": "Le client reçoit ce message par SMS et WhatsApp.",
+      "presets": ["Créneau déjà pris", "Coiffeuse en congé", "Service indisponible ce jour"],
+      "cancel": "Annuler",
+      "submit": "Refuser"
+    },
+    "propose": {
+      "title": "Proposer une autre date",
+      "note": "Le client doit accepter la nouvelle date. Le RDV passe en statut « Modifié » en attendant sa réponse.",
+      "slotsLabel": "Créneaux proposés",
+      "buffer": "min + 10 min de tampon",
+      "error": "Choisissez un créneau à proposer.",
+      "dayFullTitle": "Ce jour est complet pour {{duration}} min.",
+      "dayFullGoTo": "Aller au {{day}}",
+      "noneOpen": "Aucun jour de la semaine n'a assez de temps libre d'affilée pour cette prestation. Libérez un créneau dans le planning, puis reprenez.",
+      "cancel": "Annuler",
+      "submit": "Proposer",
+      "free_one": "libre",
+      "free_other": "libres",
+      "full": "complet"
+    },
+    "errors": { "generic": "Une erreur est survenue. Réessayez." },
+    "toasts": {
+      "confirm": { "title": "Demande confirmée.", "body": "Le client reçoit une confirmation par SMS et WhatsApp, avec l'adresse." },
+      "propose": { "title": "Nouvelle date proposée.", "body": "Le client a été notifié et doit accepter le créneau." },
+      "refuse": { "title": "Demande refusée.", "body": "Le motif a été envoyé au client par SMS et WhatsApp." }
+    },
+    "unauthorized": "Cette page est réservée aux comptes professionnels."
   }
 }
