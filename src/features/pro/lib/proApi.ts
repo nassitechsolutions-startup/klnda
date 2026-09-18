@@ -92,3 +92,43 @@ export function updateService(id: string, body: ServiceInput) {
 export function deleteService(id: string) {
   return apiFetch<null>(`/api/pro/services/${id}`, { method: 'DELETE' })
 }
+
+export interface ProHours {
+  weekday: number
+  isClosed: boolean
+  opensAt: string | null
+  closesAt: string | null
+}
+
+export function getHours() {
+  return apiFetch<{ hours: ProHours[] }>('/api/pro/hours')
+}
+
+export function updateHours(hours: ProHours[]) {
+  return apiFetch<{ ok: boolean }>('/api/pro/hours', { method: 'PUT', body: JSON.stringify({ hours }) })
+}
+
+export interface ProClosure {
+  id: string
+  startsOn: string
+  endsOn: string
+  reason: string | null
+}
+
+export interface ClosureInput {
+  startsOn: string
+  endsOn?: string
+  reason?: string
+}
+
+export function getClosures() {
+  return apiFetch<{ closures: ProClosure[] }>('/api/pro/closures')
+}
+
+export function createClosure(body: ClosureInput) {
+  return apiFetch<{ id: string; overlappingConfirmedCount: number }>('/api/pro/closures', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function deleteClosure(id: string) {
+  return apiFetch<null>(`/api/pro/closures/${id}`, { method: 'DELETE' })
+}

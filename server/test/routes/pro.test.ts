@@ -354,3 +354,136 @@ describe('/api/pro/services', () => {
     expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
   })
 })
+
+describe('/api/pro/hours', () => {
+  it('lists the seeded weekly hours (Mon-Sat 08:00-19:00, Sunday closed)', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/hours', headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    const hours = response.json().hours
+    expect(hours).toHaveLength(7)
+    expect(hours[0]).toEqual({ weekday: 0, isClosed: false, opensAt: '08:00', closesAt: '19:00' })
+    expect(hours[6]).toEqual({ weekday: 6, isClosed: true, opensAt: null, closesAt: null })
+  })
+
+  it('updates the week and persists it (spec §8.3)', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const base = (await app.inject({ method: 'GET', url: '/api/pro/hours', headers: { cookie } })).json().hours
+    const updated = base.map((h: { weekday: number; isClosed: boolean; opensAt: string | null; closesAt: string | null }) =>
+      h.weekday === 0 ? { weekday: 0, isClosed: true, opensAt: null, closesAt: null } : h,
+    )
+
+    const response = await app.inject({ method: 'PUT', url: '/api/pro/hours', headers: { cookie }, payload: { hours: updated } })
+    expect(response.statusCode).toBe(200)
+
+    const after = (await app.inject({ method: 'GET', url: '/api/pro/hours', headers: { cookie } })).json().hours
+    expect(after[0]).toEqual({ weekday: 0, isClosed: true, opensAt: null, closesAt: null })
+  })
+
+  it('rejects an open day with closesAt not after opensAt', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const base = (await app.inject({ method: 'GET', url: '/api/pro/hours', headers: { cookie } })).json().hours
+    const invalid = base.map((h: { weekday: number }) => (h.weekday === 0 ? { weekday: 0, isClosed: false, opensAt: '19:00', closesAt: '08:00' } : h))
+
+    const response = await app.inject({ method: 'PUT', url: '/api/pro/hours', headers: { cookie }, payload: { hours: invalid } })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'INVALID', field: 'hours' } })
+  })
+
+  it('rejects writes while the subscription is cut', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'COUPE' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const base = (await app.inject({ method: 'GET', url: '/api/pro/hours', headers: { cookie } })).json().hours
+    const response = await app.inject({ method: 'PUT', url: '/api/pro/hours', headers: { cookie }, payload: { hours: base } })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
+  })
+})
+
+describe('/api/pro/closures', () => {
+  it('creates a single-day closure when endsOn is omitted, then lists it', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/pro/closures',
+      headers: { cookie },
+      payload: { startsOn: '2026-09-02', reason: 'Formation coloration' },
+    })
+    expect(created.statusCode).toBe(201)
+    expect(created.json()).toEqual({ id: expect.any(String), overlappingConfirmedCount: 0 })
+
+    const list = await app.inject({ method: 'GET', url: '/api/pro/closures', headers: { cookie } })
+    expect(list.json().closures).toEqual([{ id: created.json().id, startsOn: '2026-09-02', endsOn: '2026-09-02', reason: 'Formation coloration' }])
+  })
+
+  it('requires a start date', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/closures', headers: { cookie }, payload: {} })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'startsOn' } })
+  })
+
+  it('reports confirmed appointments already sitting inside the blocked period without cancelling them (spec §8.4)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const apptId = await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: A_MONDAY })
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/pro/closures',
+      headers: { cookie },
+      payload: { startsOn: A_MONDAY, endsOn: A_MONDAY },
+    })
+    expect(created.statusCode).toBe(201)
+    expect(created.json().overlappingConfirmedCount).toBe(1)
+
+    const row = (await testDb().query<{ status: string }>('SELECT status FROM appointments WHERE id = $1', [apptId])).rows[0]
+    expect(row?.status).toBe('CONFIRME')
+  })
+
+  it('deletes a closure, making its period bookable again', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const created = await app.inject({ method: 'POST', url: '/api/pro/closures', headers: { cookie }, payload: { startsOn: '2026-09-02' } })
+
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/pro/closures/${created.json().id}`, headers: { cookie } })
+    expect(deleted.statusCode).toBe(204)
+
+    const list = await app.inject({ method: 'GET', url: '/api/pro/closures', headers: { cookie } })
+    expect(list.json().closures).toEqual([])
+  })
+
+  it('rejects writes while the subscription is cut', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'COUPE' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/pro/closures',
+      headers: { cookie },
+      payload: { startsOn: '2026-09-02' },
+    })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
+  })
+})

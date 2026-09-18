@@ -7,6 +7,7 @@ import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { ProRequestsPage } from './features/pro/ProRequestsPage'
+import { ProSchedulePage } from './features/pro/ProSchedulePage'
 import { ProServicesPage } from './features/pro/ProServicesPage'
 import { SearchPage } from './features/search/SearchPage'
 import { StaticPage } from './features/staticPages/StaticPage'
@@ -33,6 +34,7 @@ function App() {
       <Route path="/pro" element={<Navigate to="/pro/demandes" replace />} />
       <Route path="/pro/demandes" element={<ProRequestsPage />} />
       <Route path="/pro/services" element={<ProServicesPage />} />
+      <Route path="/pro/horaires" element={<ProSchedulePage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

@@ -522,6 +522,7 @@
     "area": "Business area",
     "navRequests": "Requests",
     "navServices": "Services",
+    "navSchedule": "Schedule",
     "helpLink": "Business help",
     "logout": "Log out",
     "title": "Requests",
@@ -595,6 +596,39 @@
         "created": { "title": "Service added.", "body": "It's visible on your public page right away." },
         "updated": { "title": "Service updated.", "body": "The changes are visible on your public page." },
         "deleted": { "title": "Service removed.", "body": "It no longer appears on your public page." }
+      }
+    },
+    "schedule": {
+      "title": "Schedule",
+      "weeklyHours": "Weekly hours",
+      "bufferNote": "A fixed 10-minute buffer is applied automatically between two appointments. Not editable in V1.",
+      "openLabel": "Open",
+      "closedLabel": "Closed",
+      "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+      "holidays": "Time off and closures",
+      "addHoliday": "Add time off",
+      "remove": "Remove",
+      "empty": {
+        "title": "No time off recorded",
+        "body": "Block a date or a period: the affected slots disappear from your public page."
+      },
+      "modal": {
+        "title": "Add time off",
+        "from": "From",
+        "to": "To",
+        "reason": "Reason (optional)",
+        "reasonPlaceholder": "Annual leave",
+        "startRequired": "Enter at least a start date.",
+        "note": "Appointments already confirmed in this period are not cancelled automatically — let those clients know.",
+        "cancel": "Cancel",
+        "save": "Save"
+      },
+      "toasts": {
+        "hoursUpdated": { "title": "Hours updated.", "body": "Your new hours are visible on your public page." },
+        "holidayCreated": { "title": "Time off recorded.", "body": "The period's slots are no longer bookable." },
+        "holidayWarningBody_one": "{{count}} confirmed appointment already sits inside this period — let that client know.",
+        "holidayWarningBody_other": "{{count}} confirmed appointments already sit inside this period — let those clients know.",
+        "holidayDeleted": { "title": "Time off removed.", "body": "The period's slots are bookable again." }
       }
     }
   }
