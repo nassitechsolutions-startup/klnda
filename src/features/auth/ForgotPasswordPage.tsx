@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { Logo } from '@/components/Logo'
@@ -8,11 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { useTheme } from '@/hooks/useTheme'
+import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { PasswordRulesChecklist } from './components/PasswordRulesChecklist'
 import { PasswordStrengthMeter } from './components/PasswordStrengthMeter'
 import { ResetStepper } from './components/ResetStepper'
-import { EXPIRED_LINK_DEMO_PASSWORD, RESEND_LOCK_SECONDS } from './lib/forgotPasswordDemo'
+import * as authApi from './lib/authApi'
 import { passwordResetRules, validateEmail } from './lib/validation'
 
 type Screen = 'ask' | 'sent' | 'reset'
@@ -20,16 +21,21 @@ type FieldName = 'email' | 'password' | 'passwordConfirm'
 
 const SCREEN_ORDER: Screen[] = ['ask', 'sent', 'reset']
 const SCREEN_ICON: Record<Screen, IconName> = { ask: 'key-round', sent: 'mail-check', reset: 'lock' }
-// Frontend-only simulation of network latency until the real API lands (see lib/forgotPasswordDemo.ts).
-const SUBMIT_DELAY_MS = 350
 
 // Forgot password — spec §6.4: email step (anti-enumeration response), confirmation step with a
 // resend cooldown, and the reset step with live password rules. Mot de passe oublié - Tech.dc.html.
+//
+// The reset step is normally reached by clicking the link mailed to the user, i.e. a fresh page
+// load of /mot-de-passe-oublie?token=... — not a client-side transition from "ask"/"sent". Those
+// two screens still exist for the case a token isn't in the URL yet.
 export function ForgotPasswordPage() {
   const { t, i18n } = useTranslation()
   const { theme, toggleTheme } = useTheme()
+  const [searchParams] = useSearchParams()
+  const tokenFromUrl = searchParams.get('token')
 
-  const [screen, setScreen] = useState<Screen>('ask')
+  const [screen, setScreen] = useState<Screen>(tokenFromUrl ? 'reset' : 'ask')
+  const [resetToken, setResetToken] = useState(tokenFromUrl ?? '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
@@ -38,26 +44,19 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState<string>()
   const [resendLeft, setResendLeft] = useState(0)
+  // Dev-only: the API echoes the reset link back in non-production so the "I received the link"
+  // shortcut works without a real email provider (see server/src/lib/email.ts). Never set in
+  // production — the button that uses it doesn't render without it.
+  const [devResetUrl, setDevResetUrl] = useState<string>()
   const [done, setDone] = useState(false)
 
-  const timeouts = useRef<number[]>([])
   const resendInterval = useRef<number | undefined>(undefined)
 
-  useEffect(
-    () => () => {
-      timeouts.current.forEach((id) => window.clearTimeout(id))
-      window.clearInterval(resendInterval.current)
-    },
-    [],
-  )
+  useEffect(() => () => window.clearInterval(resendInterval.current), [])
 
-  function after(ms: number, run: () => void) {
-    timeouts.current.push(window.setTimeout(run, ms))
-  }
-
-  function startResendCountdown() {
+  function startResendCountdown(seconds: number) {
     window.clearInterval(resendInterval.current)
-    setResendLeft(RESEND_LOCK_SECONDS)
+    setResendLeft(seconds)
     resendInterval.current = window.setInterval(() => {
       setResendLeft((s) => {
         if (s <= 1) {
@@ -98,45 +97,74 @@ export function ForgotPasswordPage() {
   const askReady = email.trim() !== '' && !fieldErrors.email
   const resetReady = rules.length && rules.match
 
-  function handleSendLink() {
+  function describeApiError(err: unknown): string {
+    if (err instanceof ApiRequestError) {
+      switch (err.code) {
+        case 'PASSWORD_TOO_SHORT':
+          return t('forgotPassword.errors.passwordTooShort')
+        case 'PASSWORD_MISMATCH':
+          return t('forgotPassword.errors.passwordMismatch')
+        default:
+          return t('auth.errors.generic')
+      }
+    }
+    return t('auth.errors.generic')
+  }
+
+  async function handleSendLink() {
     if (!askReady) {
       markTouched('email')
       return
     }
     setServerError(undefined)
     setLoading(true)
-    after(SUBMIT_DELAY_MS, () => {
-      setLoading(false)
+    try {
+      const result = await authApi.forgotPassword({ email: email.trim() })
       setScreen('sent')
-      startResendCountdown()
-    })
+      setDevResetUrl(result.devResetUrl)
+      startResendCountdown(result.resendAfterSeconds)
+    } catch (err) {
+      setServerError(describeApiError(err))
+    } finally {
+      setLoading(false)
+    }
   }
 
-  function handleResend() {
+  async function handleResend() {
     if (resendLeft > 0) return
-    startResendCountdown()
+    try {
+      const result = await authApi.forgotPassword({ email: email.trim() })
+      setDevResetUrl(result.devResetUrl)
+      startResendCountdown(result.resendAfterSeconds)
+    } catch (err) {
+      setServerError(describeApiError(err))
+    }
   }
 
-  function handleSavePassword() {
+  async function handleSavePassword() {
     if (!resetReady) {
       setTouched((prev) => ({ ...prev, password: true, passwordConfirm: true }))
       return
     }
     setServerError(undefined)
     setLoading(true)
-    after(SUBMIT_DELAY_MS, () => {
-      if (password === EXPIRED_LINK_DEMO_PASSWORD) {
-        setLoading(false)
+    try {
+      await authApi.resetPassword({ token: resetToken, password, passwordConfirm })
+      setDone(true)
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'LINK_EXPIRED') {
         setScreen('ask')
+        setResetToken('')
         setPassword('')
         setPasswordConfirm('')
         setTouched({})
         setServerError(t('forgotPassword.errors.expiredLink'))
-        return
+      } else {
+        setServerError(describeApiError(err))
       }
+    } finally {
       setLoading(false)
-      setDone(true)
-    })
+    }
   }
 
   const tips = t('forgotPassword.tips', { returnObjects: true }) as string[]
@@ -252,9 +280,11 @@ export function ForgotPasswordPage() {
                 <Button type="button" variant="outline" size="lg" onClick={handleResend} disabled={resendLeft > 0}>
                   {resendLeft > 0 ? t('forgotPassword.resendIn', { seconds: resendLeft }) : t('forgotPassword.resend')}
                 </Button>
-                <Button type="button" size="lg" onClick={() => setScreen('reset')}>
-                  {t('forgotPassword.openLink')}
-                </Button>
+                {devResetUrl && (
+                  <Button type="button" size="lg" onClick={() => window.location.assign(devResetUrl)}>
+                    {t('forgotPassword.openLink')}
+                  </Button>
+                )}
                 <Link
                   to="/connexion"
                   className="flex items-center justify-center gap-2 text-body-sm font-semibold text-rose-500 hover:text-rose-600"

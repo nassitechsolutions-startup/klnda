@@ -25,3 +25,14 @@ export function verifyCode(body: { code: string }) {
 export function logout() {
   return apiFetch<null>('/api/auth/logout', { method: 'POST' })
 }
+
+export function forgotPassword(body: { email: string }) {
+  return apiFetch<{ resendAfterSeconds: number; devResetUrl?: string }>('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function resetPassword(body: { token: string; password: string; passwordConfirm: string }) {
+  return apiFetch<{ ok: true }>('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(body) })
+}

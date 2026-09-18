@@ -1,15 +1,18 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { env } from '../env.js'
 import type { Queryable } from '../db.js'
+import type { EmailProvider } from '../lib/email.js'
 import { Errors } from '../lib/errors.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
 import { hashPassword, verifyPassword } from '../lib/passwords.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, getSessionUser, revokeSession, type SessionUser } from '../lib/sessions.js'
-import { sha256Hex } from '../lib/tokens.js'
+import { generateToken, sha256Hex } from '../lib/tokens.js'
 import {
   completeProfileBodySchema,
+  forgotPasswordBodySchema,
   loginBodySchema,
+  resetPasswordBodySchema,
   signupBodySchema,
   toE164,
   validateEmailField,
@@ -30,14 +33,19 @@ const OTP_RESEND_LOCK_SECONDS = 60
 const OTP_TTL_MINUTES = 10
 const OTP_MAX_SENDS_PER_HOUR = 5
 const OTP_MAX_ATTEMPTS = 5
+// spec §6.4 gives the 30-minute token lifetime explicitly but no resend number — 60s mirrors the
+// OTP cooldown above rather than inventing an unrelated figure.
+const RESET_TOKEN_TTL_MINUTES = 30
+const RESET_RESEND_LOCK_SECONDS = 60
 
 interface AuthRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   otpProvider: OtpProvider
+  emailProvider: EmailProvider
 }
 
 export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptions) {
-  const { db, otpProvider } = opts
+  const { db, otpProvider, emailProvider } = opts
 
   function requestMeta(request: FastifyRequest) {
     return { userAgent: request.headers['user-agent'], ip: request.ip }
@@ -172,6 +180,69 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     await db.query('UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1', [codeRow.id])
     await db.query('UPDATE users SET phone_verified_at = now() WHERE id = $1', [user.id])
     reply.send({ nextStep: 'done' })
+  })
+
+  fastify.post('/forgot-password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = forgotPasswordBodySchema.parse(request.body)
+    const email = body.email.trim()
+
+    const userResult = await db.query<{ id: string }>('SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL', [email])
+    const user = userResult.rows[0]
+
+    let devResetUrl: string | undefined
+    if (user) {
+      const latest = await db.query<{ created_at: string }>(
+        'SELECT created_at FROM password_reset_tokens WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+        [user.id],
+      )
+      const lastRequestedAt = latest.rows[0]?.created_at
+      const withinCooldown = lastRequestedAt && Date.now() - new Date(lastRequestedAt).getTime() < RESET_RESEND_LOCK_SECONDS * 1000
+
+      // Anti-enumeration (spec §6.1/§6.4): the response is identical whether the account exists
+      // or not, and whether or not this particular request actually sent a new email — silently
+      // skipping a resend still-in-cooldown keeps that guarantee instead of a distinct 429 that
+      // would itself leak "this email has an account".
+      if (!withinCooldown) {
+        const token = generateToken()
+        await db.query(
+          `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip)
+           VALUES ($1, $2, now() + interval '${RESET_TOKEN_TTL_MINUTES} minutes', $3)`,
+          [user.id, sha256Hex(token), request.ip],
+        )
+        const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
+        await emailProvider.sendPasswordResetEmail(email, resetUrl)
+        devResetUrl = resetUrl
+      }
+    }
+
+    // devResetUrl never ships in production — see lib/email.ts and server.ts's startup guard.
+    reply.send({ resendAfterSeconds: RESET_RESEND_LOCK_SECONDS, ...(env.isProduction ? {} : { devResetUrl }) })
+  })
+
+  fastify.post('/reset-password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = resetPasswordBodySchema.parse(request.body)
+    if (!body.token) throw Errors.linkExpired()
+
+    const passwordError = validatePasswordField(body.password)
+    if (passwordError) throw Errors.validation('password', passwordError)
+    const confirmError = validatePasswordConfirmField(body.password, body.passwordConfirm)
+    if (confirmError) throw Errors.validation('passwordConfirm', confirmError)
+
+    const tokenHash = sha256Hex(body.token)
+    const tokenResult = await db.query<{ id: string; user_id: string; expires_at: string; used_at: string | null }>(
+      'SELECT id, user_id, expires_at, used_at FROM password_reset_tokens WHERE token_hash = $1',
+      [tokenHash],
+    )
+    const tokenRow = tokenResult.rows[0]
+    if (!tokenRow || tokenRow.used_at || new Date(tokenRow.expires_at) < new Date()) throw Errors.linkExpired()
+
+    const passwordHash = await hashPassword(body.password)
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, tokenRow.user_id])
+    await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE id = $1', [tokenRow.id])
+    // spec §6.4 point 5: every session the user had is revoked once the password changes.
+    await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [tokenRow.user_id])
+
+    reply.send({ ok: true })
   })
 
   fastify.post('/logout', async (request: FastifyRequest, reply: FastifyReply) => {

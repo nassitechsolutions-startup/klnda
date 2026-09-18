@@ -192,3 +192,104 @@ describe('POST /api/auth/logout', () => {
     expect(afterLogout.statusCode).toBe(401)
   })
 })
+
+describe('POST /api/auth/forgot-password (spec §6.4)', () => {
+  it('returns the same response shape for an unknown email as for a known one (anti-enumeration)', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email: uniqueEmail() } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ resendAfterSeconds: 60 })
+  })
+
+  it('sends a reset email for an existing account', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+
+    const response = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.resendAfterSeconds).toBe(60)
+    expect(body.devResetUrl).toContain('/mot-de-passe-oublie?token=')
+    expect(emailProvider.sent).toHaveLength(1)
+    expect(emailProvider.sent[0]?.to).toBe(email)
+  })
+
+  it('silently skips sending a second email within the resend cooldown, without revealing that in the response', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+
+    const second = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    expect(second.statusCode).toBe(200)
+    expect(second.json().resendAfterSeconds).toBe(60)
+    expect(emailProvider.sent).toHaveLength(1)
+  })
+})
+
+describe('POST /api/auth/reset-password (spec §6.4)', () => {
+  it('rejects a missing or unknown token', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password',
+      payload: { token: 'nonexistent', password: 'newpassword123', passwordConfirm: 'newpassword123' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'LINK_EXPIRED' } })
+  })
+
+  it('rejects a password shorter than 8 characters', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    const token = emailProvider.lastResetToken()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password',
+      payload: { token, password: 'short', passwordConfirm: 'short' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'PASSWORD_TOO_SHORT', field: 'password' } })
+  })
+
+  it('resets the password, invalidates the token, and revokes existing sessions', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    const signup = await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    const oldSessionCookie = sessionCookieHeader(signup)
+
+    await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    const token = emailProvider.lastResetToken()
+
+    const reset = await app.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password',
+      payload: { token, password: 'newpassword123', passwordConfirm: 'newpassword123' },
+    })
+    expect(reset.statusCode).toBe(200)
+    expect(reset.json()).toEqual({ ok: true })
+
+    const afterReset = await app.inject({
+      method: 'POST',
+      url: '/api/auth/complete-profile',
+      headers: { cookie: oldSessionCookie },
+      payload: { countryCode: '+237', phone: '655002002' },
+    })
+    expect(afterReset.statusCode).toBe(401)
+
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'newpassword123' } })
+    expect(login.statusCode).toBe(200)
+
+    const reuse = await app.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password',
+      payload: { token, password: 'anotherpassword123', passwordConfirm: 'anotherpassword123' },
+    })
+    expect(reuse.statusCode).toBe(400)
+    expect(reuse.json()).toEqual({ error: { code: 'LINK_EXPIRED' } })
+  })
+})
