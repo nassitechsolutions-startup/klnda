@@ -8,6 +8,12 @@ import { ApiError } from './lib/errors.js'
 import type { OtpProvider } from './lib/otp.js'
 import { authRoutes } from './routes/auth.js'
 
+function hasClientStatusCode(err: unknown): err is { statusCode: number } {
+  if (typeof err !== 'object' || err === null || !('statusCode' in err)) return false
+  const statusCode = (err as { statusCode: unknown }).statusCode
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500
+}
+
 export interface BuildAppOptions {
   db: Queryable
   otpProvider: OtpProvider
@@ -24,11 +30,19 @@ export function buildApp({ db, otpProvider }: BuildAppOptions): FastifyInstance 
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {
-      reply.code(err.statusCode).send({ error: { code: err.code, field: err.field } })
+      reply.code(err.statusCode).send({ error: { code: err.code, field: err.field, retryAfterSeconds: err.retryAfterSeconds } })
       return
     }
     if (err instanceof ZodError) {
       reply.code(400).send({ error: { code: 'INVALID_BODY' } })
+      return
+    }
+    // Fastify's own framework errors (malformed JSON body, unsupported content-type, …) carry a
+    // real 4xx statusCode of their own — respecting it here matters, not just for a nicer error
+    // code: falling through to the 500 branch below was masking genuine 400s as server errors.
+    const frameworkStatusCode = hasClientStatusCode(err) ? err.statusCode : undefined
+    if (frameworkStatusCode !== undefined) {
+      reply.code(frameworkStatusCode).send({ error: { code: 'BAD_REQUEST' } })
       return
     }
     request.log.error(err)
