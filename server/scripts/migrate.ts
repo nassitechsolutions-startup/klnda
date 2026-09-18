@@ -1,0 +1,58 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { getPool } from '../src/db.js'
+
+// Minimal, dependency-free migration runner: applies numbered .sql files from ./migrations in
+// order, once each, tracked in schema_migrations. No down-migrations — this is a brand-new
+// schema with no production data yet; a rollback is a hand-written SQL statement run once, not
+// a generalized feature worth building now.
+const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'migrations')
+
+async function main() {
+  const pool = getPool()
+  const client = await pool.connect()
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        filename   text PRIMARY KEY,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      )
+    `)
+
+    const appliedResult = await client.query<{ filename: string }>('SELECT filename FROM schema_migrations')
+    const applied = new Set(appliedResult.rows.map((row) => row.filename))
+
+    const files = readdirSync(MIGRATIONS_DIR)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+
+    let appliedCount = 0
+    for (const file of files) {
+      if (applied.has(file)) continue
+
+      const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
+      console.log(`Applying ${file}...`)
+      await client.query('BEGIN')
+      try {
+        await client.query(sql)
+        await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [file])
+        await client.query('COMMIT')
+        appliedCount += 1
+      } catch (err) {
+        await client.query('ROLLBACK')
+        throw new Error(`Migration ${file} failed, rolled back: ${(err as Error).message}`, { cause: err })
+      }
+    }
+
+    console.log(appliedCount > 0 ? `Applied ${appliedCount} migration(s).` : 'Already up to date.')
+  } finally {
+    client.release()
+    await pool.end()
+  }
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exitCode = 1
+})
