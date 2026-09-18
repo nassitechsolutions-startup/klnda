@@ -521,6 +521,7 @@
     "badge": "pro",
     "area": "Business area",
     "navRequests": "Requests",
+    "navServices": "Services",
     "helpLink": "Business help",
     "logout": "Log out",
     "title": "Requests",
@@ -563,6 +564,38 @@
       "propose": { "title": "New time proposed.", "body": "The client has been notified and needs to accept the slot." },
       "refuse": { "title": "Request declined.", "body": "The reason was sent to the client by SMS and WhatsApp." }
     },
-    "unauthorized": "This page is for business accounts only."
+    "unauthorized": "This page is for business accounts only.",
+    "services": {
+      "title": "Services",
+      "count_one": "{{count}} service",
+      "count_other": "{{count}} services",
+      "add": "Add a service",
+      "edit": "Edit",
+      "remove": "Remove",
+      "bookings_one": "{{count}} booking",
+      "bookings_other": "{{count}} bookings",
+      "empty": {
+        "title": "No service created",
+        "body": "Add at least one service: it's what your clients pick before they see your slots."
+      },
+      "modal": {
+        "addTitle": "Add a service",
+        "editTitle": "Edit the service",
+        "editSub": "Changes apply to new bookings; appointments already taken don't move.",
+        "nameLabel": "Service name",
+        "namePlaceholder": "Cornrows",
+        "nameRequired": "Give the service a name.",
+        "durationLabel": "Duration",
+        "priceLabel": "Price",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saveChanges": "Save changes"
+      },
+      "toasts": {
+        "created": { "title": "Service added.", "body": "It's visible on your public page right away." },
+        "updated": { "title": "Service updated.", "body": "The changes are visible on your public page." },
+        "deleted": { "title": "Service removed.", "body": "It no longer appears on your public page." }
+      }
+    }
   }
 }

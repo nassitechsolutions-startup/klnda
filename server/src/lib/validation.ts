@@ -63,6 +63,17 @@ export const proposeAppointmentBodySchema = z.object({
 })
 export type ProposeAppointmentBody = z.infer<typeof proposeAppointmentBodySchema>
 
+// spec §8.1: name is the only truly required field — duration/price default to 0 rather than
+// rejecting the request outright, since the route validates duration/price ranges itself with a
+// dedicated code instead of zod's generic one.
+export const upsertServiceBodySchema = z.object({
+  name: z.string().default(''),
+  description: z.string().default(''),
+  durationMinutes: z.number().default(0),
+  priceXaf: z.number().default(0),
+})
+export type UpsertServiceBody = z.infer<typeof upsertServiceBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),
