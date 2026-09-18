@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest'
+import { localPartsToUtc } from '../../src/lib/timezone.js'
+import { createOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
+import { testDb } from '../helpers/testDb.js'
+import { buildTestApp } from '../helpers/testApp.js'
+
+const A_MONDAY = '2026-08-10'
+const DOUALA_OFFSET_MINUTES = 60
+
+async function insertClientUser(): Promise<string> {
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at) VALUES ('client', 'Client Test', $1, 'x', now()) RETURNING id`,
+    [`client-${unique()}@klnda.test`],
+  )
+  const id = result.rows[0]?.id
+  if (!id) throw new Error('client insert returned no row')
+  return id
+}
+
+async function insertAppointment(params: {
+  businessId: string
+  serviceId: string
+  status?: string
+  startMinutes?: number
+  durationMinutes?: number
+  date?: string
+}): Promise<string> {
+  const clientId = await insertClientUser()
+  const startsAt = localPartsToUtc(params.date ?? A_MONDAY, params.startMinutes ?? 10 * 60, DOUALA_OFFSET_MINUTES)
+  const endsAt = localPartsToUtc(params.date ?? A_MONDAY, (params.startMinutes ?? 10 * 60) + (params.durationMinutes ?? 30), DOUALA_OFFSET_MINUTES)
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO appointments (
+       public_ref, business_id, client_user_id, service_id, service_name_snapshot,
+       duration_minutes, price_xaf, buffer_minutes, client_name_snapshot, client_phone_snapshot,
+       status, starts_at, ends_at
+     )
+     VALUES ($1, $2, $3, $4, 'Coupe', $5, 5000, 10, 'Client Test', '+237699000000', $6, $7, $8)
+     RETURNING id`,
+    [
+      `KLN-${unique()}`,
+      params.businessId,
+      clientId,
+      params.serviceId,
+      params.durationMinutes ?? 30,
+      params.status ?? 'EN_ATTENTE',
+      startsAt,
+      endsAt,
+    ],
+  )
+  const id = result.rows[0]?.id
+  if (!id) throw new Error('appointment insert returned no row')
+  return id
+}
+
+describe('/api/pro/* authorization', () => {
+  it('requires a session', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({ method: 'GET', url: '/api/pro/requests' })
+    expect(response.statusCode).toBe(401)
+  })
+
+  it('rejects a client account', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createVerifiedClientSession(app)
+    const response = await app.inject({ method: 'GET', url: '/api/pro/requests', headers: { cookie } })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'FORBIDDEN' } })
+  })
+})
+
+describe('GET /api/pro/requests', () => {
+  it('splits pending (EN_ATTENTE) from history (everything else)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const pendingId = await insertAppointment({ businessId, serviceId, status: 'EN_ATTENTE' })
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', startMinutes: 12 * 60 })
+
+    const pending = await app.inject({ method: 'GET', url: '/api/pro/requests?tab=pending', headers: { cookie } })
+    expect(pending.json().appointments).toHaveLength(1)
+    expect(pending.json().appointments[0].id).toBe(pendingId)
+
+    const history = await app.inject({ method: 'GET', url: '/api/pro/requests?tab=history', headers: { cookie } })
+    expect(history.json().appointments).toHaveLength(1)
+    expect(history.json().appointments[0].status).toBe('CONFIRME')
+  })
+})
+
+describe('POST /api/pro/appointments/:id/confirm', () => {
+  it('confirms a pending request (spec §7.1/§7.3)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId })
+
+    const response = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/confirm`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ id, status: 'CONFIRME' })
+
+    const row = (await testDb().query<{ status: string; decided_at: Date | null }>('SELECT status, decided_at FROM appointments WHERE id = $1', [id])).rows[0]
+    expect(row?.status).toBe('CONFIRME')
+    expect(row?.decided_at).not.toBeNull()
+  })
+
+  it('rejects confirming an already-decided appointment', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId, status: 'CONFIRME' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/confirm`, headers: { cookie } })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'INVALID_TRANSITION' } })
+  })
+
+  it("404s for another business's appointment", async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const other = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, other.ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId })
+
+    const response = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/confirm`, headers: { cookie } })
+    expect(response.statusCode).toBe(404)
+  })
+
+  it('rejects a write while the subscription is cut (spec §9.7 read-only)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'COUPE' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId })
+
+    const response = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/confirm`, headers: { cookie } })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
+  })
+})
+
+describe('POST /api/pro/appointments/:id/decline', () => {
+  it('requires a non-empty reason (spec §7.4)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/decline`,
+      headers: { cookie },
+      payload: { reason: '   ' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'reason' } })
+  })
+
+  it('declines with the reason stored for the client', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/decline`,
+      headers: { cookie },
+      payload: { reason: 'Créneau déjà pris' },
+    })
+    expect(response.statusCode).toBe(200)
+
+    const row = (await testDb().query<{ status: string; decline_reason: string }>('SELECT status, decline_reason FROM appointments WHERE id = $1', [id])).rows[0]
+    expect(row).toEqual({ status: 'REFUSE', decline_reason: 'Créneau déjà pris' })
+  })
+})
+
+describe('POST /api/pro/appointments/:id/propose', () => {
+  it('moves the appointment to the proposed slot and flips to MODIFIE (spec §7.5)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId, startMinutes: 10 * 60 })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/propose`,
+      headers: { cookie },
+      payload: { date: A_MONDAY, time: '14:00' },
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.json().status).toBe('MODIFIE')
+
+    const row = (
+      await testDb().query<{ status: string; proposed_starts_at: Date | null }>(
+        'SELECT status, proposed_starts_at FROM appointments WHERE id = $1',
+        [id],
+      )
+    ).rows[0]
+    expect(row?.status).toBe('MODIFIE')
+    expect(row?.proposed_starts_at).not.toBeNull()
+  })
+
+  it('rejects a proposed slot that conflicts with another appointment (spec §7.2/§7.5 revalidation)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId, startMinutes: 10 * 60 })
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', startMinutes: 14 * 60 })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/propose`,
+      headers: { cookie },
+      payload: { date: A_MONDAY, time: '14:00' },
+    })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'SLOT_TAKEN' } })
+  })
+
+  it('does not conflict with its own current slot', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId, startMinutes: 10 * 60 })
+
+    // "Propose" the exact same slot it already holds — must not self-conflict.
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/propose`,
+      headers: { cookie },
+      payload: { date: A_MONDAY, time: '10:00' },
+    })
+    expect(response.statusCode).toBe(200)
+  })
+})
+
+describe('POST/DELETE /api/pro/appointments/:id/no-show', () => {
+  it('rejects marking a future appointment as no-show (spec §7.7: only a past one)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const future = '2099-08-10'
+    const id = await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: future })
+
+    const response = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/no-show`, headers: { cookie } })
+    expect(response.statusCode).toBe(409)
+  })
+
+  it('marks a past confirmed appointment as no-show, and DELETE reverses it', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const past = '2020-08-10'
+    const id = await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: past })
+
+    const marked = await app.inject({ method: 'POST', url: `/api/pro/appointments/${id}/no-show`, headers: { cookie } })
+    expect(marked.statusCode).toBe(200)
+    expect(marked.json().status).toBe('NO_SHOW')
+
+    const reversed = await app.inject({ method: 'DELETE', url: `/api/pro/appointments/${id}/no-show`, headers: { cookie } })
+    expect(reversed.statusCode).toBe(200)
+    expect(reversed.json().status).toBe('CONFIRME')
+  })
+})

@@ -11,6 +11,7 @@ import { appointmentRoutes } from './routes/appointments.js'
 import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
 import { meRoutes } from './routes/me.js'
+import { proRoutes } from './routes/pro.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
   if (typeof err !== 'object' || err === null || !('statusCode' in err)) return false
@@ -35,6 +36,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(businessRoutes, { prefix: '/api/businesses', db })
   app.register(meRoutes, { prefix: '/api/me', db })
   app.register(appointmentRoutes, { prefix: '/api/appointments', db })
+  app.register(proRoutes, { prefix: '/api/pro', db })
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {

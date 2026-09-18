@@ -52,6 +52,17 @@ export const createAppointmentBodySchema = z.object({
 })
 export type CreateAppointmentBody = z.infer<typeof createAppointmentBodySchema>
 
+export const declineAppointmentBodySchema = z.object({
+  reason: z.string().default(''),
+})
+export type DeclineAppointmentBody = z.infer<typeof declineAppointmentBodySchema>
+
+export const proposeAppointmentBodySchema = z.object({
+  date: z.string().default(''),
+  time: z.string().default(''),
+})
+export type ProposeAppointmentBody = z.infer<typeof proposeAppointmentBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),

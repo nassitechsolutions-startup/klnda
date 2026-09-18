@@ -1,10 +1,14 @@
 import type { FastifyInstance } from 'fastify'
+import { hashPassword } from '../../src/lib/passwords.js'
 import { sessionCookieHeader } from './testApp.js'
 import { testDb } from './testDb.js'
 
 export function unique(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
+
+// Every fixture in this file that needs a real, loginable password uses this one.
+export const FIXTURE_PASSWORD = 'password123'
 
 // Drives a real signup, then fast-forwards phone verification directly in the DB rather than
 // walking the OTP flow — the endpoints under test here don't care how phone_verified_at got set,
@@ -15,7 +19,7 @@ export async function createVerifiedClientSession(app: FastifyInstance): Promise
   const signup = await app.inject({
     method: 'POST',
     url: '/api/auth/signup',
-    payload: { fullName, email, password: 'password123', passwordConfirm: 'password123', cguAccepted: true },
+    payload: { fullName, email, password: FIXTURE_PASSWORD, passwordConfirm: FIXTURE_PASSWORD, cguAccepted: true },
   })
   const cookie = sessionCookieHeader(signup)
 
@@ -48,10 +52,11 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
   const categoryId = categoryResult.rows[0]?.id
   if (!categoryId) throw new Error('category insert returned no row')
 
+  const ownerEmail = `owner-${id}@klnda.test`
   const ownerResult = await db.query<{ id: string }>(
     `INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at)
-     VALUES ('business_owner', 'Test Owner', $1, 'x', now()) RETURNING id`,
-    [`owner-${id}@klnda.test`],
+     VALUES ('business_owner', 'Test Owner', $1, $2, now()) RETURNING id`,
+    [ownerEmail, await hashPassword(FIXTURE_PASSWORD)],
   )
   const ownerId = ownerResult.rows[0]?.id
   if (!ownerId) throw new Error('owner insert returned no row')
@@ -92,5 +97,16 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
   const serviceId = serviceResult.rows[0]?.id
   if (!serviceId) throw new Error('service insert returned no row')
 
-  return { businessId: row.id, slug: row.slug, serviceId, ownerId }
+  return { businessId: row.id, slug: row.slug, serviceId, ownerId, ownerEmail }
+}
+
+// Logs the given owner in via the real API — mirrors createVerifiedClientSession's pattern for
+// the pro-side session tests need.
+export async function createOwnerSession(app: FastifyInstance, ownerEmail: string): Promise<{ cookie: string }> {
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: ownerEmail, password: FIXTURE_PASSWORD },
+  })
+  return { cookie: sessionCookieHeader(login) }
 }
