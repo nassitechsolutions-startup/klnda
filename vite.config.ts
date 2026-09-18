@@ -16,5 +16,9 @@ export default defineConfig({
     globals: true,
     css: true,
     setupFiles: ['./src/test/setup.ts'],
+    // Vitest's default include pattern matches anywhere in the project — without this, it also
+    // picks up server/test/**, which depends on server/node_modules (a separate npm install:
+    // Fastify, pg, zod, …), never installed at the repo root, and fails to resolve them.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
