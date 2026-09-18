@@ -125,7 +125,7 @@ describe('ProRequestsPage', () => {
 
     await screen.findByText('Marie Kamdem')
     await user.click(screen.getByRole('button', { name: 'Refuser' }))
-    await user.click(screen.getByRole('button', { name: 'Refuser', exact: true }))
+    await user.click(screen.getByRole('button', { name: 'Refuser' }))
 
     expect(await screen.findByText("Le motif est obligatoire — il est envoyé au client.")).toBeInTheDocument()
   })
@@ -141,7 +141,7 @@ describe('ProRequestsPage', () => {
     await screen.findByText('Marie Kamdem')
     await user.click(screen.getByRole('button', { name: 'Refuser' }))
     await user.click(screen.getByRole('button', { name: 'Créneau déjà pris' }))
-    await user.click(screen.getByRole('button', { name: 'Refuser', exact: true }))
+    await user.click(screen.getByRole('button', { name: 'Refuser' }))
 
     await waitFor(() => expect(declineSpy).toHaveBeenCalledWith({ reason: 'Créneau déjà pris' }))
     expect(await screen.findByText('Demande refusée.')).toBeInTheDocument()
