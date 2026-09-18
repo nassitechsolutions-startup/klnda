@@ -516,5 +516,53 @@
         ]
       }
     ]
+  },
+  "pro": {
+    "badge": "pro",
+    "area": "Business area",
+    "navRequests": "Requests",
+    "helpLink": "Business help",
+    "logout": "Log out",
+    "title": "Requests",
+    "tabs": { "pending": "Pending", "history": "History" },
+    "block": "{{start}} → {{end}} · +10 min turnaround",
+    "actions": { "confirm": "Confirm", "propose": "Propose another time", "refuse": "Decline" },
+    "empty": {
+      "title": "No pending requests",
+      "body": "Everything's handled. New requests land here and trigger a notification."
+    },
+    "readOnlyNotice": "Read-only: your subscription is unpaid. Settle it to make changes again.",
+    "decline": {
+      "title": "Decline",
+      "reasonLabel": "Reason for declining",
+      "reasonPlaceholder": "Briefly explain why this slot isn't possible.",
+      "reasonRequired": "A reason is required — it's sent to the client.",
+      "reasonHint": "The client receives this message by SMS and WhatsApp.",
+      "presets": ["Slot already taken", "Stylist on leave", "Service unavailable that day"],
+      "cancel": "Cancel",
+      "submit": "Decline"
+    },
+    "propose": {
+      "title": "Propose another time",
+      "note": "The client needs to accept the new time. The appointment moves to \"Changed\" status while it waits for their answer.",
+      "slotsLabel": "Proposed slots",
+      "buffer": "min + 10 min buffer",
+      "error": "Pick a slot to propose.",
+      "dayFullTitle": "This day is full for {{duration}} min.",
+      "dayFullGoTo": "Go to {{day}}",
+      "noneOpen": "No day this week has enough free time in a row for this service. Free up a slot in the schedule, then come back.",
+      "cancel": "Cancel",
+      "submit": "Propose",
+      "free_one": "free",
+      "free_other": "free",
+      "full": "full"
+    },
+    "errors": { "generic": "Something went wrong. Please try again." },
+    "toasts": {
+      "confirm": { "title": "Request confirmed.", "body": "The client gets a confirmation by SMS and WhatsApp, with the address." },
+      "propose": { "title": "New time proposed.", "body": "The client has been notified and needs to accept the slot." },
+      "refuse": { "title": "Request declined.", "body": "The reason was sent to the client by SMS and WhatsApp." }
+    },
+    "unauthorized": "This page is for business accounts only."
   }
 }
