@@ -1,72 +1,15 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
-import { fitsAt, timeToMinutes, type BookedInterval } from '../lib/availability.js'
-import { isBookable, loadActiveService, loadVisibleBusiness, type BusinessRow } from '../lib/businesses.js'
+import { timeToMinutes } from '../lib/availability.js'
+import { isBookable, isSlotStillAvailable, loadActiveService, loadVisibleBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser } from '../lib/sessions.js'
-import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, weekdayMondayFirst } from '../lib/timezone.js'
+import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone } from '../lib/timezone.js'
 import { createAppointmentBodySchema } from '../lib/validation.js'
 
 interface AppointmentRoutesOptions extends FastifyPluginOptions {
   db: Queryable
-}
-
-// Re-validates the exact slot the client picked against live data (spec §7.2: "Le serveur doit
-// revalider la disponibilité au moment de l'insertion") — a much narrower query than the public
-// grid endpoint, which needs a whole date range; this only ever needs one day.
-async function isSlotStillAvailable(
-  db: Queryable,
-  business: BusinessRow,
-  service: { duration_minutes: number },
-  dateKey: string,
-  startMinutes: number,
-  offsetMinutes: number,
-): Promise<boolean> {
-  const weekday = weekdayMondayFirst(dateKey)
-  const hoursResult = await db.query<{ is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
-    'SELECT is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1 AND weekday = $2',
-    [business.id, weekday],
-  )
-  const hours = hoursResult.rows[0]
-  if (!hours || hours.is_closed || !hours.opens_at || !hours.closes_at) return false
-
-  const closureResult = await db.query(
-    'SELECT 1 FROM business_closures WHERE business_id = $1 AND starts_on <= $2 AND ends_on >= $2 LIMIT 1',
-    [business.id, dateKey],
-  )
-  if (closureResult.rows.length > 0) return false
-
-  const dayStart = localPartsToUtc(dateKey, 0, offsetMinutes)
-  const dayEnd = localPartsToUtc(dateKey, 24 * 60, offsetMinutes)
-  const [appointmentsResult, busyBlocksResult] = await Promise.all([
-    db.query<{ starts_at: Date; ends_at: Date }>(
-      `SELECT starts_at, ends_at FROM appointments
-       WHERE business_id = $1 AND status IN ('EN_ATTENTE','CONFIRME','MODIFIE') AND starts_at < $3 AND ends_at > $2`,
-      [business.id, dayStart, dayEnd],
-    ),
-    db.query<{ starts_at: Date; ends_at: Date }>(
-      `SELECT cbb.starts_at, cbb.ends_at FROM calendar_busy_blocks cbb
-       JOIN calendar_integrations ci ON ci.id = cbb.integration_id
-       WHERE cbb.business_id = $1 AND ci.status = 'on' AND cbb.starts_at < $3 AND cbb.ends_at > $2`,
-      [business.id, dayStart, dayEnd],
-    ),
-  ])
-  const booked: BookedInterval[] = [...appointmentsResult.rows, ...busyBlocksResult.rows].map((row) => ({
-    startMinutes: Math.round((row.starts_at.getTime() - dayStart.getTime()) / 60_000),
-    durationMinutes: Math.round((row.ends_at.getTime() - row.starts_at.getTime()) / 60_000),
-  }))
-
-  return fitsAt(
-    startMinutes,
-    service.duration_minutes,
-    timeToMinutes(hours.opens_at),
-    timeToMinutes(hours.closes_at),
-    timeToMinutes(business.lunch_start),
-    timeToMinutes(business.lunch_end),
-    business.buffer_minutes,
-    booked,
-  )
 }
 
 export async function appointmentRoutes(fastify: FastifyInstance, opts: AppointmentRoutesOptions) {
@@ -94,7 +37,7 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     const offsetMinutes = offsetMinutesForTimezone(business.timezone)
     const startMinutes = timeToMinutes(body.time)
 
-    const available = await isSlotStillAvailable(db, business, service, body.date, startMinutes, offsetMinutes)
+    const available = await isSlotStillAvailable(db, business, service.duration_minutes, body.date, startMinutes, offsetMinutes)
     if (!available) throw Errors.slotTaken()
 
     const startsAt = localPartsToUtc(body.date, startMinutes, offsetMinutes)

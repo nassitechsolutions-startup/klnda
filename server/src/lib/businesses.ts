@@ -1,4 +1,6 @@
 import type { Queryable } from '../db.js'
+import { fitsAt, timeToMinutes, type BookedInterval } from './availability.js'
+import { localPartsToUtc, weekdayMondayFirst } from './timezone.js'
 
 // A business only shows a public profile / takes bookings once KYC-validated and not banned
 // (klnda-spec.md §9.7's status truth table) — ATTENTE, REJETE and BANNI all read as "doesn't
@@ -31,17 +33,20 @@ export interface BusinessRow {
   subscription_status: string | null
 }
 
+const BUSINESS_SELECT = `
+  SELECT b.id, b.slug, b.legal_name, b.about, b.address, b.area, b.city, b.phone_e164, b.email,
+         b.logo_url, b.banner_url, b.amenities, b.timezone, b.buffer_minutes,
+         b.lunch_start, b.lunch_end, b.kyc_status,
+         c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en, c.icon AS category_icon,
+         s.status AS subscription_status
+  FROM businesses b
+  JOIN business_categories c ON c.id = b.category_id
+  LEFT JOIN subscriptions s ON s.business_id = b.id
+`
+
 export async function loadVisibleBusiness(db: Queryable, slug: string): Promise<BusinessRow | undefined> {
   const result = await db.query<BusinessRow>(
-    `SELECT b.id, b.slug, b.legal_name, b.about, b.address, b.area, b.city, b.phone_e164, b.email,
-            b.logo_url, b.banner_url, b.amenities, b.timezone, b.buffer_minutes,
-            b.lunch_start, b.lunch_end, b.kyc_status,
-            c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en, c.icon AS category_icon,
-            s.status AS subscription_status
-     FROM businesses b
-     JOIN business_categories c ON c.id = b.category_id
-     LEFT JOIN subscriptions s ON s.business_id = b.id
-     WHERE b.slug = $1 AND b.deleted_at IS NULL AND b.banned_at IS NULL`,
+    `${BUSINESS_SELECT} WHERE b.slug = $1 AND b.deleted_at IS NULL AND b.banned_at IS NULL`,
     [slug],
   )
   const row = result.rows[0]
@@ -53,6 +58,24 @@ export async function loadVisibleBusiness(db: Queryable, slug: string): Promise<
 // VALIDE+COUPE keep the page online but stop taking new requests (§17 subtlety #12).
 export function isBookable(row: BusinessRow): boolean {
   return row.kyc_status === 'VALIDE' && row.subscription_status !== 'COUPE'
+}
+
+// Same truth table, from the espace pro side: SUSPENDU and VALIDE+COUPE are read-only there too
+// ("lecture seule") — ATTENTE and REJETE still allow managing what few appointments could exist
+// (in practice none, since neither state was ever bookable).
+export function isWritable(row: BusinessRow): boolean {
+  return row.kyc_status !== 'SUSPENDU' && row.subscription_status !== 'COUPE'
+}
+
+// One account owns exactly one business in V1 (§17 subtlety #31) — every /api/pro/* route needs
+// this same lookup: the caller's own business, or undefined if they don't have one / it's banned
+// (klnda-spec.md §9.7: a banned business has no espace pro access at all).
+export async function loadOwnedBusiness(db: Queryable, ownerUserId: string): Promise<BusinessRow | undefined> {
+  const result = await db.query<BusinessRow>(
+    `${BUSINESS_SELECT} WHERE b.owner_user_id = $1 AND b.deleted_at IS NULL AND b.banned_at IS NULL`,
+    [ownerUserId],
+  )
+  return result.rows[0]
 }
 
 export interface ActiveServiceRow {
@@ -69,4 +92,66 @@ export async function loadActiveService(db: Queryable, businessId: string, servi
     [serviceId, businessId],
   )
   return result.rows[0]
+}
+
+// Re-validates one exact slot against live data — a much narrower query than the public grid
+// endpoint, which needs a whole date range; this only ever needs one day. Used both when a
+// client creates a request (spec §7.2: "Le serveur doit revalider la disponibilité au moment de
+// l'insertion") and when a business proposes an alternative slot (§7.5, same requirement) — the
+// latter excludes the appointment's own current row, since moving it shouldn't conflict with
+// itself.
+export async function isSlotStillAvailable(
+  db: Queryable,
+  business: BusinessRow,
+  durationMinutes: number,
+  dateKey: string,
+  startMinutes: number,
+  offsetMinutes: number,
+  excludeAppointmentId?: string,
+): Promise<boolean> {
+  const weekday = weekdayMondayFirst(dateKey)
+  const hoursResult = await db.query<{ is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
+    'SELECT is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1 AND weekday = $2',
+    [business.id, weekday],
+  )
+  const hours = hoursResult.rows[0]
+  if (!hours || hours.is_closed || !hours.opens_at || !hours.closes_at) return false
+
+  const closureResult = await db.query(
+    'SELECT 1 FROM business_closures WHERE business_id = $1 AND starts_on <= $2 AND ends_on >= $2 LIMIT 1',
+    [business.id, dateKey],
+  )
+  if (closureResult.rows.length > 0) return false
+
+  const dayStart = localPartsToUtc(dateKey, 0, offsetMinutes)
+  const dayEnd = localPartsToUtc(dateKey, 24 * 60, offsetMinutes)
+  const [appointmentsResult, busyBlocksResult] = await Promise.all([
+    db.query<{ starts_at: Date; ends_at: Date }>(
+      `SELECT starts_at, ends_at FROM appointments
+       WHERE business_id = $1 AND status IN ('EN_ATTENTE','CONFIRME','MODIFIE') AND starts_at < $3 AND ends_at > $2
+             AND ($4::uuid IS NULL OR id != $4)`,
+      [business.id, dayStart, dayEnd, excludeAppointmentId ?? null],
+    ),
+    db.query<{ starts_at: Date; ends_at: Date }>(
+      `SELECT cbb.starts_at, cbb.ends_at FROM calendar_busy_blocks cbb
+       JOIN calendar_integrations ci ON ci.id = cbb.integration_id
+       WHERE cbb.business_id = $1 AND ci.status = 'on' AND cbb.starts_at < $3 AND cbb.ends_at > $2`,
+      [business.id, dayStart, dayEnd],
+    ),
+  ])
+  const booked: BookedInterval[] = [...appointmentsResult.rows, ...busyBlocksResult.rows].map((row) => ({
+    startMinutes: Math.round((row.starts_at.getTime() - dayStart.getTime()) / 60_000),
+    durationMinutes: Math.round((row.ends_at.getTime() - row.starts_at.getTime()) / 60_000),
+  }))
+
+  return fitsAt(
+    startMinutes,
+    durationMinutes,
+    timeToMinutes(hours.opens_at),
+    timeToMinutes(hours.closes_at),
+    timeToMinutes(business.lunch_start),
+    timeToMinutes(business.lunch_end),
+    business.buffer_minutes,
+    booked,
+  )
 }
