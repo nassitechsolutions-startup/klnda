@@ -74,6 +74,32 @@ export const upsertServiceBodySchema = z.object({
 })
 export type UpsertServiceBody = z.infer<typeof upsertServiceBodySchema>
 
+// spec §8.3: 7 rows always exist (weekday 0..6) — the route validates each one against the
+// business_hours.hours_order CHECK itself rather than letting zod enforce shapes it can't express
+// (is_closed OR opensAt < closesAt).
+export const hoursBodySchema = z.object({
+  hours: z
+    .array(
+      z.object({
+        weekday: z.number().default(-1),
+        isClosed: z.boolean().default(false),
+        opensAt: z.string().nullable().default(null),
+        closesAt: z.string().nullable().default(null),
+      }),
+    )
+    .default([]),
+})
+export type HoursBody = z.infer<typeof hoursBodySchema>
+
+// spec §8.4: startsOn is the only required field; endsOn defaults to startsOn (a single-day
+// closure) when left blank.
+export const upsertClosureBodySchema = z.object({
+  startsOn: z.string().default(''),
+  endsOn: z.string().default(''),
+  reason: z.string().default(''),
+})
+export type UpsertClosureBody = z.infer<typeof upsertClosureBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),

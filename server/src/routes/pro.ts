@@ -5,8 +5,8 @@ import { computeAvailabilityDays, isSlotStillAvailable, isWritable, loadOwnedBus
 import { Errors } from '../lib/errors.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser, type SessionUser } from '../lib/sessions.js'
-import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
-import { declineAppointmentBodySchema, proposeAppointmentBodySchema, upsertServiceBodySchema } from '../lib/validation.js'
+import { addDays, isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, pgDateToKey, todayDateKey } from '../lib/timezone.js'
+import { declineAppointmentBodySchema, hoursBodySchema, proposeAppointmentBodySchema, upsertClosureBodySchema, upsertServiceBodySchema } from '../lib/validation.js'
 
 const DEFAULT_AVAILABILITY_DAYS = 5
 const MAX_AVAILABILITY_DAYS = 31
@@ -78,6 +78,28 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
       throw Errors.validation('durationMinutes', 'INVALID')
     }
     if (!Number.isFinite(body.priceXaf) || body.priceXaf < 0) throw Errors.validation('priceXaf', 'INVALID')
+  }
+
+  const TIME_RE = /^\d{2}:\d{2}$/
+
+  // spec §8.3: 7 rows always exist (weekday 0..6), each either closed or open with opensAt <
+  // closesAt — mirrors business_hours' own hours_order CHECK so a bad payload gets a clean 400
+  // instead of a raw constraint violation.
+  function validateHoursBody(body: { hours: { weekday: number; isClosed: boolean; opensAt: string | null; closesAt: string | null }[] }) {
+    if (body.hours.length !== 7) throw Errors.validation('hours', 'INVALID')
+    const seen = new Set<number>()
+    for (const day of body.hours) {
+      if (!Number.isInteger(day.weekday) || day.weekday < 0 || day.weekday > 6 || seen.has(day.weekday)) {
+        throw Errors.validation('hours', 'INVALID')
+      }
+      seen.add(day.weekday)
+      if (!day.isClosed) {
+        if (!day.opensAt || !day.closesAt || !TIME_RE.test(day.opensAt) || !TIME_RE.test(day.closesAt)) {
+          throw Errors.validation('hours', 'INVALID')
+        }
+        if (timeToMinutes(day.closesAt) <= timeToMinutes(day.opensAt)) throw Errors.validation('hours', 'INVALID')
+      }
+    }
   }
 
   const APPOINTMENT_COLUMNS = `id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
@@ -170,6 +192,91 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
       `UPDATE services SET archived_at = now(), is_active = false WHERE id = $1 AND business_id = $2 AND archived_at IS NULL`,
       [request.params.id, business.id],
     )
+    if (result.rowCount === 0) throw Errors.notFound()
+    reply.code(204).send()
+  })
+
+  fastify.get('/hours', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    const result = await db.query<{ weekday: number; is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
+      'SELECT weekday, is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1 ORDER BY weekday',
+      [business.id],
+    )
+    reply.send({
+      hours: result.rows.map((h) => ({
+        weekday: h.weekday,
+        isClosed: h.is_closed,
+        opensAt: h.opens_at?.slice(0, 5) ?? null,
+        closesAt: h.closes_at?.slice(0, 5) ?? null,
+      })),
+    })
+  })
+
+  // spec §8.3: the buffer (10 min) and lunch break (12:00-13:00) stay fixed and non-editable in
+  // V1 — this endpoint only ever touches which days are open and their opening/closing time.
+  fastify.put('/hours', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+    const body = hoursBodySchema.parse(request.body)
+    validateHoursBody(body)
+
+    for (const day of body.hours) {
+      await db.query('UPDATE business_hours SET is_closed = $1, opens_at = $2, closes_at = $3 WHERE business_id = $4 AND weekday = $5', [
+        day.isClosed,
+        day.isClosed ? null : day.opensAt,
+        day.isClosed ? null : day.closesAt,
+        business.id,
+        day.weekday,
+      ])
+    }
+    reply.send({ ok: true })
+  })
+
+  fastify.get('/closures', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    const result = await db.query<{ id: string; starts_on: Date; ends_on: Date; reason: string | null }>(
+      'SELECT id, starts_on, ends_on, reason FROM business_closures WHERE business_id = $1 ORDER BY starts_on',
+      [business.id],
+    )
+    reply.send({
+      closures: result.rows.map((c) => ({ id: c.id, startsOn: pgDateToKey(c.starts_on), endsOn: pgDateToKey(c.ends_on), reason: c.reason })),
+    })
+  })
+
+  // spec §8.4: startsOn is the only required field; existing CONFIRME appointments in the blocked
+  // range are never touched, just counted — the frontend uses the count to warn the business to
+  // notify those clients itself ("les RDV déjà confirmés ... ne sont PAS annulés automatiquement").
+  fastify.post('/closures', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+    const body = upsertClosureBodySchema.parse(request.body)
+    if (!body.startsOn.trim()) throw Errors.validation('startsOn', 'REQUIRED')
+    if (!isValidDateKey(body.startsOn)) throw Errors.validation('startsOn', 'INVALID_DATE')
+    const endsOn = body.endsOn.trim() || body.startsOn
+    if (!isValidDateKey(endsOn) || endsOn < body.startsOn) throw Errors.validation('endsOn', 'INVALID_DATE')
+
+    const result = await db.query<{ id: string }>(
+      'INSERT INTO business_closures (business_id, starts_on, ends_on, reason) VALUES ($1, $2, $3, $4) RETURNING id',
+      [business.id, body.startsOn, endsOn, body.reason.trim() || null],
+    )
+
+    const offsetMinutes = offsetMinutesForTimezone(business.timezone)
+    const rangeStart = localPartsToUtc(body.startsOn, 0, offsetMinutes)
+    const rangeEnd = localPartsToUtc(addDays(endsOn, 1), 0, offsetMinutes)
+    const overlap = await db.query<{ count: string }>(
+      `SELECT count(*) FROM appointments WHERE business_id = $1 AND status = 'CONFIRME' AND starts_at < $3 AND ends_at > $2`,
+      [business.id, rangeStart, rangeEnd],
+    )
+
+    reply.code(201).send({ id: result.rows[0]?.id, overlappingConfirmedCount: Number(overlap.rows[0]?.count ?? 0) })
+  })
+
+  // spec §8.4: deleting a closure makes the period's slots bookable again — closures have no
+  // foreign key pointing at them, so nothing else needs reconciling.
+  fastify.delete('/closures/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+    const result = await db.query('DELETE FROM business_closures WHERE id = $1 AND business_id = $2', [request.params.id, business.id])
     if (result.rowCount === 0) throw Errors.notFound()
     reply.code(204).send()
   })
