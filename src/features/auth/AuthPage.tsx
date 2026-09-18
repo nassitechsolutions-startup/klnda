@@ -9,12 +9,13 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
+import { ApiRequestError } from '@/lib/api'
 import { AuthVisualPanel } from './components/AuthVisualPanel'
 import { GoogleGlyph } from './components/GoogleGlyph'
 import { OtpInput } from './components/OtpInput'
 import { PasswordStrengthMeter } from './components/PasswordStrengthMeter'
+import * as authApi from './lib/authApi'
 import { PHONE_COUNTRIES } from './lib/countries'
-import { DEMO_GOOGLE_EMAIL, hasVerifiedPhone, INVALID_OTP_DEMO_CODE, isEmailAlreadyTaken, isWrongPassword } from './lib/demoBackend'
 import { isOtpComplete, validateEmail, validateName, validatePassword, validatePasswordConfirm, validatePhone } from './lib/validation'
 
 type Screen = 'login' | 'signup' | 'profile' | 'otp'
@@ -22,10 +23,7 @@ type NoticeReason = 'login' | 'google' | 'signup'
 type FieldName = 'name' | 'email' | 'password' | 'passwordConfirm' | 'phone' | 'terms'
 
 const EMPTY_CODE = ['', '', '', '', '', '']
-// Frontend-only simulation of network latency until the real API lands (see lib/demoBackend.ts).
-const SUBMIT_DELAY_MS = 350
 const REDIRECT_DELAY_MS = 1200
-const RESEND_LOCK_SECONDS = 60
 
 // Login, signup, the mandatory phone step, and OTP verification — spec §6.1-6.3.1. Forgot
 // password, admin password change, and company onboarding are separate mockups/screens, out of
@@ -49,7 +47,6 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   const [otpError, setOtpError] = useState(false)
   const [resendLeft, setResendLeft] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [googleLoading, setGoogleLoading] = useState(false)
   const [serverError, setServerError] = useState<string>()
   const [noticeReason, setNoticeReason] = useState<NoticeReason>()
   const [success, setSuccess] = useState(false)
@@ -69,9 +66,9 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     timeouts.current.push(window.setTimeout(run, ms))
   }
 
-  function startResendCountdown() {
+  function startResendCountdown(seconds: number) {
     window.clearInterval(resendInterval.current)
-    setResendLeft(RESEND_LOCK_SECONDS)
+    setResendLeft(seconds)
     resendInterval.current = window.setInterval(() => {
       setResendLeft((s) => {
         if (s <= 1) {
@@ -130,13 +127,36 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   }
 
   function finish() {
-    setLoading(false)
-    setGoogleLoading(false)
     setSuccess(true)
     after(REDIRECT_DELAY_MS, () => navigate('/'))
   }
 
-  function handleSubmit() {
+  // Codes the UI doesn't special-case (below) fall back to this generic banner message. In
+  // normal operation the client-side checks above already prevent most of these from ever
+  // reaching the server — this is the defense-in-depth backstop, not the primary path.
+  function describeApiError(err: unknown): string {
+    if (err instanceof ApiRequestError) {
+      switch (err.code) {
+        case 'INVALID_CREDENTIALS':
+          return t('auth.errors.serverBadCredentials')
+        case 'EMAIL_TAKEN':
+          return t('auth.errors.serverEmailTaken')
+        case 'PHONE_TAKEN':
+          return t('auth.errors.serverPhoneTaken')
+        case 'ACCOUNT_SUSPENDED':
+          return t('auth.errors.accountSuspended')
+        case 'ACCOUNT_BANNED':
+          return t('auth.errors.accountBanned')
+        case 'OTP_RATE_LIMITED':
+          return t('auth.errors.otpRateLimited')
+        default:
+          return t('auth.errors.generic')
+      }
+    }
+    return t('auth.errors.generic')
+  }
+
+  async function handleSubmit() {
     if (Object.keys(fieldErrors).length > 0 || termsMissing) {
       setTouched({ name: true, email: true, password: true, passwordConfirm: true, phone: true, terms: true })
       return
@@ -145,64 +165,54 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     setServerError(undefined)
     setLoading(true)
 
-    after(SUBMIT_DELAY_MS, () => {
-      if (isSignup && isEmailAlreadyTaken(email)) {
-        setLoading(false)
-        setServerError(t('auth.errors.serverEmailTaken'))
-        return
-      }
-      if (isLogin && isWrongPassword(password)) {
-        setLoading(false)
-        setServerError(t('auth.errors.serverBadCredentials'))
-        return
-      }
+    try {
       if (isSignup) {
-        setLoading(false)
+        await authApi.signup({ fullName: name.trim(), email: email.trim(), password, passwordConfirm, cguAccepted: termsAccepted })
         setScreen('profile')
         setNoticeReason('signup')
         setTouched({})
-        return
-      }
-      if (isProfile) {
-        setLoading(false)
+      } else if (isLogin) {
+        const result = await authApi.login({ email: email.trim(), password })
+        if (result.nextStep === 'done') {
+          finish()
+        } else {
+          setScreen('profile')
+          setNoticeReason('login')
+          setTouched({})
+        }
+      } else if (isProfile) {
+        await authApi.completeProfile({ countryCode: country, phone })
+        const sent = await authApi.sendCode()
         setScreen('otp')
         setCode(EMPTY_CODE)
-        setOtpError(false)
         setTouched({})
-        startResendCountdown()
-        return
-      }
-      if (isOtp) {
-        if (code.join('') === INVALID_OTP_DEMO_CODE) {
-          setLoading(false)
-          setOtpError(true)
-          return
-        }
+        startResendCountdown(sent.resendAfterSeconds)
+      } else if (isOtp) {
+        await authApi.verifyCode({ code: code.join('') })
         finish()
-        return
       }
-      // login
-      if (!hasVerifiedPhone(email)) {
-        setLoading(false)
-        setScreen('profile')
-        setNoticeReason('login')
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'UNAUTHENTICATED') {
+        // The session died mid-flow (revoked, cookie cleared, …) — nothing left to do but
+        // start over from login rather than let the phone/OTP screens keep failing silently.
+        setScreen('login')
+        setNoticeReason(undefined)
         setTouched({})
-        return
+        setServerError(t('auth.errors.sessionExpired'))
+      } else if (isOtp && err instanceof ApiRequestError && (err.code === 'OTP_INVALID' || err.code === 'OTP_EXPIRED')) {
+        setOtpError(true)
+      } else {
+        setServerError(describeApiError(err))
       }
-      finish()
-    })
+    } finally {
+      setLoading(false)
+    }
   }
 
+  // No Google Cloud OAuth credentials are configured yet (external dependency, not started) —
+  // says so plainly rather than faking a successful connection.
   function handleGoogleAuth() {
-    setServerError(undefined)
-    setGoogleLoading(true)
-    after(SUBMIT_DELAY_MS, () => {
-      setGoogleLoading(false)
-      setEmail(DEMO_GOOGLE_EMAIL)
-      setScreen('profile')
-      setNoticeReason('google')
-      setTouched({})
-    })
+    setServerError(t('auth.errors.googleUnavailable'))
   }
 
   function handleSwitchScreen() {
@@ -211,11 +221,16 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     setServerError(undefined)
   }
 
-  function handleResend() {
+  async function handleResend() {
     if (resendLeft > 0) return
-    setCode(EMPTY_CODE)
     setOtpError(false)
-    startResendCountdown()
+    try {
+      const sent = await authApi.sendCode()
+      setCode(EMPTY_CODE)
+      startResendCountdown(sent.resendAfterSeconds)
+    } catch (err) {
+      setServerError(describeApiError(err))
+    }
   }
 
   function handleBackToPhone() {
@@ -510,8 +525,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
                     {t('auth.or')}
                     <span className="h-px flex-1 bg-border-subtle" />
                   </div>
-                  <Button type="button" variant="outline" size="lg" onClick={handleGoogleAuth} disabled={googleLoading}>
-                    {googleLoading ? <Icon name="rotate-cw" size={16} className="animate-spin-slow text-rose-500" /> : <GoogleGlyph />}
+                  <Button type="button" variant="outline" size="lg" onClick={handleGoogleAuth}>
+                    <GoogleGlyph />
                     {t('auth.google')}
                   </Button>
                 </div>

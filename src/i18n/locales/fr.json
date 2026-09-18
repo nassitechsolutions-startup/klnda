@@ -316,7 +316,14 @@
       "termsRequired": "Vous devez accepter les CGU pour continuer.",
       "otpInvalid": "Code incorrect. Vérifiez et réessayez.",
       "serverBadCredentials": "Identifiants incorrects. Vérifiez votre email et votre mot de passe.",
-      "serverEmailTaken": "Cet email est déjà utilisé. Connectez-vous ou choisissez-en un autre."
+      "serverEmailTaken": "Cet email est déjà utilisé. Connectez-vous ou choisissez-en un autre.",
+      "serverPhoneTaken": "Ce numéro est déjà utilisé par un autre compte.",
+      "accountSuspended": "Votre compte a été suspendu. Contactez le support pour en savoir plus.",
+      "accountBanned": "Votre compte a été banni.",
+      "otpRateLimited": "Trop de codes envoyés. Réessayez plus tard.",
+      "sessionExpired": "Votre session a expiré. Veuillez recommencer.",
+      "generic": "Une erreur est survenue. Réessayez.",
+      "googleUnavailable": "La connexion avec Google n'est pas encore disponible."
     },
     "visual": {
       "overline": "klnda · Cameroun",
