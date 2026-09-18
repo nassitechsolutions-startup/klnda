@@ -175,6 +175,10 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
         const result = await authApi.login({ email: email.trim(), password })
         if (result.nextStep === 'done') {
           finish()
+        } else if (result.nextStep === 'change-password') {
+          // Admin/superadmin forced first-login change (spec §6.5) — a different page entirely,
+          // not one of this page's own screens.
+          navigate('/admin/changement-mot-de-passe')
         } else {
           setScreen('profile')
           setNoticeReason('login')

@@ -7,7 +7,10 @@ export function signup(body: { fullName: string; email: string; password: string
 }
 
 export function login(body: { email: string; password: string }) {
-  return apiFetch<{ nextStep: 'complete-profile' | 'done' }>('/api/auth/login', { method: 'POST', body: JSON.stringify(body) })
+  return apiFetch<{ nextStep: 'change-password' | 'complete-profile' | 'done' }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 export function completeProfile(body: { countryCode: string; phone: string }) {
@@ -35,4 +38,8 @@ export function forgotPassword(body: { email: string }) {
 
 export function resetPassword(body: { token: string; password: string; passwordConfirm: string }) {
   return apiFetch<{ ok: true }>('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function changePassword(body: { currentPassword: string; newPassword: string; newPasswordConfirm: string }) {
+  return apiFetch<{ ok: true }>('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) })
 }

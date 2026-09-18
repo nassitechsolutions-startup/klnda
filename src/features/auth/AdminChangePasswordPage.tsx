@@ -1,54 +1,54 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
+import { ApiRequestError } from '@/lib/api'
 import { PasswordRulesChecklist } from './components/PasswordRulesChecklist'
-import { ADMIN_TEMP_PASSWORD_DEMO } from './lib/adminPasswordDemo'
+import * as authApi from './lib/authApi'
 import { adminPasswordRules } from './lib/validation'
 
-type FieldName = 'temp' | 'password' | 'passwordConfirm'
-
-// Frontend-only simulation of network latency until the real API lands (see lib/adminPasswordDemo.ts).
-const SUBMIT_DELAY_MS = 350
+type FieldName = 'current' | 'password' | 'passwordConfirm'
 
 // Forced password change on an admin's first login — spec §6.5. Not skippable: there is no back
 // link, and the reference mockup (Changement mot de passe - Tech.dc.html) deliberately has no
 // language switcher or theme toggle of its own, only the logo and an "admin" badge — this page
 // follows that minimal chrome rather than reusing the marketing header pattern.
+//
+// Reached only after logging in at /connexion with the temporary password a superadmin issued
+// (POST /api/auth/login accepts it and returns nextStep: 'change-password') — this screen relies
+// on that session rather than asking for an email itself. The "current password" field re-asks
+// for the same temporary password as a step-up confirmation before allowing the change.
 export function AdminChangePasswordPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
 
-  const [temp, setTemp] = useState('')
+  const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({})
   const [saving, setSaving] = useState(false)
+  const [serverError, setServerError] = useState<string>()
   const [done, setDone] = useState(false)
 
-  const timeouts = useRef<number[]>([])
-  useEffect(() => () => timeouts.current.forEach((id) => window.clearTimeout(id)), [])
-
-  const rules = useMemo(() => adminPasswordRules(password, temp, passwordConfirm), [password, temp, passwordConfirm])
+  const rules = useMemo(() => adminPasswordRules(password, current, passwordConfirm), [password, current, passwordConfirm])
 
   const fieldErrors = useMemo(() => {
     const errors: Partial<Record<FieldName, string>> = {}
 
-    if (!temp.trim()) errors.temp = t('adminChangePassword.errors.tempRequired')
-    else if (temp.trim() !== ADMIN_TEMP_PASSWORD_DEMO) errors.temp = t('adminChangePassword.errors.tempIncorrect')
-
+    if (!current.trim()) errors.current = t('adminChangePassword.errors.currentRequired')
     if (!rules.length || !rules.upperLower || !rules.digit || !rules.different) {
       errors.password = t('adminChangePassword.errors.passwordWeak')
     }
     if (!rules.match) errors.passwordConfirm = t('adminChangePassword.errors.passwordMismatch')
 
     return errors
-  }, [temp, rules, t])
+  }, [current, rules, t])
 
   function showError(field: FieldName) {
     return touched[field] ? fieldErrors[field] : undefined
@@ -56,18 +56,41 @@ export function AdminChangePasswordPage() {
 
   const ready = Object.keys(fieldErrors).length === 0
 
-  function handleSubmit() {
+  function describeApiError(err: unknown): string {
+    if (err instanceof ApiRequestError) {
+      switch (err.code) {
+        case 'CURRENT_PASSWORD_INCORRECT':
+          return t('adminChangePassword.errors.currentIncorrect')
+        case 'PASSWORD_WEAK':
+          return t('adminChangePassword.errors.passwordWeak')
+        case 'PASSWORD_MISMATCH':
+          return t('adminChangePassword.errors.passwordMismatch')
+        default:
+          return t('auth.errors.generic')
+      }
+    }
+    return t('auth.errors.generic')
+  }
+
+  async function handleSubmit() {
     if (!ready) {
-      setTouched({ temp: true, password: true, passwordConfirm: true })
+      setTouched({ current: true, password: true, passwordConfirm: true })
       return
     }
+    setServerError(undefined)
     setSaving(true)
-    timeouts.current.push(
-      window.setTimeout(() => {
-        setSaving(false)
-        setDone(true)
-      }, SUBMIT_DELAY_MS),
-    )
+    try {
+      await authApi.changePassword({ currentPassword: current, newPassword: password, newPasswordConfirm: passwordConfirm })
+      setDone(true)
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'UNAUTHENTICATED') {
+        navigate('/connexion')
+        return
+      }
+      setServerError(describeApiError(err))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -108,18 +131,28 @@ export function AdminChangePasswordPage() {
             <span>{t('adminChangePassword.blocking')}</span>
           </div>
 
+          {serverError && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
+              <Icon name="alert-circle" size={17} className="mt-0.5 shrink-0" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
           <div className="mt-5.5 flex flex-col gap-4">
-            <Field label={t('adminChangePassword.tempLabel')} htmlFor="temp" error={showError('temp')}>
+            <Field label={t('adminChangePassword.currentLabel')} htmlFor="current" error={showError('current')}>
               <IconInput
-                id="temp"
+                id="current"
                 icon="key-round"
                 type="password"
-                autoComplete="one-time-code"
-                value={temp}
-                onChange={(e) => setTemp(e.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, temp: true }))}
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => {
+                  setCurrent(e.target.value)
+                  setServerError(undefined)
+                }}
+                onBlur={() => setTouched((prev) => ({ ...prev, current: true }))}
                 placeholder="••••••••••"
-                error={Boolean(showError('temp'))}
+                error={Boolean(showError('current'))}
                 inputClassName="font-mono tracking-[.14em]"
               />
             </Field>

@@ -390,7 +390,7 @@
     "title": "Changez votre mot de passe.",
     "sub": "Votre compte a été créé avec un mot de passe temporaire. Choisissez le vôtre pour accéder au back-office.",
     "blocking": "Cette étape ne peut pas être passée : l'accès à /admin reste bloqué jusqu'à la définition d'un mot de passe personnel.",
-    "tempLabel": "Mot de passe temporaire reçu",
+    "currentLabel": "Mot de passe actuel",
     "newLabel": "Nouveau mot de passe",
     "confirmLabel": "Confirmer le nouveau mot de passe",
     "cta": "Enregistrer et accéder au back-office",
@@ -399,7 +399,7 @@
       "length": "12 caractères minimum",
       "upperLower": "Une majuscule et une minuscule",
       "digit": "Au moins un chiffre",
-      "different": "Différent du mot de passe temporaire",
+      "different": "Différent du mot de passe actuel",
       "match": "Les deux saisies sont identiques"
     },
     "success": {
@@ -408,8 +408,8 @@
       "cta": "Ouvrir le back-office"
     },
     "errors": {
-      "tempRequired": "Saisissez le mot de passe temporaire reçu.",
-      "tempIncorrect": "Mot de passe temporaire incorrect.",
+      "currentRequired": "Saisissez votre mot de passe actuel.",
+      "currentIncorrect": "Mot de passe actuel incorrect.",
       "passwordWeak": "Le mot de passe ne respecte pas les règles ci-dessous.",
       "passwordMismatch": "Les deux saisies ne sont pas identiques."
     }

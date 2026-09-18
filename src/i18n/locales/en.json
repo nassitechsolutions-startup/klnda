@@ -390,7 +390,7 @@
     "title": "Change your password.",
     "sub": "Your account was created with a temporary password. Pick your own to reach the back-office.",
     "blocking": "This step cannot be skipped: access to /admin stays blocked until a personal password is set.",
-    "tempLabel": "Temporary password received",
+    "currentLabel": "Current password",
     "newLabel": "New password",
     "confirmLabel": "Confirm the new password",
     "cta": "Save and open the back-office",
@@ -399,7 +399,7 @@
       "length": "12 characters minimum",
       "upperLower": "One upper and one lower case letter",
       "digit": "At least one digit",
-      "different": "Different from the temporary password",
+      "different": "Different from the current password",
       "match": "Both entries match"
     },
     "success": {
@@ -408,8 +408,8 @@
       "cta": "Open the back-office"
     },
     "errors": {
-      "tempRequired": "Enter the temporary password you received.",
-      "tempIncorrect": "Wrong temporary password.",
+      "currentRequired": "Enter your current password.",
+      "currentIncorrect": "Wrong current password.",
       "passwordWeak": "The password does not meet the rules below.",
       "passwordMismatch": "The two entries do not match."
     }
