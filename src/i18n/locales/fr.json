@@ -170,15 +170,18 @@
       "home": "Retour à l'accueil"
     },
     "badge": "Prend des réservations",
-    "steps": ["Service", "Créneau", "Détails"],
+    "steps": ["Service", "Créneau"],
     "service": {
       "title": "Que réservez-vous ?",
-      "free": "Gratuit"
+      "free": "Gratuit",
+      "empty": "Sélectionnez d'abord un service."
     },
     "time": {
       "title": "Choisissez un créneau",
       "previousMonth": "Mois précédent",
       "nextMonth": "Mois suivant",
+      "pickDay": "Sélectionnez un jour disponible.",
+      "noSlots": "Aucun créneau libre ce jour-là.",
       "dow": {
         "mon": "L",
         "tue": "M",
@@ -189,29 +192,15 @@
         "sun": "D"
       }
     },
-    "details": {
-      "title": "Vos coordonnées",
-      "firstName": "Prénom",
-      "firstNamePlaceholder": "Léa",
-      "lastName": "Nom",
-      "lastNamePlaceholder": "Ngo",
-      "email": "E-mail",
-      "emailPlaceholder": "lea@exemple.cm",
-      "emailHint": "La confirmation et les rappels arrivent ici.",
-      "mobile": "Mobile",
-      "mobilePlaceholder": "+237 6 XX XX XX XX",
-      "mobileHint": "Pour le rappel par SMS. Facultatif.",
-      "notes": "Autre chose à préciser ?",
-      "notesPlaceholder": "Allergies, préférences, stationnement…",
-      "reminder": "M'envoyer un rappel 1 heure avant"
-    },
+    "disclaimer": "Votre demande sera soumise à validation par l'entreprise.",
+    "notBookable": "Cette entreprise ne prend pas de réservation pour le moment.",
     "nav": {
       "back": "Retour",
       "continue": "Continuer",
-      "confirm": "Confirmer la réservation"
+      "book": "Réserver"
     },
     "summary": {
-      "title": "Votre réservation",
+      "title": "Votre demande",
       "service": "Service",
       "duration": "Durée",
       "when": "Quand",
@@ -220,10 +209,16 @@
       "cancellation": "Annulation gratuite jusqu'à 24 heures avant le rendez-vous."
     },
     "confirmation": {
-      "title": "C'est réservé.",
-      "body": "{{service}} · {{when}}. La confirmation et le rappel arrivent par SMS.",
-      "again": "Réserver à nouveau",
-      "addToCalendar": "Ajouter à mon agenda"
+      "title": "Demande envoyée.",
+      "body": "{{service}} · {{when}}",
+      "notice1": "Ce n'est pas encore un rendez-vous confirmé : le salon doit valider votre demande.",
+      "notice2": "Vous recevrez un SMS dès que le salon aura répondu — en général sous 2 heures ouvrées.",
+      "reference": "Référence",
+      "again": "Réserver à nouveau"
+    },
+    "errors": {
+      "slotTaken": "Ce créneau vient d'être pris. Choisissez-en un autre.",
+      "generic": "Une erreur est survenue. Réessayez."
     },
     "poweredBy": "Propulsé par"
   },

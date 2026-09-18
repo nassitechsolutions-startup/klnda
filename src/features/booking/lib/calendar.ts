@@ -8,20 +8,6 @@ export function startOffsetMonday(year: number, monthIndex: number): number {
   return (jsDay + 6) % 7
 }
 
-// No live availability backend yet — Sundays (closed) and days already past stand in for
-// real per-business hours/leave (klnda-spec.md §8.3/§8.4) until that's wired up.
-export function unavailableDaysInMonth(year: number, monthIndex: number, today: Date): number[] {
-  const total = daysInMonth(year, monthIndex)
-  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === monthIndex
-  const days: number[] = []
-  for (let day = 1; day <= total; day += 1) {
-    const isSunday = new Date(year, monthIndex, day).getDay() === 0
-    const isPast = isCurrentMonth && day < today.getDate()
-    if (isSunday || isPast) days.push(day)
-  }
-  return days
-}
-
 export function defaultSelectedDay(year: number, monthIndex: number, today: Date): number {
   const total = daysInMonth(year, monthIndex)
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === monthIndex

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Card } from '@/components/ui/card'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
-import { type BookingService } from '../data'
+import { type BusinessService } from '../lib/bookingApi'
 
 function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -19,7 +19,7 @@ export function BookingSummary({
   whenLabel,
   className,
 }: {
-  service: BookingService
+  service: BusinessService
   whenLabel: string | null
   className?: string
 }) {
@@ -35,7 +35,7 @@ export function BookingSummary({
         <Row label={t('booking.summary.when')} value={whenLabel ?? t('booking.summary.notPicked')} />
         <div className="flex justify-between border-t border-border-brand-soft pt-3 text-body">
           <span className="opacity-70">{t('booking.summary.total')}</span>
-          <b>{service.priceFcfa === null ? t('booking.service.free') : formatFcfa(service.priceFcfa)}</b>
+          <b>{service.priceXaf === 0 ? t('booking.service.free') : formatFcfa(service.priceXaf)}</b>
         </div>
       </div>
       <p className="mt-5 text-caption text-rose-700/75 dark:text-rose-300/75">

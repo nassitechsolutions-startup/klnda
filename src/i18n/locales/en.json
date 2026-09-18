@@ -170,15 +170,18 @@
       "home": "Back to home"
     },
     "badge": "Taking bookings",
-    "steps": ["Service", "Time", "Details"],
+    "steps": ["Service", "Time"],
     "service": {
       "title": "What are you booking?",
-      "free": "Free"
+      "free": "Free",
+      "empty": "Pick a service first."
     },
     "time": {
       "title": "Pick a time",
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
+      "pickDay": "Pick an available day.",
+      "noSlots": "No free slots that day.",
       "dow": {
         "mon": "M",
         "tue": "T",
@@ -189,29 +192,15 @@
         "sun": "S"
       }
     },
-    "details": {
-      "title": "Your details",
-      "firstName": "First name",
-      "firstNamePlaceholder": "Léa",
-      "lastName": "Last name",
-      "lastNamePlaceholder": "Ngo",
-      "email": "Email",
-      "emailPlaceholder": "lea@example.cm",
-      "emailHint": "Confirmation and reminders go here.",
-      "mobile": "Mobile",
-      "mobileHint": "For the SMS reminder. Optional.",
-      "mobilePlaceholder": "+237 6 XX XX XX XX",
-      "notes": "Anything we should know?",
-      "notesPlaceholder": "Allergies, preferences, parking…",
-      "reminder": "Text me a reminder 1 hour before"
-    },
+    "disclaimer": "Your request will be submitted for the business to approve.",
+    "notBookable": "This business isn't taking bookings right now.",
     "nav": {
       "back": "Back",
       "continue": "Continue",
-      "confirm": "Confirm booking"
+      "book": "Book"
     },
     "summary": {
-      "title": "Your booking",
+      "title": "Your request",
       "service": "Service",
       "duration": "Duration",
       "when": "When",
@@ -220,10 +209,16 @@
       "cancellation": "Free to cancel up to 24 hours before the appointment."
     },
     "confirmation": {
-      "title": "You're booked.",
-      "body": "{{service}} · {{when}}. The confirmation and reminder are sent by SMS.",
-      "again": "Book another",
-      "addToCalendar": "Add to calendar"
+      "title": "Request sent.",
+      "body": "{{service}} · {{when}}",
+      "notice1": "This isn't a confirmed appointment yet — the business needs to approve your request.",
+      "notice2": "You'll get a text as soon as they reply — usually within 2 business hours.",
+      "reference": "Reference",
+      "again": "Book another"
+    },
+    "errors": {
+      "slotTaken": "That slot was just taken. Pick another one.",
+      "generic": "Something went wrong. Please try again."
     },
     "poweredBy": "Powered by"
   },

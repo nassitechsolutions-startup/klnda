@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
+import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 import { ApiRequestError } from '@/lib/api'
@@ -31,7 +32,9 @@ const REDIRECT_DELAY_MS = 1200
 export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' | 'signup' }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const { theme, toggleTheme } = useTheme()
+  const session = useSession()
 
   const [screen, setScreen] = useState<Screen>(initialScreen)
   const [name, setName] = useState('')
@@ -128,7 +131,11 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
 
   function finish() {
     setSuccess(true)
-    after(REDIRECT_DELAY_MS, () => navigate('/'))
+    void session.refresh()
+    // A page that requires a session (e.g. booking) redirects here with location.state.from —
+    // send the user back there instead of always landing on the homepage.
+    const from = (location.state as { from?: string } | null)?.from
+    after(REDIRECT_DELAY_MS, () => navigate(from ?? '/'))
   }
 
   // Codes the UI doesn't special-case (below) fall back to this generic banner message. In

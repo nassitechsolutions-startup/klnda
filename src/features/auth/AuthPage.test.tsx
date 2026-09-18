@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
+import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
 import { AuthPage } from './AuthPage'
 
@@ -13,12 +14,18 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 // Hand-rolled instead of a library (MSW etc.): 6 endpoints, one call each per test — not enough
-// surface to justify a new dependency.
+// surface to justify a new dependency. Every render mounts a SessionProvider, which calls
+// GET /api/me in the background — defaulted here (401, no session) so individual tests only
+// need to declare the endpoints they actually care about.
 function mockApi(handlers: Record<string, RouteHandler>) {
+  const withDefaults: Record<string, RouteHandler> = {
+    '/api/me': () => jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }),
+    ...handlers,
+  }
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString()
     const path = new URL(url).pathname
-    const handler = handlers[path]
+    const handler = withDefaults[path]
     if (!handler) throw new Error(`Unhandled request in test: ${path}`)
     const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined
     return handler(body)
@@ -36,12 +43,14 @@ afterEach(() => {
 function renderAuthPage(initialScreen: 'login' | 'signup' = 'login') {
   return render(
     <ThemeProvider>
-      <MemoryRouter initialEntries={['/connexion']}>
-        <Routes>
-          <Route path="/connexion" element={<AuthPage initialScreen={initialScreen} />} />
-          <Route path="/" element={<div>Accueil</div>} />
-        </Routes>
-      </MemoryRouter>
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/connexion']}>
+          <Routes>
+            <Route path="/connexion" element={<AuthPage initialScreen={initialScreen} />} />
+            <Route path="/" element={<div>Accueil</div>} />
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
     </ThemeProvider>,
   )
 }
@@ -65,7 +74,7 @@ describe('AuthPage', () => {
 
   it('shows validation errors on an empty login submit without calling the API', async () => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn()
+    const fetchMock = mockApi({})
     vi.stubGlobal('fetch', fetchMock)
     renderAuthPage()
 
@@ -73,7 +82,8 @@ describe('AuthPage', () => {
 
     expect(await screen.findByText('Entrez votre email.')).toBeInTheDocument()
     expect(screen.getByText('Entrez votre mot de passe.')).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // Only the SessionProvider's background /api/me check — no login attempt.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('surfaces the server error for a wrong password (spec §6.1)', async () => {
@@ -95,7 +105,7 @@ describe('AuthPage', () => {
 
   it('blocks the signup submit without accepting the terms, without calling the API', async () => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn()
+    const fetchMock = mockApi({})
     vi.stubGlobal('fetch', fetchMock)
     renderAuthPage('signup')
 
@@ -106,7 +116,8 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Créer mon compte' }))
 
     expect(await screen.findByText('Vous devez accepter les CGU pour continuer.')).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // Only the SessionProvider's background /api/me check — no signup attempt.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('walks a login without a verified phone through the mandatory phone step and OTP (spec §6.3-6.3.1)', async () => {
@@ -184,13 +195,14 @@ describe('AuthPage', () => {
 
   it('shows an explicit message for the not-yet-available Google sign-in, without calling the API', async () => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn()
+    const fetchMock = mockApi({})
     vi.stubGlobal('fetch', fetchMock)
     renderAuthPage()
 
     await user.click(screen.getByRole('button', { name: 'Continuer avec Google' }))
 
     expect(await screen.findByText("La connexion avec Google n'est pas encore disponible.")).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // Only the SessionProvider's background /api/me check — no Google call.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

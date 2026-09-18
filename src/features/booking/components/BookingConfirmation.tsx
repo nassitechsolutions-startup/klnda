@@ -2,15 +2,17 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { type BookingService } from '../data'
+import { type BusinessService } from '../lib/bookingApi'
 
 export function BookingConfirmation({
   service,
   whenLabel,
+  publicRef,
   onBookAnother,
 }: {
-  service: BookingService
+  service: BusinessService
   whenLabel: string
+  publicRef: string
   onBookAnother: () => void
 }) {
   const { t } = useTranslation()
@@ -20,16 +22,15 @@ export function BookingConfirmation({
         <Icon name="check" size={30} />
       </span>
       <h2 className="font-display text-h2 text-ink-strong">{t('booking.confirmation.title')}</h2>
-      <p className="mt-3 text-ink-muted">
-        {t('booking.confirmation.body', { service: service.name, when: whenLabel })}
-      </p>
+      <p className="mt-3 text-ink-muted">{t('booking.confirmation.body', { service: service.name, when: whenLabel })}</p>
+      <p className="mt-4 text-body-sm text-ink-muted">{t('booking.confirmation.notice1')}</p>
+      <p className="mt-1 text-body-sm text-ink-muted">{t('booking.confirmation.notice2')}</p>
+      <div className="mt-4 inline-flex items-center gap-2 rounded-pill border border-border-subtle bg-surface-sunken px-3.5 py-1.5 font-mono text-caption text-ink-muted">
+        {t('booking.confirmation.reference')} · {publicRef}
+      </div>
       <div className="mt-8 flex justify-center gap-3">
         <Button variant="outline" onClick={onBookAnother}>
           {t('booking.confirmation.again')}
-        </Button>
-        <Button>
-          <Icon name="calendar-plus" size={16} />
-          {t('booking.confirmation.addToCalendar')}
         </Button>
       </div>
     </Card>
