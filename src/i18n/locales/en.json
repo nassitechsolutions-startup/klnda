@@ -316,7 +316,14 @@
       "termsRequired": "You must accept the terms to continue.",
       "otpInvalid": "Incorrect code. Check it and try again.",
       "serverBadCredentials": "Incorrect credentials. Check your email and your password.",
-      "serverEmailTaken": "That email is already in use. Log in or pick another."
+      "serverEmailTaken": "That email is already in use. Log in or pick another.",
+      "serverPhoneTaken": "That number is already used by another account.",
+      "accountSuspended": "Your account has been suspended. Contact support to learn more.",
+      "accountBanned": "Your account has been banned.",
+      "otpRateLimited": "Too many codes sent. Try again later.",
+      "sessionExpired": "Your session has expired. Please start again.",
+      "generic": "Something went wrong. Please try again.",
+      "googleUnavailable": "Signing in with Google isn't available yet."
     },
     "visual": {
       "overline": "klnda · Cameroon",

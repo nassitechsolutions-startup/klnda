@@ -1,10 +1,37 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
 import { ThemeProvider } from '../../providers/ThemeProvider'
 import { AuthPage } from './AuthPage'
+
+type RouteHandler = (body: unknown) => Response
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+// Hand-rolled instead of a library (MSW etc.): 6 endpoints, one call each per test — not enough
+// surface to justify a new dependency.
+function mockApi(handlers: Record<string, RouteHandler>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString()
+    const path = new URL(url).pathname
+    const handler = handlers[path]
+    if (!handler) throw new Error(`Unhandled request in test: ${path}`)
+    const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined
+    return handler(body)
+  })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockApi({}))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function renderAuthPage(initialScreen: 'login' | 'signup' = 'login') {
   return render(
@@ -36,18 +63,25 @@ describe('AuthPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Bon retour.' })).toBeInTheDocument()
   })
 
-  it('shows validation errors on an empty login submit', async () => {
+  it('shows validation errors on an empty login submit without calling the API', async () => {
     const user = userEvent.setup()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     renderAuthPage()
 
     await user.click(screen.getByRole('button', { name: 'Se connecter' }))
 
     expect(await screen.findByText('Entrez votre email.')).toBeInTheDocument()
     expect(screen.getByText('Entrez votre mot de passe.')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('surfaces the server error for a wrong password (spec §6.1)', async () => {
     const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      mockApi({ '/api/auth/login': () => jsonResponse(401, { error: { code: 'INVALID_CREDENTIALS' } }) }),
+    )
     renderAuthPage()
 
     await user.type(screen.getByLabelText('Email'), 'aicha@klnda.cm')
@@ -59,8 +93,10 @@ describe('AuthPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('blocks the signup submit without accepting the terms', async () => {
+  it('blocks the signup submit without accepting the terms, without calling the API', async () => {
     const user = userEvent.setup()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     renderAuthPage('signup')
 
     await user.type(screen.getByLabelText('Nom complet'), 'Léa Ngo')
@@ -70,10 +106,20 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Créer mon compte' }))
 
     expect(await screen.findByText('Vous devez accepter les CGU pour continuer.')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('walks a login without a verified phone through the mandatory phone step and OTP (spec §6.3-6.3.1)', async () => {
     const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/auth/login': () => jsonResponse(200, { nextStep: 'complete-profile' }),
+        '/api/auth/complete-profile': () => jsonResponse(200, { nextStep: 'otp' }),
+        '/api/auth/phone/send-code': () => jsonResponse(200, { resendAfterSeconds: 60 }),
+        '/api/auth/phone/verify-code': () => jsonResponse(400, { error: { code: 'OTP_INVALID' } }),
+      }),
+    )
     renderAuthPage()
 
     await user.type(screen.getByLabelText('Email'), 'client@exemple.cm')
@@ -102,6 +148,15 @@ describe('AuthPage', () => {
 
   it('completes signup through the phone step, OTP, and reaches the success screen', async () => {
     const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/auth/signup': () => jsonResponse(201, { nextStep: 'complete-profile' }),
+        '/api/auth/complete-profile': () => jsonResponse(200, { nextStep: 'otp' }),
+        '/api/auth/phone/send-code': () => jsonResponse(200, { resendAfterSeconds: 60 }),
+        '/api/auth/phone/verify-code': () => jsonResponse(200, { nextStep: 'done' }),
+      }),
+    )
     renderAuthPage('signup')
 
     await user.type(screen.getByLabelText('Nom complet'), 'Léa Ngo')
@@ -125,5 +180,17 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Vérifier' }))
 
     expect(await screen.findByText("C'est bon.")).toBeInTheDocument()
+  })
+
+  it('shows an explicit message for the not-yet-available Google sign-in, without calling the API', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    renderAuthPage()
+
+    await user.click(screen.getByRole('button', { name: 'Continuer avec Google' }))
+
+    expect(await screen.findByText("La connexion avec Google n'est pas encore disponible.")).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
