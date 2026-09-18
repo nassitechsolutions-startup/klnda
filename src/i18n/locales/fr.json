@@ -522,6 +522,7 @@
     "area": "Espace entreprise",
     "navRequests": "Demandes",
     "navServices": "Services",
+    "navSchedule": "Planning",
     "helpLink": "Aide entreprises",
     "logout": "Déconnexion",
     "title": "Demandes",
@@ -604,6 +605,39 @@
         "created": { "title": "Service ajouté.", "body": "Il est visible immédiatement sur votre page publique." },
         "updated": { "title": "Service mis à jour.", "body": "Les changements sont visibles sur votre page publique." },
         "deleted": { "title": "Service supprimé.", "body": "Il n'apparaît plus sur votre page publique." }
+      }
+    },
+    "schedule": {
+      "title": "Planning",
+      "weeklyHours": "Horaires hebdomadaires",
+      "bufferNote": "Un tampon de sécurité de 10 minutes est appliqué automatiquement entre deux rendez-vous. Non modifiable en V1.",
+      "openLabel": "Ouvert",
+      "closedLabel": "Fermé",
+      "days": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+      "holidays": "Congés et fermetures",
+      "addHoliday": "Ajouter une date de congé",
+      "remove": "Supprimer",
+      "empty": {
+        "title": "Aucun congé enregistré",
+        "body": "Bloquez une date ou une période : les créneaux concernés disparaissent de votre page publique."
+      },
+      "modal": {
+        "title": "Ajouter une date de congé",
+        "from": "Du",
+        "to": "Au",
+        "reason": "Motif (optionnel)",
+        "reasonPlaceholder": "Congés annuels",
+        "startRequired": "Indiquez au moins une date de début.",
+        "note": "Les RDV déjà confirmés sur la période ne sont pas annulés automatiquement — prévenez les clients.",
+        "cancel": "Annuler",
+        "save": "Enregistrer"
+      },
+      "toasts": {
+        "hoursUpdated": { "title": "Horaires mis à jour.", "body": "Vos nouveaux horaires sont visibles sur votre page publique." },
+        "holidayCreated": { "title": "Congé enregistré.", "body": "Les créneaux de la période ne sont plus réservables." },
+        "holidayWarningBody_one": "{{count}} rendez-vous confirmé existe déjà sur cette période — prévenez votre client.",
+        "holidayWarningBody_other": "{{count}} rendez-vous confirmés existent déjà sur cette période — prévenez vos clients.",
+        "holidayDeleted": { "title": "Congé supprimé.", "body": "Les créneaux de la période redeviennent réservables." }
       }
     }
   }
