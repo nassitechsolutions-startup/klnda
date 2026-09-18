@@ -1,12 +1,15 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
 import { timeToMinutes } from '../lib/availability.js'
-import { isSlotStillAvailable, isWritable, loadOwnedBusiness, type BusinessRow } from '../lib/businesses.js'
+import { computeAvailabilityDays, isSlotStillAvailable, isWritable, loadOwnedBusiness, type BusinessRow } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser, type SessionUser } from '../lib/sessions.js'
-import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone } from '../lib/timezone.js'
+import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
 import { declineAppointmentBodySchema, proposeAppointmentBodySchema } from '../lib/validation.js'
+
+const DEFAULT_AVAILABILITY_DAYS = 5
+const MAX_AVAILABILITY_DAYS = 31
 
 interface ProRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -25,6 +28,7 @@ interface AppointmentRow {
   service_name_snapshot: string
   duration_minutes: number
   price_xaf: number
+  buffer_minutes: number
   client_name_snapshot: string
   client_phone_snapshot: string
 }
@@ -40,7 +44,7 @@ function serializeAppointment(row: AppointmentRow) {
     decidedAt: row.decided_at?.toISOString() ?? null,
     declineReason: row.decline_reason,
     proposedStartsAt: row.proposed_starts_at?.toISOString() ?? null,
-    service: { name: row.service_name_snapshot, durationMinutes: row.duration_minutes, priceXaf: row.price_xaf },
+    service: { name: row.service_name_snapshot, durationMinutes: row.duration_minutes, priceXaf: row.price_xaf, bufferMinutes: row.buffer_minutes },
     client: { name: row.client_name_snapshot, phone: row.client_phone_snapshot },
   }
 }
@@ -65,14 +69,15 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
     if (!isWritable(business)) throw Errors.readOnly()
   }
 
+  const APPOINTMENT_COLUMNS = `id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
+              proposed_starts_at, service_name_snapshot, duration_minutes, price_xaf, buffer_minutes,
+              client_name_snapshot, client_phone_snapshot`
+
   async function loadOwnAppointment(businessId: string, appointmentId: string): Promise<AppointmentRow | undefined> {
-    const result = await db.query<AppointmentRow>(
-      `SELECT id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
-              proposed_starts_at, service_name_snapshot, duration_minutes, price_xaf,
-              client_name_snapshot, client_phone_snapshot
-       FROM appointments WHERE id = $1 AND business_id = $2`,
-      [appointmentId, businessId],
-    )
+    const result = await db.query<AppointmentRow>(`SELECT ${APPOINTMENT_COLUMNS} FROM appointments WHERE id = $1 AND business_id = $2`, [
+      appointmentId,
+      businessId,
+    ])
     return result.rows[0]
   }
 
@@ -82,18 +87,38 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
 
     const result = await db.query<AppointmentRow>(
       pending
-        ? `SELECT id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
-                  proposed_starts_at, service_name_snapshot, duration_minutes, price_xaf,
-                  client_name_snapshot, client_phone_snapshot
-           FROM appointments WHERE business_id = $1 AND status = 'EN_ATTENTE' ORDER BY requested_at ASC`
-        : `SELECT id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
-                  proposed_starts_at, service_name_snapshot, duration_minutes, price_xaf,
-                  client_name_snapshot, client_phone_snapshot
-           FROM appointments WHERE business_id = $1 AND status != 'EN_ATTENTE' ORDER BY starts_at DESC`,
+        ? `SELECT ${APPOINTMENT_COLUMNS} FROM appointments WHERE business_id = $1 AND status = 'EN_ATTENTE' ORDER BY requested_at ASC`
+        : `SELECT ${APPOINTMENT_COLUMNS} FROM appointments WHERE business_id = $1 AND status != 'EN_ATTENTE' ORDER BY starts_at DESC`,
       [business.id],
     )
     reply.send({ appointments: result.rows.map(serializeAppointment) })
   })
+
+  // Backs the "propose an alternative slot" picker (§7.5) — the same day-by-day grid the public
+  // availability endpoint returns, just scoped to the caller's own business and an arbitrary
+  // duration (the appointment's own snapshotted one) instead of a service id.
+  fastify.get(
+    '/availability',
+    async (
+      request: FastifyRequest<{ Querystring: { durationMinutes?: string; from?: string; days?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      const { business } = await requirePro(request)
+
+      const durationMinutes = Number(request.query.durationMinutes)
+      if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) throw Errors.validation('durationMinutes', 'REQUIRED')
+
+      const offsetMinutes = offsetMinutesForTimezone(business.timezone)
+      const from = request.query.from ?? todayDateKey(offsetMinutes)
+      if (!isValidDateKey(from)) throw Errors.validation('from', 'INVALID_DATE')
+
+      const requestedDays = Number(request.query.days ?? DEFAULT_AVAILABILITY_DAYS)
+      const days = Number.isFinite(requestedDays) ? Math.min(Math.max(Math.trunc(requestedDays), 1), MAX_AVAILABILITY_DAYS) : DEFAULT_AVAILABILITY_DAYS
+
+      const availabilityDays = await computeAvailabilityDays(db, business, durationMinutes, from, days, offsetMinutes)
+      reply.send({ timezone: business.timezone, days: availabilityDays })
+    },
+  )
 
   // spec §7.1 transition table: EN_ATTENTE -> CONFIRME, entreprise, "créneau toujours libre" — the
   // appointments_no_overlap exclusion constraint already guarantees no other EN_ATTENTE/CONFIRME/
