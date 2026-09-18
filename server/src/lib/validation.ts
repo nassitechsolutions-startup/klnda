@@ -44,11 +44,20 @@ export const resetPasswordBodySchema = z.object({
 })
 export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>
 
+export const changePasswordBodySchema = z.object({
+  currentPassword: z.string().default(''),
+  newPassword: z.string().default(''),
+  newPasswordConfirm: z.string().default(''),
+})
+export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>
+
 export type FieldErrorCode =
   | 'REQUIRED'
   | 'EMAIL_INVALID'
   | 'PASSWORD_TOO_SHORT'
   | 'PASSWORD_MISMATCH'
+  | 'PASSWORD_WEAK'
+  | 'CURRENT_PASSWORD_INCORRECT'
   | 'TERMS_REQUIRED'
   | 'PHONE_INVALID'
 
@@ -90,4 +99,15 @@ export function toE164(countryCode: string, phone: string): string {
 
 export function validateOtpCodeField(value: string): boolean {
   return /^\d{6}$/.test(value)
+}
+
+// spec §6.5: stricter than validatePasswordField above — 12 chars, upper+lower, a digit, and
+// different from the password being replaced (mirrors the frontend's adminPasswordRules). All
+// four failures collapse to one code because the frontend shows a single "doesn't meet the rules
+// below" message either way — the live checklist is what tells the user which rule is unmet.
+export function validateStrictPasswordField(newPassword: string, currentPassword: string): FieldErrorCode | undefined {
+  if (!newPassword) return 'REQUIRED'
+  const meetsRules =
+    newPassword.length >= 12 && /[a-z]/.test(newPassword) && /[A-Z]/.test(newPassword) && /\d/.test(newPassword) && newPassword !== currentPassword
+  return meetsRules ? undefined : 'PASSWORD_WEAK'
 }

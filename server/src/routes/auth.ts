@@ -9,6 +9,7 @@ import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, getSessionUser, revokeSession, type SessionUser } from '../lib/sessions.js'
 import { generateToken, sha256Hex } from '../lib/tokens.js'
 import {
+  changePasswordBodySchema,
   completeProfileBodySchema,
   forgotPasswordBodySchema,
   loginBodySchema,
@@ -21,6 +22,7 @@ import {
   validatePasswordConfirmField,
   validatePasswordField,
   validatePhoneField,
+  validateStrictPasswordField,
   verifyCodeBodySchema,
   type SignupBody,
 } from '../lib/validation.js'
@@ -86,21 +88,45 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
   fastify.post('/login', async (request: FastifyRequest, reply: FastifyReply) => {
     const body = loginBodySchema.parse(request.body)
 
-    const result = await db.query<{ id: string; password_hash: string | null; status: string; phone_verified_at: string | null }>(
-      'SELECT id, password_hash, status, phone_verified_at FROM users WHERE email = $1 AND deleted_at IS NULL',
+    const result = await db.query<{
+      id: string
+      password_hash: string | null
+      temp_password_hash: string | null
+      temp_password_expires_at: string | null
+      status: string
+      role: string
+      phone_verified_at: string | null
+      must_change_password: boolean
+    }>(
+      `SELECT id, password_hash, temp_password_hash, temp_password_expires_at, status, role, phone_verified_at, must_change_password
+       FROM users WHERE email = $1 AND deleted_at IS NULL`,
       [body.email.trim()],
     )
     const user = result.rows[0]
     // Same generic error whether the account doesn't exist or the password is wrong — anti-enumeration (spec §6.1).
-    if (!user || !user.password_hash || !(await verifyPassword(body.password, user.password_hash))) {
-      throw Errors.invalidCredentials()
-    }
+    if (!user) throw Errors.invalidCredentials()
+
+    // Admin/superadmin accounts (spec §6.5) can also authenticate with the temporary password a
+    // superadmin issued them, until they complete the forced first-login change — password_hash
+    // stays null until then.
+    const passwordOk = user.password_hash ? await verifyPassword(body.password, user.password_hash) : false
+    const tempStillValid = !user.temp_password_expires_at || new Date(user.temp_password_expires_at) > new Date()
+    const tempOk = user.temp_password_hash && tempStillValid ? await verifyPassword(body.password, user.temp_password_hash) : false
+    if (!passwordOk && !tempOk) throw Errors.invalidCredentials()
     if (user.status === 'banned') throw Errors.accountBanned()
     if (user.status === 'suspended') throw Errors.accountSuspended()
 
     await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
     await createSession(db, user.id, reply, requestMeta(request))
-    reply.send({ nextStep: user.phone_verified_at ? 'done' : 'complete-profile' })
+
+    // The phone/OTP step is a client-account requirement (spec §6.3) — admin/superadmin accounts
+    // never collect a phone number, so they'd otherwise get stuck asking for one forever.
+    const nextStep = user.must_change_password
+      ? 'change-password'
+      : user.role !== 'client' || user.phone_verified_at
+        ? 'done'
+        : 'complete-profile'
+    reply.send({ nextStep })
   })
 
   fastify.post('/complete-profile', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -242,6 +268,40 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     // spec §6.4 point 5: every session the user had is revoked once the password changes.
     await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [tokenRow.user_id])
 
+    reply.send({ ok: true })
+  })
+
+  // spec §6.5: change-password for an already-authenticated session — this is what the admin
+  // forced first-login change (must_change_password) uses, verifying against either the real
+  // password_hash or the temp_password_hash a superadmin issued, whichever is set.
+  fastify.post('/change-password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await requireSessionUser(request)
+    const body = changePasswordBodySchema.parse(request.body)
+
+    const result = await db.query<{
+      password_hash: string | null
+      temp_password_hash: string | null
+      temp_password_expires_at: string | null
+    }>('SELECT password_hash, temp_password_hash, temp_password_expires_at FROM users WHERE id = $1', [user.id])
+    const row = result.rows[0]
+    if (!row) throw Errors.unauthenticated()
+
+    const passwordOk = row.password_hash ? await verifyPassword(body.currentPassword, row.password_hash) : false
+    const tempStillValid = !row.temp_password_expires_at || new Date(row.temp_password_expires_at) > new Date()
+    const tempOk = row.temp_password_hash && tempStillValid ? await verifyPassword(body.currentPassword, row.temp_password_hash) : false
+    if (!passwordOk && !tempOk) throw Errors.validation('currentPassword', 'CURRENT_PASSWORD_INCORRECT')
+
+    const passwordError = validateStrictPasswordField(body.newPassword, body.currentPassword)
+    if (passwordError) throw Errors.validation('newPassword', passwordError)
+    const confirmError = validatePasswordConfirmField(body.newPassword, body.newPasswordConfirm)
+    if (confirmError) throw Errors.validation('newPasswordConfirm', confirmError)
+
+    const newHash = await hashPassword(body.newPassword)
+    await db.query(
+      `UPDATE users SET password_hash = $1, must_change_password = false, temp_password_hash = NULL, temp_password_expires_at = NULL
+       WHERE id = $2`,
+      [newHash, user.id],
+    )
     reply.send({ ok: true })
   })
 

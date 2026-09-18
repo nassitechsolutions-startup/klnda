@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import { hashPassword } from '../../src/lib/passwords.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
 
 function uniqueEmail(): string {
   return `test-${Date.now()}-${Math.random().toString(36).slice(2)}@klnda.test`
+}
+
+// spec §6.5: an admin created by a superadmin has no password_hash yet, only a temporary one —
+// must_change_password gates /admin until the forced change is done.
+async function insertAdminWithTempPassword(tempPassword: string): Promise<{ id: string; email: string }> {
+  const email = uniqueEmail()
+  const tempHash = await hashPassword(tempPassword)
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO users (role, full_name, email, must_change_password, temp_password_hash, temp_password_expires_at)
+     VALUES ('admin', 'Admin Test', $1, true, $2, now() + interval '7 days')
+     RETURNING id`,
+    [email, tempHash],
+  )
+  const row = result.rows[0]
+  if (!row) throw new Error('INSERT ... RETURNING returned no row')
+  return { id: row.id, email }
 }
 
 const VALID_SIGNUP = {
@@ -291,5 +308,108 @@ describe('POST /api/auth/reset-password (spec §6.4)', () => {
     })
     expect(reuse.statusCode).toBe(400)
     expect(reuse.json()).toEqual({ error: { code: 'LINK_EXPIRED' } })
+  })
+})
+
+describe('admin forced password change (spec §6.5)', () => {
+  it('logs the admin in with the temporary password and reports the forced-change step', async () => {
+    const { app } = buildTestApp()
+    const { email } = await insertAdminWithTempPassword('Klnda-7F2K9Q')
+
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    expect(login.statusCode).toBe(200)
+    expect(login.json()).toEqual({ nextStep: 'change-password' })
+  })
+
+  it('rejects change-password without a session', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      payload: { currentPassword: 'x', newPassword: 'GoodPassw0rd12', newPasswordConfirm: 'GoodPassw0rd12' },
+    })
+    expect(response.statusCode).toBe(401)
+  })
+
+  it('rejects a wrong current password', async () => {
+    const { app } = buildTestApp()
+    const { email } = await insertAdminWithTempPassword('Klnda-7F2K9Q')
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    const cookie = sessionCookieHeader(login)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie },
+      payload: { currentPassword: 'wrong-temp-code', newPassword: 'GoodPassw0rd12', newPasswordConfirm: 'GoodPassw0rd12' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'CURRENT_PASSWORD_INCORRECT', field: 'currentPassword' } })
+  })
+
+  it('rejects a new password that does not meet the stricter admin rules, including matching the temp password', async () => {
+    const { app } = buildTestApp()
+    const { email } = await insertAdminWithTempPassword('Klnda-7F2K9Q')
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    const cookie = sessionCookieHeader(login)
+
+    const tooWeak = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie },
+      payload: { currentPassword: 'Klnda-7F2K9Q', newPassword: 'short1Aa', newPasswordConfirm: 'short1Aa' },
+    })
+    expect(tooWeak.statusCode).toBe(400)
+    expect(tooWeak.json()).toEqual({ error: { code: 'PASSWORD_WEAK', field: 'newPassword' } })
+
+    const sameAsTemp = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie },
+      payload: { currentPassword: 'Klnda-7F2K9Q', newPassword: 'Klnda-7F2K9Q', newPasswordConfirm: 'Klnda-7F2K9Q' },
+    })
+    expect(sameAsTemp.statusCode).toBe(400)
+    expect(sameAsTemp.json()).toEqual({ error: { code: 'PASSWORD_WEAK', field: 'newPassword' } })
+  })
+
+  it('rejects a mismatched confirmation', async () => {
+    const { app } = buildTestApp()
+    const { email } = await insertAdminWithTempPassword('Klnda-7F2K9Q')
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    const cookie = sessionCookieHeader(login)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie },
+      payload: { currentPassword: 'Klnda-7F2K9Q', newPassword: 'GoodPassw0rd12', newPasswordConfirm: 'DifferentPassw0rd1' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'PASSWORD_MISMATCH', field: 'newPasswordConfirm' } })
+  })
+
+  it('accepts a valid change, clears the temp password, and lets a later login use only the new one', async () => {
+    const { app } = buildTestApp()
+    const { email } = await insertAdminWithTempPassword('Klnda-7F2K9Q')
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    const cookie = sessionCookieHeader(login)
+
+    const change = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie },
+      payload: { currentPassword: 'Klnda-7F2K9Q', newPassword: 'GoodPassw0rd12', newPasswordConfirm: 'GoodPassw0rd12' },
+    })
+    expect(change.statusCode).toBe(200)
+    expect(change.json()).toEqual({ ok: true })
+
+    // The temp password is dead...
+    const oldTemp = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'Klnda-7F2K9Q' } })
+    expect(oldTemp.statusCode).toBe(401)
+
+    // ...and the new one logs in straight to "done", no more forced step.
+    const newLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'GoodPassw0rd12' } })
+    expect(newLogin.statusCode).toBe(200)
+    expect(newLogin.json()).toEqual({ nextStep: 'done' })
   })
 })
