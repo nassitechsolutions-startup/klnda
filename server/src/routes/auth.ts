@@ -6,7 +6,7 @@ import { Errors } from '../lib/errors.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
 import { hashPassword, verifyPassword } from '../lib/passwords.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
-import { createSession, getSessionUser, revokeSession, type SessionUser } from '../lib/sessions.js'
+import { createSession, requireSessionUser as requireSessionUserShared, revokeSession, type SessionUser } from '../lib/sessions.js'
 import { generateToken, sha256Hex } from '../lib/tokens.js'
 import {
   changePasswordBodySchema,
@@ -54,9 +54,7 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
   }
 
   async function requireSessionUser(request: FastifyRequest): Promise<SessionUser> {
-    const user = await getSessionUser(db, request)
-    if (!user) throw Errors.unauthenticated()
-    return user
+    return requireSessionUserShared(db, request)
   }
 
   fastify.post('/signup', async (request: FastifyRequest, reply: FastifyReply) => {

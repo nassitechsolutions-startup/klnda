@@ -7,8 +7,10 @@ import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import type { OtpProvider } from './lib/otp.js'
+import { appointmentRoutes } from './routes/appointments.js'
 import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
+import { meRoutes } from './routes/me.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
   if (typeof err !== 'object' || err === null || !('statusCode' in err)) return false
@@ -31,6 +33,8 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.get('/health', async () => ({ status: 'ok' }))
   app.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
   app.register(businessRoutes, { prefix: '/api/businesses', db })
+  app.register(meRoutes, { prefix: '/api/me', db })
+  app.register(appointmentRoutes, { prefix: '/api/appointments', db })
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {

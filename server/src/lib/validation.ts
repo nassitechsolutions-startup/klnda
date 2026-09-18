@@ -44,6 +44,14 @@ export const resetPasswordBodySchema = z.object({
 })
 export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>
 
+export const createAppointmentBodySchema = z.object({
+  businessSlug: z.string().default(''),
+  serviceId: z.string().default(''),
+  date: z.string().default(''),
+  time: z.string().default(''),
+})
+export type CreateAppointmentBody = z.infer<typeof createAppointmentBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),

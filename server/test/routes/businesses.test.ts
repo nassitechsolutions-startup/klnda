@@ -1,81 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { localPartsToUtc } from '../../src/lib/timezone.js'
+import { createTestBusiness } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
 // Africa/Douala is UTC+1 (klnda-spec.md §17 #24) — matches the fixed offset businessRoutes uses.
 const DOUALA_OFFSET_MINUTES = 60
-
-function unique(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
-
-interface BusinessFixtureOptions {
-  kycStatus?: 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU' | 'BANNI'
-  subscriptionStatus?: 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESILIE' | 'EXPIRE'
-  bufferMinutes?: number
-  bannedAt?: Date
-}
-
-// Mon-Sat 08:00-19:00, Sunday closed — the spec's own §12.1 defaults, minus the Fri/Sat
-// variations (irrelevant to what these tests exercise).
-async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
-  const db = testDb()
-  const id = unique()
-
-  const categoryResult = await db.query<{ id: number }>(
-    `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test', 'Test', 'scissors') RETURNING id`,
-    [`cat-${id}`],
-  )
-  const categoryId = categoryResult.rows[0]?.id
-  if (!categoryId) throw new Error('category insert returned no row')
-
-  const ownerResult = await db.query<{ id: string }>(
-    `INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at)
-     VALUES ('business_owner', 'Test Owner', $1, 'x', now()) RETURNING id`,
-    [`owner-${id}@klnda.test`],
-  )
-  const ownerId = ownerResult.rows[0]?.id
-  if (!ownerId) throw new Error('owner insert returned no row')
-
-  const businessResult = await db.query<{ id: string; slug: string }>(
-    `INSERT INTO businesses (
-       public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-       phone_e164, email, owner_full_name, kyc_status, banned_at
-     )
-     VALUES ($1, $2, $3, 'Test Salon', $4, 'Rue Test', 'Bonapriso', 'Douala', '+237600000000', $5, 'Test Owner', $6, $7)
-     RETURNING id, slug`,
-    [`KL-${id}`, `salon-${id}`, ownerId, categoryId, `biz-${id}@klnda.test`, opts.kycStatus ?? 'VALIDE', opts.bannedAt ?? null],
-  )
-  const row = businessResult.rows[0]
-  if (!row) throw new Error('business insert returned no row')
-
-  if (opts.bufferMinutes !== undefined) {
-    await db.query('UPDATE businesses SET buffer_minutes = $1 WHERE id = $2', [opts.bufferMinutes, row.id])
-  }
-
-  await db.query(
-    `INSERT INTO subscriptions (business_id, plan, status) VALUES ($1, 'trial', $2)`,
-    [row.id, opts.subscriptionStatus ?? 'ACTIF'],
-  )
-
-  for (let weekday = 0; weekday <= 6; weekday++) {
-    const isClosed = weekday === 6
-    await db.query(
-      `INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at) VALUES ($1, $2, $3, $4, $5)`,
-      [row.id, weekday, isClosed, isClosed ? null : '08:00', isClosed ? null : '19:00'],
-    )
-  }
-
-  const serviceResult = await db.query<{ id: string }>(
-    `INSERT INTO services (business_id, name, duration_minutes, price_xaf, position) VALUES ($1, 'Coupe', 30, 5000, 0) RETURNING id`,
-    [row.id],
-  )
-  const serviceId = serviceResult.rows[0]?.id
-  if (!serviceId) throw new Error('service insert returned no row')
-
-  return { businessId: row.id, slug: row.slug, serviceId, ownerId }
-}
 
 // A known Monday, so tests don't depend on whatever day `npm test` happens to run on.
 const A_MONDAY = '2026-08-10'
