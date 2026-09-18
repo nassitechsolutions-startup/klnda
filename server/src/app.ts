@@ -1,0 +1,39 @@
+import cookie from '@fastify/cookie'
+import cors from '@fastify/cors'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { ZodError } from 'zod'
+import type { Queryable } from './db.js'
+import { env } from './env.js'
+import { ApiError } from './lib/errors.js'
+import type { OtpProvider } from './lib/otp.js'
+import { authRoutes } from './routes/auth.js'
+
+export interface BuildAppOptions {
+  db: Queryable
+  otpProvider: OtpProvider
+}
+
+export function buildApp({ db, otpProvider }: BuildAppOptions): FastifyInstance {
+  const app = Fastify({ logger: true, trustProxy: true })
+
+  app.register(cors, { origin: env.corsOrigin, credentials: true })
+  app.register(cookie, { secret: env.cookieSecret })
+
+  app.get('/health', async () => ({ status: 'ok' }))
+  app.register(authRoutes, { prefix: '/api/auth', db, otpProvider })
+
+  app.setErrorHandler((err, request, reply) => {
+    if (err instanceof ApiError) {
+      reply.code(err.statusCode).send({ error: { code: err.code, field: err.field } })
+      return
+    }
+    if (err instanceof ZodError) {
+      reply.code(400).send({ error: { code: 'INVALID_BODY' } })
+      return
+    }
+    request.log.error(err)
+    reply.code(500).send({ error: { code: 'INTERNAL_ERROR' } })
+  })
+
+  return app
+}

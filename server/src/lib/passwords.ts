@@ -1,0 +1,15 @@
+import bcrypt from 'bcryptjs'
+
+// Slow, salted hash for human-chosen secrets an attacker could brute-force offline from a
+// leaked DB — passwords only. OTP codes and session/reset tokens use sha256Hex (lib/tokens.ts)
+// instead: they're either high-entropy random or already rate-limited, so a fast hash is
+// correct there and bcrypt would just waste CPU on every request.
+const BCRYPT_ROUNDS = 12
+
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, BCRYPT_ROUNDS)
+}
+
+export function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash)
+}
