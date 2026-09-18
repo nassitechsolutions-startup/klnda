@@ -6,7 +6,7 @@ import { Errors } from '../lib/errors.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser, type SessionUser } from '../lib/sessions.js'
 import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
-import { declineAppointmentBodySchema, proposeAppointmentBodySchema } from '../lib/validation.js'
+import { declineAppointmentBodySchema, proposeAppointmentBodySchema, upsertServiceBodySchema } from '../lib/validation.js'
 
 const DEFAULT_AVAILABILITY_DAYS = 5
 const MAX_AVAILABILITY_DAYS = 31
@@ -69,6 +69,17 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
     if (!isWritable(business)) throw Errors.readOnly()
   }
 
+  // spec §8.1: name is the one field the mockup calls out with its own error ("Donnez un nom au
+  // service."); duration/price just need to stay inside the services table's own CHECK ranges
+  // (5-600 min, >= 0 FCFA) so a bad value gets a normal 400 instead of a raw constraint error.
+  function validateServiceBody(body: { name: string; durationMinutes: number; priceXaf: number }) {
+    if (!body.name.trim()) throw Errors.validation('name', 'REQUIRED')
+    if (!Number.isFinite(body.durationMinutes) || body.durationMinutes < 5 || body.durationMinutes > 600) {
+      throw Errors.validation('durationMinutes', 'INVALID')
+    }
+    if (!Number.isFinite(body.priceXaf) || body.priceXaf < 0) throw Errors.validation('priceXaf', 'INVALID')
+  }
+
   const APPOINTMENT_COLUMNS = `id, public_ref, status, starts_at, ends_at, requested_at, decided_at, decline_reason,
               proposed_starts_at, service_name_snapshot, duration_minutes, price_xaf, buffer_minutes,
               client_name_snapshot, client_phone_snapshot`
@@ -80,6 +91,88 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
     ])
     return result.rows[0]
   }
+
+  // spec §8.1: a service is visible on the public page the moment it's created — no draft state.
+  fastify.get('/services', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    const result = await db.query<{
+      id: string
+      name: string
+      description: string | null
+      duration_minutes: number
+      price_xaf: number
+      booking_count: string
+    }>(
+      `SELECT s.id, s.name, s.description, s.duration_minutes, s.price_xaf,
+              (SELECT count(*) FROM appointments a WHERE a.service_id = s.id) AS booking_count
+       FROM services s
+       WHERE s.business_id = $1 AND s.archived_at IS NULL
+       ORDER BY s.position, s.created_at`,
+      [business.id],
+    )
+    reply.send({
+      services: result.rows.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        durationMinutes: s.duration_minutes,
+        priceXaf: s.price_xaf,
+        bookingCount: Number(s.booking_count),
+      })),
+    })
+  })
+
+  fastify.post('/services', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+    const body = upsertServiceBodySchema.parse(request.body)
+    validateServiceBody(body)
+
+    const positionResult = await db.query<{ next: number }>(
+      'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM services WHERE business_id = $1',
+      [business.id],
+    )
+    const position = positionResult.rows[0]?.next ?? 0
+
+    const result = await db.query<{ id: string }>(
+      `INSERT INTO services (business_id, name, description, duration_minutes, price_xaf, position)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [business.id, body.name.trim(), body.description.trim() || null, body.durationMinutes, body.priceXaf, position],
+    )
+    reply.code(201).send({ id: result.rows[0]?.id })
+  })
+
+  // spec §8.1: "Les changements s'appliquent aux nouvelles réservations ; les rendez-vous déjà
+  // pris ne bougent pas" — safe to update in place since appointments snapshot name/duration/
+  // price onto their own row at creation time and never read the live services row again.
+  fastify.put('/services/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+    const body = upsertServiceBodySchema.parse(request.body)
+    validateServiceBody(body)
+
+    const result = await db.query(
+      `UPDATE services SET name = $1, description = $2, duration_minutes = $3, price_xaf = $4, updated_at = now()
+       WHERE id = $5 AND business_id = $6 AND archived_at IS NULL`,
+      [body.name.trim(), body.description.trim() || null, body.durationMinutes, body.priceXaf, request.params.id, business.id],
+    )
+    if (result.rowCount === 0) throw Errors.notFound()
+    reply.send({ id: request.params.id })
+  })
+
+  // spec §8.2: "Supprimer" = archive, never a hard delete — appointment history keeps reading the
+  // service through its own snapshot, not this row, so the foreign key never needs breaking.
+  fastify.delete('/services/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    requireWritable(business)
+
+    const result = await db.query(
+      `UPDATE services SET archived_at = now(), is_active = false WHERE id = $1 AND business_id = $2 AND archived_at IS NULL`,
+      [request.params.id, business.id],
+    )
+    if (result.rowCount === 0) throw Errors.notFound()
+    reply.code(204).send()
+  })
 
   fastify.get('/requests', async (request: FastifyRequest<{ Querystring: { tab?: string } }>, reply: FastifyReply) => {
     const { business } = await requirePro(request)

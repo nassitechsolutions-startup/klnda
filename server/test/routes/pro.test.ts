@@ -260,3 +260,97 @@ describe('POST/DELETE /api/pro/appointments/:id/no-show', () => {
     expect(reversed.json().status).toBe('CONFIRME')
   })
 })
+
+describe('/api/pro/services', () => {
+  it('lists the seeded service with its booking count', async () => {
+    const { app } = buildTestApp()
+    const { serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/services', headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json().services).toEqual([
+      expect.objectContaining({ id: serviceId, name: 'Coupe', durationMinutes: 30, priceXaf: 5000, bookingCount: 0 }),
+    ])
+  })
+
+  it('creates a service and it is visible immediately (spec §8.1)', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/pro/services',
+      headers: { cookie },
+      payload: { name: 'Tresses collées', durationMinutes: 120, priceXaf: 12000 },
+    })
+    expect(created.statusCode).toBe(201)
+
+    const list = await app.inject({ method: 'GET', url: '/api/pro/services', headers: { cookie } })
+    expect(list.json().services.map((s: { name: string }) => s.name)).toContain('Tresses collées')
+  })
+
+  it('requires a name', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/pro/services',
+      headers: { cookie },
+      payload: { name: '  ', durationMinutes: 30, priceXaf: 1000 },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'name' } })
+  })
+
+  it('updates a service without affecting an already-taken appointment (spec §8.1 snapshot)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const apptId = await insertAppointment({ businessId, serviceId })
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: `/api/pro/services/${serviceId}`,
+      headers: { cookie },
+      payload: { name: 'Coupe premium', durationMinutes: 45, priceXaf: 7000 },
+    })
+    expect(updated.statusCode).toBe(200)
+
+    const row = (await testDb().query<{ service_name_snapshot: string }>('SELECT service_name_snapshot FROM appointments WHERE id = $1', [apptId])).rows[0]
+    expect(row?.service_name_snapshot).toBe('Coupe')
+  })
+
+  it('archives a service on delete rather than removing the row (spec §8.2)', async () => {
+    const { app } = buildTestApp()
+    const { serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/pro/services/${serviceId}`, headers: { cookie } })
+    expect(deleted.statusCode).toBe(204)
+
+    const list = await app.inject({ method: 'GET', url: '/api/pro/services', headers: { cookie } })
+    expect(list.json().services).toEqual([])
+
+    const row = (await testDb().query<{ archived_at: Date | null }>('SELECT archived_at FROM services WHERE id = $1', [serviceId])).rows[0]
+    expect(row?.archived_at).not.toBeNull()
+  })
+
+  it('rejects writes while the subscription is cut', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'COUPE' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/pro/services',
+      headers: { cookie },
+      payload: { name: 'Nouveau service', durationMinutes: 30, priceXaf: 1000 },
+    })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
+  })
+})
