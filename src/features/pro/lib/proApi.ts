@@ -60,3 +60,35 @@ export function proposeAppointment(id: string, body: { date: string; time: strin
     body: JSON.stringify(body),
   })
 }
+
+export interface ProService {
+  id: string
+  name: string
+  description: string | null
+  durationMinutes: number
+  priceXaf: number
+  bookingCount: number
+}
+
+export interface ServiceInput {
+  name: string
+  description?: string
+  durationMinutes: number
+  priceXaf: number
+}
+
+export function getServices() {
+  return apiFetch<{ services: ProService[] }>('/api/pro/services')
+}
+
+export function createService(body: ServiceInput) {
+  return apiFetch<{ id: string }>('/api/pro/services', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function updateService(id: string, body: ServiceInput) {
+  return apiFetch<{ id: string }>(`/api/pro/services/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+}
+
+export function deleteService(id: string) {
+  return apiFetch<null>(`/api/pro/services/${id}`, { method: 'DELETE' })
+}

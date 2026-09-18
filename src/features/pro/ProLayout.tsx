@@ -1,18 +1,22 @@
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
-import { Icon } from '@/components/Icon'
+import { Icon, type IconName } from '@/components/Icon'
 import { Logo } from '@/components/Logo'
 import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 
-// Espace pro shell — sidebar + header, mirroring the reference mockup's structure. Only
-// "Demandes" is a real nav destination for now (the other sections — vue d'ensemble, services,
-// horaires, abonnement, profil — have no backend/screen yet), so the sidebar only lists what
-// actually exists rather than linking to pages that don't.
+// Only "Demandes" and "Services" are real nav destinations for now (the other sections — vue
+// d'ensemble, horaires, abonnement, profil — have no backend/screen yet), so the sidebar only
+// lists what actually exists rather than linking to pages that don't.
+const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
+  { to: '/pro/demandes', icon: 'inbox', labelKey: 'pro.navRequests' },
+  { to: '/pro/services', icon: 'sparkles', labelKey: 'pro.navServices' },
+]
+
 export function ProLayout({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation()
   const { theme, toggleTheme } = useTheme()
@@ -35,10 +39,21 @@ export function ProLayout({ children }: { children: ReactNode }) {
           </span>
         </div>
         <nav className="flex flex-col gap-1 p-3">
-          <span className="flex items-center gap-3 rounded-md bg-surface-brand-soft px-3.5 py-2.5 text-body-sm font-semibold text-rose-600">
-            <Icon name="inbox" size={17} />
-            {t('pro.navRequests')}
-          </span>
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold',
+                  isActive ? 'bg-surface-brand-soft text-rose-600' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink-strong',
+                )
+              }
+            >
+              <Icon name={item.icon} size={17} />
+              {t(item.labelKey)}
+            </NavLink>
+          ))}
         </nav>
         <div className="flex-1" />
         <Link

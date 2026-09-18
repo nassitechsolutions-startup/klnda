@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminChangePasswordPage } from './features/auth/AdminChangePasswordPage'
 import { AuthPage } from './features/auth/AuthPage'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
@@ -7,6 +7,7 @@ import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { ProRequestsPage } from './features/pro/ProRequestsPage'
+import { ProServicesPage } from './features/pro/ProServicesPage'
 import { SearchPage } from './features/search/SearchPage'
 import { StaticPage } from './features/staticPages/StaticPage'
 
@@ -29,7 +30,9 @@ function App() {
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="/onboarding-entreprise" element={<OnboardingPage />} />
-      <Route path="/pro" element={<ProRequestsPage />} />
+      <Route path="/pro" element={<Navigate to="/pro/demandes" replace />} />
+      <Route path="/pro/demandes" element={<ProRequestsPage />} />
+      <Route path="/pro/services" element={<ProServicesPage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

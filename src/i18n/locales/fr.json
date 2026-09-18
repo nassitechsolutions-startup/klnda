@@ -521,6 +521,7 @@
     "badge": "pro",
     "area": "Espace entreprise",
     "navRequests": "Demandes",
+    "navServices": "Services",
     "helpLink": "Aide entreprises",
     "logout": "Déconnexion",
     "title": "Demandes",
@@ -572,6 +573,38 @@
       "propose": { "title": "Nouvelle date proposée.", "body": "Le client a été notifié et doit accepter le créneau." },
       "refuse": { "title": "Demande refusée.", "body": "Le motif a été envoyé au client par SMS et WhatsApp." }
     },
-    "unauthorized": "Cette page est réservée aux comptes professionnels."
+    "unauthorized": "Cette page est réservée aux comptes professionnels.",
+    "services": {
+      "title": "Services",
+      "count_one": "{{count}} service",
+      "count_other": "{{count}} services",
+      "add": "Ajouter un service",
+      "edit": "Modifier",
+      "remove": "Supprimer",
+      "bookings_one": "{{count}} réservation",
+      "bookings_other": "{{count}} réservations",
+      "empty": {
+        "title": "Aucun service créé",
+        "body": "Ajoutez au moins un service : c'est ce que vos clients choisissent avant de voir vos créneaux."
+      },
+      "modal": {
+        "addTitle": "Ajouter un service",
+        "editTitle": "Modifier le service",
+        "editSub": "Les changements s'appliquent aux nouvelles réservations ; les rendez-vous déjà pris ne bougent pas.",
+        "nameLabel": "Nom du service",
+        "namePlaceholder": "Tresses collées",
+        "nameRequired": "Donnez un nom au service.",
+        "durationLabel": "Durée",
+        "priceLabel": "Tarif",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "saveChanges": "Enregistrer les modifications"
+      },
+      "toasts": {
+        "created": { "title": "Service ajouté.", "body": "Il est visible immédiatement sur votre page publique." },
+        "updated": { "title": "Service mis à jour.", "body": "Les changements sont visibles sur votre page publique." },
+        "deleted": { "title": "Service supprimé.", "body": "Il n'apparaît plus sur votre page publique." }
+      }
+    }
   }
 }
