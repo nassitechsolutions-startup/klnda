@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/utils'
-import { daysInMonth, formatMonthLabel, isPastMonth, startOffsetMonday, unavailableDaysInMonth } from '../lib/calendar'
+import { daysInMonth, formatMonthLabel, isPastMonth, startOffsetMonday } from '../lib/calendar'
 
 const DOW_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 
@@ -10,12 +10,14 @@ export function MiniCalendar({
   selectedDay,
   onSelectDay,
   onChangeMonth,
+  unavailableDays,
   className,
 }: {
   month: Date
   selectedDay: number
   onSelectDay: (day: number) => void
   onChangeMonth: (delta: 1 | -1) => void
+  unavailableDays: number[]
   className?: string
 }) {
   const { t, i18n } = useTranslation()
@@ -24,7 +26,6 @@ export function MiniCalendar({
   const monthIndex = month.getMonth()
   const total = daysInMonth(year, monthIndex)
   const offset = startOffsetMonday(year, monthIndex)
-  const unavailable = unavailableDaysInMonth(year, monthIndex, today)
   const cells = [...Array(offset).fill(null), ...Array.from({ length: total }, (_, i) => i + 1)]
   const prevMonthIndex = (monthIndex - 1 + 12) % 12
   const prevYear = monthIndex === 0 ? year - 1 : year
@@ -64,7 +65,7 @@ export function MiniCalendar({
         ))}
         {cells.map((day, i) => {
           if (day === null) return <div key={`empty-${i}`} />
-          const off = unavailable.includes(day)
+          const off = unavailableDays.includes(day)
           const on = day === selectedDay
           return (
             <button

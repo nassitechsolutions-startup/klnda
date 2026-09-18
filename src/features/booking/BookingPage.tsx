@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 import { Logo } from '@/components/Logo'
@@ -8,61 +8,115 @@ import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Field } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
+import { ApiRequestError } from '@/lib/api'
 import { BookingConfirmation } from './components/BookingConfirmation'
 import { BookingSummary } from './components/BookingSummary'
 import { MiniCalendar } from './components/MiniCalendar'
 import { ServiceCard } from './components/ServiceCard'
 import { Stepper } from './components/Stepper'
-import { type TimeSlot, TimeSlots } from './components/TimeSlots'
-import { getBusinessBySlug } from './data'
-import { formatBookingDate } from './lib/calendar'
+import { TimeSlots } from './components/TimeSlots'
+import { daysInMonth, formatBookingDate } from './lib/calendar'
+import * as bookingApi from './lib/bookingApi'
+import type { Availability, BusinessProfile, CreatedAppointment } from './lib/bookingApi'
 
-const SLOTS: TimeSlot[] = [
-  { time: '09:00' },
-  { time: '09:30' },
-  { time: '10:00' },
-  { time: '10:15', disabled: true },
-  { time: '10:30' },
-  { time: '11:00' },
-  { time: '11:30', disabled: true },
-  { time: '14:00' },
-  { time: '14:30' },
-  { time: '15:00' },
-  { time: '15:30', disabled: true },
-  { time: '16:00' },
-]
-const DEFAULT_TIME = SLOTS.find((slot) => !slot.disabled)?.time ?? SLOTS[0].time
+// A rotating palette for the service-list accent dot — purely decorative, the API doesn't carry
+// a color per service (klnda-spec.md's services table has no such column).
+const SERVICE_ACCENTS = ['bg-blue-500', 'bg-rose-500', 'bg-coral-500', 'bg-emerald-500', 'bg-amber-500']
 
 export function BookingPage() {
   const { slug = '' } = useParams()
   const { t, i18n } = useTranslation()
   const { theme, toggleTheme } = useTheme()
-  const business = getBusinessBySlug(slug)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const session = useSession()
 
   const today = useMemo(() => new Date(), [])
+
+  const [business, setBusiness] = useState<BusinessProfile | null>(null)
+  const [businessError, setBusinessError] = useState<'notFound' | 'network' | null>(null)
+
   const [step, setStep] = useState(0)
-  const [serviceId, setServiceId] = useState(business?.services[0]?.id)
+  const [serviceId, setServiceId] = useState<string | undefined>(undefined)
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDay, setSelectedDay] = useState(today.getDate())
-  const [time, setTime] = useState(DEFAULT_TIME)
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState('')
-  const [mobile, setMobile] = useState('')
-  const [notes, setNotes] = useState('')
-  const [reminderOptIn, setReminderOptIn] = useState(true)
-  const [done, setDone] = useState(false)
+  const [time, setTime] = useState<string | undefined>(undefined)
+
+  const [availability, setAvailability] = useState<Availability | null>(null)
+  const [availabilityLoading, setAvailabilityLoading] = useState(false)
+
+  const [submitting, setSubmitting] = useState(false)
+  const [bookingError, setBookingError] = useState<string>()
+  const [created, setCreated] = useState<CreatedAppointment | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setBusiness(null)
+    setBusinessError(null)
+    bookingApi
+      .getBusinessProfile(slug)
+      .then((profile) => {
+        if (cancelled) return
+        setBusiness(profile)
+        setServiceId(profile.services[0]?.id)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setBusinessError(err instanceof ApiRequestError && err.code === 'NOT_FOUND' ? 'notFound' : 'network')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [slug])
+
+  const bookable = business !== null && business.bookable && business.services.length > 0
+
+  useEffect(() => {
+    if (!bookable || !serviceId) return
+    let cancelled = false
+    setAvailabilityLoading(true)
+    const from = new Date(month.getFullYear(), month.getMonth(), 1)
+    const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-01`
+    bookingApi
+      .getAvailability(slug, { serviceId, from: fromKey, days: daysInMonth(month.getFullYear(), month.getMonth()) })
+      .then((result) => {
+        if (cancelled) return
+        setAvailability(result)
+        setTime(undefined)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAvailability(null)
+      })
+      .finally(() => {
+        if (!cancelled) setAvailabilityLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [slug, serviceId, month, bookable])
 
   const service = business?.services.find((s) => s.id === serviceId) ?? business?.services[0]
   const selectedDate = new Date(month.getFullYear(), month.getMonth(), selectedDay)
-  const whenLabel = `${formatBookingDate(selectedDate, i18n.language)} · ${time}`
-  const detailsValid = firstName.trim() !== '' && lastName.trim() !== '' && email.trim() !== ''
-  const steps = t('booking.steps', { returnObjects: true }) as string[]
+  const isCurrentMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth()
+
+  const dayAvailability = availability?.days[selectedDay - 1]
+  const unavailableDays = useMemo(() => {
+    if (!availability) return []
+    const total = daysInMonth(month.getFullYear(), month.getMonth())
+    const days: number[] = []
+    for (let day = 1; day <= total; day++) {
+      const isPast = isCurrentMonth && day < today.getDate()
+      const apiDay = availability.days[day - 1]
+      if (isPast || apiDay?.isClosed) days.push(day)
+    }
+    return days
+  }, [availability, month, isCurrentMonth, today])
+
+  const slots = (dayAvailability?.slots ?? []).map((s) => ({ time: s.time, disabled: !s.available }))
+  const whenLabel = time ? `${formatBookingDate(selectedDate, i18n.language)} · ${time}` : null
 
   function handleChangeMonth(delta: 1 | -1) {
     setMonth((current) => {
@@ -72,20 +126,50 @@ export function BookingPage() {
     })
   }
 
-  function handleNext() {
-    if (step === 2) {
-      setDone(true)
+  async function handleBook() {
+    if (!service || !dayAvailability || !time) return
+    if (session.loading) return
+    if (!session.user) {
+      navigate('/connexion', { state: { from: location.pathname } })
       return
     }
-    setStep((s) => s + 1)
+
+    setBookingError(undefined)
+    setSubmitting(true)
+    try {
+      const result = await bookingApi.createAppointment({ businessSlug: slug, serviceId: service.id, date: dayAvailability.date, time })
+      setCreated(result)
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'SLOT_TAKEN') {
+        setBookingError(t('booking.errors.slotTaken'))
+        // The grid is now stale — refresh it so the taken slot shows as unavailable.
+        setAvailability(null)
+        setTime(undefined)
+        if (serviceId) {
+          const from = new Date(month.getFullYear(), month.getMonth(), 1)
+          const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-01`
+          bookingApi
+            .getAvailability(slug, { serviceId, from: fromKey, days: daysInMonth(month.getFullYear(), month.getMonth()) })
+            .then(setAvailability)
+            .catch(() => undefined)
+        }
+      } else {
+        setBookingError(t('booking.errors.generic'))
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function handleBookAnother() {
-    setDone(false)
+    setCreated(null)
     setStep(0)
+    setTime(undefined)
   }
 
-  if (!business || !service) {
+  const steps = t('booking.steps', { returnObjects: true }) as string[]
+
+  if (businessError) {
     return (
       <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
         <div>
@@ -99,6 +183,10 @@ export function BookingPage() {
     )
   }
 
+  if (!business || !service) {
+    return <div className="min-h-screen bg-surface-page" />
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
       <div className="relative overflow-hidden border-b border-border-subtle">
@@ -110,7 +198,7 @@ export function BookingPage() {
             <div className="mt-1 flex flex-wrap gap-4 text-body-sm text-ink-muted">
               <span className="flex items-center gap-1.5">
                 <Icon name="map-pin" size={15} />
-                {business.address}
+                {business.address}, {business.area}
               </span>
               <span className="flex items-center gap-1.5">
                 <Icon name="clock" size={15} />
@@ -135,8 +223,12 @@ export function BookingPage() {
       </div>
 
       <div className="mx-auto w-full max-w-240 flex-1 px-6 py-8 pb-16">
-        {done ? (
-          <BookingConfirmation service={service} whenLabel={whenLabel} onBookAnother={handleBookAnother} />
+        {!bookable ? (
+          <Card className="mx-auto mt-10 max-w-130 p-12 text-center">
+            <p className="text-ink-muted">{t('booking.notBookable')}</p>
+          </Card>
+        ) : created ? (
+          <BookingConfirmation service={service} whenLabel={whenLabel ?? ''} publicRef={created.publicRef} onBookAnother={handleBookAnother} />
         ) : (
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
             <Card className="p-8">
@@ -147,8 +239,14 @@ export function BookingPage() {
               {step === 0 && (
                 <div role="radiogroup" aria-label={t('booking.service.title')} className="flex flex-col gap-3">
                   <h2 className="mb-2 font-display text-h3 text-ink-strong">{t('booking.service.title')}</h2>
-                  {business.services.map((s) => (
-                    <ServiceCard key={s.id} service={s} selected={s.id === service.id} onSelect={() => setServiceId(s.id)} />
+                  {business.services.map((s, index) => (
+                    <ServiceCard
+                      key={s.id}
+                      service={s}
+                      selected={s.id === service.id}
+                      accentClassName={SERVICE_ACCENTS[index % SERVICE_ACCENTS.length]}
+                      onSelect={() => setServiceId(s.id)}
+                    />
                   ))}
                 </div>
               )}
@@ -162,79 +260,31 @@ export function BookingPage() {
                       selectedDay={selectedDay}
                       onSelectDay={setSelectedDay}
                       onChangeMonth={handleChangeMonth}
+                      unavailableDays={unavailableDays}
                       className="border-none bg-surface-sunken shadow-none"
                     />
                     <div>
                       <div className="mb-3 text-body-sm font-semibold text-ink-strong capitalize">
                         {formatBookingDate(selectedDate, i18n.language)}
                       </div>
-                      <TimeSlots slots={SLOTS} value={time} onSelect={setTime} columns={3} />
+                      {availabilityLoading ? (
+                        <div className="text-body-sm text-ink-muted">…</div>
+                      ) : unavailableDays.includes(selectedDay) ? (
+                        <div className="text-body-sm text-ink-muted">{t('booking.time.pickDay')}</div>
+                      ) : slots.length === 0 ? (
+                        <div className="text-body-sm text-ink-muted">{t('booking.time.noSlots')}</div>
+                      ) : (
+                        <TimeSlots slots={slots} value={time ?? ''} onSelect={setTime} columns={3} />
+                      )}
                     </div>
                   </div>
-                </div>
-              )}
-
-              {step === 2 && (
-                <div className="flex flex-col gap-4">
-                  <h2 className="font-display text-h3 text-ink-strong">{t('booking.details.title')}</h2>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label={t('booking.details.firstName')} htmlFor="firstName">
-                      <Input
-                        id="firstName"
-                        required
-                        value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
-                        placeholder={t('booking.details.firstNamePlaceholder')}
-                      />
-                    </Field>
-                    <Field label={t('booking.details.lastName')} htmlFor="lastName">
-                      <Input
-                        id="lastName"
-                        required
-                        value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
-                        placeholder={t('booking.details.lastNamePlaceholder')}
-                      />
-                    </Field>
-                  </div>
-                  <Field label={t('booking.details.email')} htmlFor="email" hint={t('booking.details.emailHint')}>
-                    <Input
-                      id="email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={t('booking.details.emailPlaceholder')}
-                    />
-                  </Field>
-                  <Field label={t('booking.details.mobile')} htmlFor="mobile" hint={t('booking.details.mobileHint')}>
-                    <Input
-                      id="mobile"
-                      type="tel"
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value)}
-                      placeholder={t('booking.details.mobilePlaceholder')}
-                    />
-                  </Field>
-                  <Field label={t('booking.details.notes')} htmlFor="notes">
-                    <Textarea
-                      id="notes"
-                      rows={3}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder={t('booking.details.notesPlaceholder')}
-                    />
-                  </Field>
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      id="reminder"
-                      checked={reminderOptIn}
-                      onCheckedChange={(checked) => setReminderOptIn(checked === true)}
-                    />
-                    <label htmlFor="reminder" className="text-body text-ink-strong">
-                      {t('booking.details.reminder')}
-                    </label>
-                  </div>
+                  {bookingError && (
+                    <div className="mt-4 flex items-start gap-2.5 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
+                      <Icon name="alert-circle" size={17} className="mt-0.5 shrink-0" />
+                      <span>{bookingError}</span>
+                    </div>
+                  )}
+                  <p className="mt-4 text-caption text-ink-subtle">{t('booking.disclaimer')}</p>
                 </div>
               )}
 
@@ -244,14 +294,16 @@ export function BookingPage() {
                     {t('booking.nav.back')}
                   </Button>
                 )}
-                <Button
-                  className="ml-auto"
-                  disabled={step === 2 && !detailsValid}
-                  onClick={handleNext}
-                >
-                  {step < 2 ? t('booking.nav.continue') : t('booking.nav.confirm')}
-                  <Icon name="arrow-right" size={16} />
-                </Button>
+                {step === 0 ? (
+                  <Button className="ml-auto" onClick={() => setStep(1)}>
+                    {t('booking.nav.continue')}
+                    <Icon name="arrow-right" size={16} />
+                  </Button>
+                ) : (
+                  <Button className="ml-auto" disabled={!time || submitting} onClick={handleBook}>
+                    {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : t('booking.nav.book')}
+                  </Button>
+                )}
               </div>
             </Card>
 

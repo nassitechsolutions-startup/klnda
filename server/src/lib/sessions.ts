@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import { Errors } from './errors.js'
 import { generateToken, sha256Hex } from './tokens.js'
 
 export const SESSION_COOKIE = 'klnda_session'
@@ -73,6 +74,12 @@ export async function getSessionUser(db: Queryable, request: FastifyRequest): Pr
     phoneVerifiedAt: row.phone_verified_at,
     status: row.status,
   }
+}
+
+export async function requireSessionUser(db: Queryable, request: FastifyRequest): Promise<SessionUser> {
+  const user = await getSessionUser(db, request)
+  if (!user) throw Errors.unauthenticated()
+  return user
 }
 
 export async function revokeSession(db: Queryable, request: FastifyRequest, reply: FastifyReply): Promise<void> {

@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  daysInMonth,
-  defaultSelectedDay,
-  formatBookingDate,
-  formatMonthLabel,
-  isPastMonth,
-  startOffsetMonday,
-  unavailableDaysInMonth,
-} from './calendar'
+import { daysInMonth, defaultSelectedDay, formatBookingDate, formatMonthLabel, isPastMonth, startOffsetMonday } from './calendar'
 
 describe('daysInMonth', () => {
   it('returns 29 for a leap-year February', () => {
@@ -32,28 +24,6 @@ describe('startOffsetMonday', () => {
   it('is 6 when the month starts on a Sunday', () => {
     // 2026-11-01 is a Sunday.
     expect(startOffsetMonday(2026, 10)).toBe(6)
-  })
-})
-
-describe('unavailableDaysInMonth', () => {
-  it('marks every Sunday of the month as unavailable', () => {
-    // August 2026: Sundays fall on 2, 9, 16, 23, 30.
-    const today = new Date(2026, 6, 1)
-    expect(unavailableDaysInMonth(2026, 7, today)).toEqual([2, 9, 16, 23, 30])
-  })
-
-  it('also marks days before today as unavailable within the current month', () => {
-    const today = new Date(2026, 7, 19)
-    const unavailable = unavailableDaysInMonth(2026, 7, today)
-    expect(unavailable).toContain(18)
-    expect(unavailable).not.toContain(19)
-    expect(unavailable).not.toContain(20)
-  })
-
-  it('does not mark past days in a future month', () => {
-    const today = new Date(2026, 7, 19)
-    const unavailable = unavailableDaysInMonth(2026, 8, today)
-    expect(unavailable).not.toContain(1)
   })
 })
 

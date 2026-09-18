@@ -1,15 +1,17 @@
 import { useTranslation } from 'react-i18next'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
-import { type BookingService } from '../data'
+import { type BusinessService } from '../lib/bookingApi'
 
 export function ServiceCard({
   service,
   selected,
+  accentClassName,
   onSelect,
 }: {
-  service: BookingService
+  service: BusinessService
   selected: boolean
+  accentClassName: string
   onSelect: () => void
 }) {
   const { t } = useTranslation()
@@ -32,12 +34,12 @@ export function ServiceCard({
           : 'border-border-subtle bg-surface-card hover:shadow-md',
       )}
     >
-      <span className={cn('mt-1.5 size-2.5 shrink-0 rounded-full', service.accentClassName)} />
+      <span className={cn('mt-1.5 size-2.5 shrink-0 rounded-full', accentClassName)} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-4">
           <span className="font-display text-h4 font-semibold text-ink-strong">{service.name}</span>
           <span className="text-body font-bold text-ink-strong">
-            {service.priceFcfa === null ? t('booking.service.free') : formatFcfa(service.priceFcfa)}
+            {service.priceXaf === 0 ? t('booking.service.free') : formatFcfa(service.priceXaf)}
           </span>
         </div>
         <p className="mt-1 text-body-sm text-ink-muted">{service.description}</p>
