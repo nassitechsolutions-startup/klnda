@@ -47,16 +47,25 @@ CREATE INDEX appt_client_idx      ON appointments (client_user_id, starts_at DES
 CREATE INDEX appt_status_idx      ON appointments (status);
 CREATE INDEX appt_pending_idx     ON appointments (business_id) WHERE status = 'EN_ATTENTE';
 
+-- tstzrange() and timestamptz +/- interval are both marked STABLE, not IMMUTABLE — Postgres
+-- tags them that way unconditionally because, for an interval carrying month/day components,
+-- the result would depend on the session TimeZone. buffer_minutes is always minutes-only (no
+-- such component), so the result here genuinely doesn't vary — safe to assert IMMUTABLE, but
+-- only once the entire computation (arithmetic and range construction) is wrapped in a single
+-- plpgsql function: wrapping just the range constructor and leaving the +/- outside it still
+-- fails the same check, since that arithmetic is evaluated separately as an argument expression.
+CREATE OR REPLACE FUNCTION immutable_buffered_range(timestamptz, timestamptz, smallint) RETURNS tstzrange AS $$
+BEGIN
+  RETURN tstzrange($1 - ($3 * INTERVAL '1 minute'), $2 + ($3 * INTERVAL '1 minute'), '[)');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE;
+
 -- Anti double-réservation, tampon inclus des deux côtés.
 -- Seuls les statuts « qui tiennent le créneau » sont concernés (§17.5).
 ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
   EXCLUDE USING gist (
     business_id WITH =,
-    tstzrange(
-      starts_at - (buffer_minutes * INTERVAL '1 minute'),
-      ends_at   + (buffer_minutes * INTERVAL '1 minute'),
-      '[)'
-    ) WITH &&
+    immutable_buffered_range(starts_at, ends_at, buffer_minutes) WITH &&
   ) WHERE (status IN ('EN_ATTENTE','CONFIRME','MODIFIE'));
 
 CREATE TABLE appointment_events (        -- journal d'audit + source des notifications

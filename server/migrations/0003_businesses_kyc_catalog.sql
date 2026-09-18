@@ -50,7 +50,20 @@ CREATE INDEX businesses_kyc_idx      ON businesses (kyc_status);
 CREATE INDEX businesses_city_idx     ON businesses (city, area);
 CREATE INDEX businesses_cat_idx      ON businesses (category_id);
 CREATE INDEX businesses_geo_idx      ON businesses (lat, lng);
-CREATE INDEX businesses_trgm_idx     ON businesses USING gin (unaccent(legal_name) gin_trgm_ops);
+
+-- unaccent() is STABLE, not IMMUTABLE (it can depend on search_path), so Postgres refuses it
+-- directly in an index expression. Standard workaround: pin it to the 'unaccent' dictionary and
+-- wrap it as IMMUTABLE — safe here since that dictionary is static. Must be LANGUAGE plpgsql,
+-- not sql: a `sql` function this simple gets inlined into the calling query, and the
+-- regdictionary literal then fails to resolve at CREATE INDEX time (a known Postgres gotcha);
+-- plpgsql is never inlined, so the cast resolves once, correctly, inside its own execution.
+CREATE OR REPLACE FUNCTION immutable_unaccent(text) RETURNS text AS $$
+BEGIN
+  RETURN unaccent('unaccent'::regdictionary, $1);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE;
+
+CREATE INDEX businesses_trgm_idx     ON businesses USING gin (immutable_unaccent(legal_name) gin_trgm_ops);
 CREATE INDEX businesses_next_avail   ON businesses (next_available_at);
 
 CREATE TABLE kyc_documents (
