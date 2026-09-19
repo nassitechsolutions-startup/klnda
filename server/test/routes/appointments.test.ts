@@ -1,10 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { createTestBusiness, createVerifiedClientSession } from '../helpers/fixtures.js'
+import { createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
 // A known future Monday, so tests don't depend on whatever day `npm test` happens to run on.
 const A_MONDAY = '2026-08-10'
+
+// Inserted directly rather than via the booking API, since these tests need full control over
+// status and starts_at (the 24h cancel-window rule in particular) that a real booking flow can't
+// express (a fresh booking is always EN_ATTENTE, always in the future by a fixed slot grid).
+async function insertAppointmentForClient(params: {
+  businessId: string
+  serviceId: string
+  clientEmail: string
+  status?: string
+  startsInHours?: number
+}): Promise<string> {
+  const clientId = (await testDb().query<{ id: string }>('SELECT id FROM users WHERE email = $1', [params.clientEmail])).rows[0]?.id
+  if (!clientId) throw new Error('client not found')
+  const startsAt = new Date(Date.now() + (params.startsInHours ?? 48) * 3_600_000)
+  const endsAt = new Date(startsAt.getTime() + 30 * 60_000)
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO appointments (
+       public_ref, business_id, client_user_id, service_id, service_name_snapshot,
+       duration_minutes, price_xaf, buffer_minutes, client_name_snapshot, client_phone_snapshot,
+       status, starts_at, ends_at
+     )
+     VALUES ($1, $2, $3, $4, 'Coupe', 30, 5000, 10, 'Client Test', '+237699000000', $5, $6, $7)
+     RETURNING id`,
+    [`KLN-${unique()}`, params.businessId, clientId, params.serviceId, params.status ?? 'EN_ATTENTE', startsAt, endsAt],
+  )
+  const id = result.rows[0]?.id
+  if (!id) throw new Error('appointment insert returned no row')
+  return id
+}
 
 describe('POST /api/appointments', () => {
   it('requires a session', async () => {
@@ -167,5 +196,171 @@ describe('GET /api/me', () => {
     const response = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({ role: 'client', fullName })
+  })
+})
+
+describe('GET /api/me/appointments', () => {
+  it('requires a session', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({ method: 'GET', url: '/api/me/appointments' })
+    expect(response.statusCode).toBe(401)
+  })
+
+  it('groups appointments into tabs by status (spec §7.6)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+
+    // Distinct hour offsets: EN_ATTENTE/CONFIRME/MODIFIE hold their slot (appointments_no_overlap
+    // exclusion constraint), so two of them at the exact same starts_at would conflict.
+    const statuses = ['EN_ATTENTE', 'CONFIRME', 'MODIFIE', 'TERMINE', 'NO_SHOW', 'ANNULE', 'REFUSE']
+    for (const [i, status] of statuses.entries()) {
+      await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status, startsInHours: 48 + i * 2 })
+    }
+
+    const upcoming = await app.inject({ method: 'GET', url: '/api/me/appointments?tab=upcoming', headers: { cookie } })
+    expect(upcoming.json().appointments.map((a: { status: string }) => a.status).sort()).toEqual(['CONFIRME', 'EN_ATTENTE', 'MODIFIE'])
+
+    const confirmed = await app.inject({ method: 'GET', url: '/api/me/appointments?tab=confirmed', headers: { cookie } })
+    expect(confirmed.json().appointments.map((a: { status: string }) => a.status)).toEqual(['CONFIRME'])
+
+    const past = await app.inject({ method: 'GET', url: '/api/me/appointments?tab=past', headers: { cookie } })
+    expect(past.json().appointments.map((a: { status: string }) => a.status).sort()).toEqual(['NO_SHOW', 'TERMINE'])
+
+    const cancelled = await app.inject({ method: 'GET', url: '/api/me/appointments?tab=cancelled', headers: { cookie } })
+    expect(cancelled.json().appointments.map((a: { status: string }) => a.status).sort()).toEqual(['ANNULE', 'REFUSE'])
+
+    const defaultTab = await app.inject({ method: 'GET', url: '/api/me/appointments', headers: { cookie } })
+    expect(defaultTab.json().appointments).toHaveLength(3)
+  })
+
+  it('only returns the caller’s own appointments, with business details attached', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, slug } = await createTestBusiness()
+    const mine = await createVerifiedClientSession(app)
+    const someoneElse = await createVerifiedClientSession(app)
+    await insertAppointmentForClient({ businessId, serviceId, clientEmail: mine.email, status: 'EN_ATTENTE', startsInHours: 48 })
+    await insertAppointmentForClient({ businessId, serviceId, clientEmail: someoneElse.email, status: 'EN_ATTENTE', startsInHours: 72 })
+
+    const response = await app.inject({ method: 'GET', url: '/api/me/appointments', headers: { cookie: mine.cookie } })
+    const appointments = response.json().appointments
+    expect(appointments).toHaveLength(1)
+    expect(appointments[0].business).toMatchObject({ slug, name: 'Test Salon' })
+  })
+})
+
+describe('POST /api/appointments/:id/cancel', () => {
+  it('cancels a pending request with no time restriction (spec §7.1)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'EN_ATTENTE', startsInHours: 1 })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ id, status: 'ANNULE' })
+  })
+
+  it('declines a proposal via the same endpoint with no time restriction (spec §7.1)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'MODIFIE', startsInHours: 1 })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ id, status: 'ANNULE' })
+  })
+
+  it('cancels a confirmed appointment at least 24h out', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'CONFIRME', startsInHours: 48 })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+  })
+
+  it('refuses to cancel a confirmed appointment under 24h (spec §7.6)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'CONFIRME', startsInHours: 5 })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie } })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'CANCEL_WINDOW_CLOSED' } })
+  })
+
+  it('refuses to cancel an already-closed appointment', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'TERMINE' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie } })
+    expect(response.statusCode).toBe(409)
+  })
+
+  it('404s for another client’s appointment', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const owner = await createVerifiedClientSession(app)
+    const other = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: owner.email, status: 'EN_ATTENTE' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/cancel`, headers: { cookie: other.cookie } })
+    expect(response.statusCode).toBe(404)
+  })
+})
+
+describe('POST /api/appointments/:id/accept-proposal', () => {
+  it('accepts a proposed slot (spec §7.1)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'MODIFIE' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/accept-proposal`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ id, status: 'CONFIRME' })
+  })
+
+  it('rejects accepting when there is no proposal to accept', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'CONFIRME' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/accept-proposal`, headers: { cookie } })
+    expect(response.statusCode).toBe(409)
+  })
+})
+
+describe('POST /api/appointments/:id/reschedule', () => {
+  it('records a reschedule request without changing status (spec §7.6)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'CONFIRME' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/reschedule`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ id, status: 'CONFIRME' })
+
+    const row = (await testDb().query<{ reschedule_requested_at: Date | null }>('SELECT reschedule_requested_at FROM appointments WHERE id = $1', [id]))
+      .rows[0]
+    expect(row?.reschedule_requested_at).not.toBeNull()
+  })
+
+  it('rejects a reschedule request on a closed appointment', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId } = await createTestBusiness()
+    const { cookie, email } = await createVerifiedClientSession(app)
+    const id = await insertAppointmentForClient({ businessId, serviceId, clientEmail: email, status: 'ANNULE' })
+
+    const response = await app.inject({ method: 'POST', url: `/api/appointments/${id}/reschedule`, headers: { cookie } })
+    expect(response.statusCode).toBe(409)
   })
 })
