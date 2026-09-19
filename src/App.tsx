@@ -10,6 +10,7 @@ import { ProOverviewPage } from './features/pro/ProOverviewPage'
 import { ProRequestsPage } from './features/pro/ProRequestsPage'
 import { ProSchedulePage } from './features/pro/ProSchedulePage'
 import { ProServicesPage } from './features/pro/ProServicesPage'
+import { ProSubscriptionPage } from './features/pro/ProSubscriptionPage'
 import { SearchPage } from './features/search/SearchPage'
 import { StaticPage } from './features/staticPages/StaticPage'
 
@@ -37,6 +38,7 @@ function App() {
       <Route path="/pro/demandes" element={<ProRequestsPage />} />
       <Route path="/pro/services" element={<ProServicesPage />} />
       <Route path="/pro/horaires" element={<ProSchedulePage />} />
+      <Route path="/pro/abonnement" element={<ProSubscriptionPage />} />
       <Route path="/:slug" element={<BookingPage />} />
     </Routes>
   )

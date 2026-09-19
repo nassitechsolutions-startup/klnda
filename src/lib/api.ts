@@ -48,3 +48,16 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
   return body as T
 }
+
+// For endpoints that return a file rather than JSON (payment receipts) — same credentials/error
+// handling as apiFetch, minus the JSON parsing.
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include' })
+  } catch {
+    throw new ApiRequestError('NETWORK_ERROR')
+  }
+  if (!response.ok) throw new ApiRequestError(response.status === 404 ? 'NOT_FOUND' : 'UNKNOWN_ERROR')
+  return response.blob()
+}

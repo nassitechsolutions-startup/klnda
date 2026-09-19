@@ -524,6 +524,7 @@
     "navRequests": "Requests",
     "navServices": "Services",
     "navSchedule": "Schedule",
+    "navSubscription": "My subscription",
     "helpLink": "Business help",
     "logout": "Log out",
     "title": "Requests",
@@ -655,6 +656,85 @@
       "closedDay": "Closed that day.",
       "toasts": {
         "noShowMarked": { "title": "No-show recorded.", "body": "The appointment moves to \"No-show\" status." }
+      }
+    },
+    "subscription": {
+      "title": "My subscription",
+      "statusLabels": {
+        "ESSAI": "Free trial",
+        "ACTIF": "Active",
+        "IMPAYE": "Overdue",
+        "COUPE": "Cut off",
+        "RESILIE": "Cancelled",
+        "EXPIRE": "Trial ended"
+      },
+      "headline": {
+        "trial": "Free trial running",
+        "monthly": "Monthly subscription active",
+        "yearly": "Yearly subscription active",
+        "IMPAYE": "Two charges failed.",
+        "COUPE": "Your account is read-only.",
+        "EXPIRE": "Trial ended",
+        "RESILIE": "Your subscription ends on {{date}}."
+      },
+      "body": {
+        "trial": "Every feature is open. Activate a subscription before the trial ends to keep taking online bookings.",
+        "paid": "Your subscription is active. The next payment is taken by Mobile Money on the date shown.",
+        "IMPAYE": "Two Mobile Money charges have failed. Without payment within 7 days, access is cut off automatically.",
+        "COUPE": "The pro workspace is read-only until payment.",
+        "EXPIRE": "Your public page no longer accepts new bookings. Activate a subscription to put it back online."
+      },
+      "meterFrom": "{{done}} / {{total}} days",
+      "meterTo": "{{left}} left",
+      "lateDays_one": "{{count}} day",
+      "lateDays_other": "{{count}} days",
+      "payMobileMoney": "Pay by Mobile Money",
+      "reactivate": "Reactivate subscription",
+      "cancelCta": "Cancel my subscription",
+      "details": "Details",
+      "rows": {
+        "plan": "Plan",
+        "start": "Started",
+        "next": "Next due date",
+        "trialEnd": "Trial ends",
+        "late": "Overdue by",
+        "amount": "Amount",
+        "method": "Payment method",
+        "cancelled": "Cancelled on",
+        "accessEnd": "Access until",
+        "renewal": "Renewal",
+        "renewalOff": "Off",
+        "cutOff": "Cut off on"
+      },
+      "plans": {
+        "monthly": { "name": "Monthly", "per": "/ month", "note": "No commitment" },
+        "yearly": { "name": "Yearly", "per": "/ year", "note": "2 months free" }
+      },
+      "history": "Payment history",
+      "historyEmpty": { "title": "No payment yet", "body": "Your receipts appear here as soon as the first subscription payment goes through." },
+      "receipt": "Receipt",
+      "paymentStatus": { "PAYE": "Paid", "ECHEC": "Failed", "PENDING": "Pending" },
+      "cancelModal": {
+        "step1Title": "Cancel your subscription?",
+        "step1Sub": "Before you confirm, here is what changes for your business.",
+        "consequence1": "You keep full access until {{date}}, the end of the period already paid for.",
+        "consequence2": "After that, your page goes back to limited visibility: no more search boost or online booking.",
+        "consequence3": "Your appointments, services and history are kept. You can reactivate at any time.",
+        "step2Title": "Confirm cancellation",
+        "step2Sub": "This ends the subscription at its next due date. Type CANCEL to confirm.",
+        "confirmationLabel": "Confirmation",
+        "confirmationWord": "CANCEL",
+        "confirmationError": "Type CANCEL exactly to confirm.",
+        "keep": "Keep my subscription",
+        "next": "Continue",
+        "confirm": "Cancel for good"
+      },
+      "toasts": {
+        "activated": { "title": "Subscription activated.", "body": "Your pro workspace is fully active." },
+        "cancelled": { "title": "Subscription cancelled.", "body": "Full access kept until {{date}}." },
+        "reactivated": { "title": "Subscription reactivated.", "body": "Automatic renewal resumes normally." },
+        "receiptDownloaded": { "title": "Receipt downloaded.", "body": "Your payment details." },
+        "receiptUnavailable": { "title": "No receipt available.", "body": "This payment failed: no amount was charged." }
       }
     }
   }

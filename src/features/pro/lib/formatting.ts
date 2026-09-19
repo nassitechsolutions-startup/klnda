@@ -13,6 +13,10 @@ export function formatApptTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIMEZONE, hour12: false }).format(new Date(iso))
 }
 
+export function formatDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'long', year: 'numeric', timeZone: BUSINESS_TIMEZONE }).format(new Date(iso))
+}
+
 export function formatRelativeTime(iso: string, locale: string): string {
   const diffMs = new Date(iso).getTime() - Date.now()
   const diffMin = Math.round(diffMs / 60_000)
