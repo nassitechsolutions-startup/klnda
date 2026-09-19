@@ -573,6 +573,43 @@
     },
     "errors": { "generic": "Something went wrong. Please try again." }
   },
+  "admin": {
+    "badge": "admin",
+    "navOverview": "Overview",
+    "changePwd": "Change my password",
+    "logout": "Log out",
+    "unauthorized": "This page is for administrator accounts only.",
+    "errors": { "generic": "Something went wrong. Please try again." },
+    "overview": {
+      "title": "Overview",
+      "periods": { "day": "Day", "week": "Week", "month": "Month" },
+      "kpis": {
+        "activeBusinesses": "Active businesses",
+        "pendingKyc": "Awaiting KYC",
+        "pendingKycSub": "files to review",
+        "appointments": "Bookings in period",
+        "mobileMoney": "Mobile Money collected",
+        "mobileMoneySub": "overdue open"
+      },
+      "chartTitle": "Bookings over time",
+      "legendRdv": "Bookings",
+      "legendSignup": "Sign-ups",
+      "required": "Needs action",
+      "requiredSub": "What is blocking today, most urgent first.",
+      "kycAction": {
+        "title": "KYC files pending",
+        "sub_one": "Oldest has waited {{count}} day.",
+        "sub_other": "Oldest has waited {{count}} days.",
+        "subEmpty": "Nothing pending."
+      },
+      "impayeAction": {
+        "title": "Overdue subscriptions",
+        "sub_one": "Oldest has been overdue for {{count}} day.",
+        "sub_other": "Oldest has been overdue for {{count}} days.",
+        "subEmpty": "No overdue subscriptions right now."
+      }
+    }
+  },
   "pro": {
     "badge": "pro",
     "area": "Business area",

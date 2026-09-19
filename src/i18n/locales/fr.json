@@ -579,6 +579,43 @@
     },
     "errors": { "generic": "Une erreur est survenue. Réessayez." }
   },
+  "admin": {
+    "badge": "admin",
+    "navOverview": "Vue d'ensemble",
+    "changePwd": "Changer mon mot de passe",
+    "logout": "Déconnexion",
+    "unauthorized": "Cette page est réservée aux comptes administrateurs.",
+    "errors": { "generic": "Une erreur est survenue. Réessayez." },
+    "overview": {
+      "title": "Vue d'ensemble",
+      "periods": { "day": "Jour", "week": "Semaine", "month": "Mois" },
+      "kpis": {
+        "activeBusinesses": "Entreprises actives",
+        "pendingKyc": "En attente KYC",
+        "pendingKycSub": "dossiers à traiter",
+        "appointments": "RDV sur la période",
+        "mobileMoney": "Encaissé Mobile Money",
+        "mobileMoneySub": "impayés en cours"
+      },
+      "chartTitle": "Évolution des RDV",
+      "legendRdv": "RDV",
+      "legendSignup": "Inscriptions",
+      "required": "Actions requises",
+      "requiredSub": "Ce qui bloque aujourd'hui, par ordre d'urgence.",
+      "kycAction": {
+        "title": "Dossiers KYC en attente",
+        "sub_one": "Le plus ancien attend depuis {{count}} jour.",
+        "sub_other": "Le plus ancien attend depuis {{count}} jours.",
+        "subEmpty": "Rien en attente."
+      },
+      "impayeAction": {
+        "title": "Impayés en cours",
+        "sub_one": "Le plus ancien est en retard depuis {{count}} jour.",
+        "sub_other": "Le plus ancien est en retard depuis {{count}} jours.",
+        "subEmpty": "Aucun impayé actuellement."
+      }
+    }
+  },
   "pro": {
     "badge": "pro",
     "area": "Espace entreprise",

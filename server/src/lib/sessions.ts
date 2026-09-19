@@ -15,6 +15,7 @@ export interface SessionUser {
   email: string
   phoneVerifiedAt: string | null
   status: string
+  mustChangePassword: boolean
 }
 
 export async function createSession(
@@ -47,6 +48,7 @@ interface SessionUserRow {
   email: string
   phone_verified_at: string | null
   status: string
+  must_change_password: boolean
 }
 
 export async function getSessionUser(db: Queryable, request: FastifyRequest): Promise<SessionUser | undefined> {
@@ -55,7 +57,7 @@ export async function getSessionUser(db: Queryable, request: FastifyRequest): Pr
 
   const tokenHash = sha256Hex(token)
   const result = await db.query<SessionUserRow>(
-    `SELECT u.id, u.role, u.full_name, u.email, u.phone_verified_at, u.status
+    `SELECT u.id, u.role, u.full_name, u.email, u.phone_verified_at, u.status, u.must_change_password
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.refresh_hash = $1 AND s.revoked_at IS NULL AND u.deleted_at IS NULL`,
@@ -73,6 +75,7 @@ export async function getSessionUser(db: Queryable, request: FastifyRequest): Pr
     email: row.email,
     phoneVerifiedAt: row.phone_verified_at,
     status: row.status,
+    mustChangePassword: row.must_change_password,
   }
 }
 

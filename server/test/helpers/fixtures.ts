@@ -110,3 +110,21 @@ export async function createOwnerSession(app: FastifyInstance, ownerEmail: strin
   })
   return { cookie: sessionCookieHeader(login) }
 }
+
+// spec §6.5: admins are created with a real password directly here (not a temporary one) so
+// tests exercise the back-office itself, not the separate forced-first-login-change flow —
+// that flow already has its own coverage in auth.test.ts.
+export async function createAdminSession(
+  app: FastifyInstance,
+  role: 'admin' | 'superadmin' = 'admin',
+): Promise<{ cookie: string; email: string; id: string }> {
+  const email = `admin-${unique()}@klnda.test`
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO users (role, full_name, email, password_hash, must_change_password) VALUES ($1, 'Admin Test', $2, $3, false) RETURNING id`,
+    [role, email, await hashPassword(FIXTURE_PASSWORD)],
+  )
+  const id = result.rows[0]?.id
+  if (!id) throw new Error('admin insert returned no row')
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: FIXTURE_PASSWORD } })
+  return { cookie: sessionCookieHeader(login), email, id }
+}
