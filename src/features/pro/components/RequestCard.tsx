@@ -3,8 +3,8 @@ import { Icon } from '@/components/Icon'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { formatFcfa } from '@/lib/currency'
-import { appointmentStatusClassName } from '../lib/appointmentStatus'
-import { formatApptTime, formatApptWhen, formatRelativeTime } from '../lib/formatting'
+import { appointmentStatusClassName } from '@/lib/appointmentStatus'
+import { formatApptTime, formatApptWhen, formatRelativeTime } from '@/lib/formatting'
 import type { ProAppointment } from '../lib/proApi'
 
 export function RequestCard({

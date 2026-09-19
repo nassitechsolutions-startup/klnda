@@ -517,6 +517,68 @@
       }
     ]
   },
+  "client": {
+    "unauthorized": "Cette page est réservée aux comptes clients.",
+    "overline": "Espace client",
+    "pageTitle": "Mes rendez-vous",
+    "newBooking": "Réserver un RDV",
+    "logout": "Déconnexion",
+    "navSearch": "Rechercher",
+    "navAppointments": "Mes RDV",
+    "tabs": { "upcoming": "À venir", "confirmed": "Confirmés", "past": "Passés", "cancelled": "Annulés" },
+    "total": "Total",
+    "reschedule": "Demander une replanification",
+    "reschedNote": "Votre nouvelle date sera soumise à validation par l'entreprise.",
+    "cancel": "Annuler le RDV",
+    "rebook": "Réserver à nouveau",
+    "cancelOk": "Annulation possible jusqu'à 24h avant le RDV.",
+    "cancelNo": "Annulation en ligne fermée : il reste moins de 24h. Appelez le salon au {{phone}}.",
+    "emptyCta": "Rechercher une entreprise",
+    "rows": {
+      "when": "Date et heure",
+      "service": "Service",
+      "duration": "Durée",
+      "address": "Adresse",
+      "phone": "Contact",
+      "requested": "Demandé le"
+    },
+    "toasts": {
+      "reschedule": {
+        "title": "Demande de replanification envoyée.",
+        "body": "Le salon vous répond par SMS et WhatsApp, en général sous 2 heures ouvrées."
+      },
+      "cancel": { "title": "Rendez-vous annulé.", "body": "Le salon a été prévenu. Aucun frais ne vous sera facturé." },
+      "accept": { "title": "Rendez-vous confirmé.", "body": "Le salon est prévenu. La confirmation part par WhatsApp ou SMS." },
+      "decline": { "title": "Créneau refusé.", "body": "Le rendez-vous est annulé et le créneau est libéré." }
+    },
+    "proposedOverline": "Nouveau créneau proposé",
+    "acceptProposal": "Accepter ce créneau",
+    "declineProposal": "Refuser ce créneau",
+    "proposalNote": "Le créneau proposé est tenu jusqu'à votre réponse. Le refuser annule le rendez-vous.",
+    "pendingNotice": "Demande en attente de validation par l'entreprise. Vous recevrez un SMS et un message WhatsApp dès la réponse.",
+    "proposalNotice": "Le salon propose un autre créneau. Acceptez-le ou refusez-le : votre réponse décide du rendez-vous.",
+    "closedNoteRefuse": "Le salon n'a pas pu prendre ce créneau. Choisissez une autre date ou un autre salon.",
+    "closedNoteOther": "Ce rendez-vous est clos. Vous pouvez réserver le même service à nouveau.",
+    "status": {
+      "EN_ATTENTE": "En attente",
+      "CONFIRME": "Confirmé",
+      "MODIFIE": "Modifié",
+      "REFUSE": "Refusé",
+      "ANNULE": "Annulé",
+      "TERMINE": "Terminé",
+      "NO_SHOW": "Non honoré"
+    },
+    "empty": {
+      "upcoming": { "title": "Aucun RDV à venir", "body": "Vous n'avez rien de prévu. Cherchez un salon près de vous et réservez en deux minutes." },
+      "confirmed": {
+        "title": "Aucun RDV confirmé",
+        "body": "Vos demandes en attente apparaissent dans l'onglet « À venir » jusqu'à validation par l'entreprise."
+      },
+      "past": { "title": "Aucun RDV passé", "body": "Votre historique se remplira après votre premier rendez-vous." },
+      "cancelled": { "title": "Aucun RDV annulé", "body": "Rien d'annulé ni de refusé — tant mieux." }
+    },
+    "errors": { "generic": "Une erreur est survenue. Réessayez." }
+  },
   "pro": {
     "badge": "pro",
     "area": "Espace entreprise",

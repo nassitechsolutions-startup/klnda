@@ -1,6 +1,7 @@
 import { apiFetch, apiFetchBlob } from '@/lib/api'
+import type { AppointmentStatus } from '@/lib/appointmentStatus'
 
-export type AppointmentStatus = 'EN_ATTENTE' | 'CONFIRME' | 'MODIFIE' | 'REFUSE' | 'ANNULE' | 'TERMINE' | 'NO_SHOW'
+export type { AppointmentStatus }
 
 export interface ProAppointment {
   id: string

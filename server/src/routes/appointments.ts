@@ -12,6 +12,20 @@ interface AppointmentRoutesOptions extends FastifyPluginOptions {
   db: Queryable
 }
 
+interface OwnedAppointmentRow {
+  id: string
+  status: string
+  starts_at: Date
+}
+
+async function loadClientAppointment(db: Queryable, userId: string, appointmentId: string): Promise<OwnedAppointmentRow | undefined> {
+  const result = await db.query<OwnedAppointmentRow>('SELECT id, status, starts_at FROM appointments WHERE id = $1 AND client_user_id = $2', [
+    appointmentId,
+    userId,
+  ])
+  return result.rows[0]
+}
+
 export async function appointmentRoutes(fastify: FastifyInstance, opts: AppointmentRoutesOptions) {
   const { db } = opts
 
@@ -100,5 +114,68 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
       service: { id: service.id, name: service.name, durationMinutes: service.duration_minutes, priceXaf: service.price_xaf },
       business: { slug: business.slug, name: business.legal_name },
     })
+  })
+
+  // spec §7.1/§7.6: EN_ATTENTE and MODIFIE cancel anytime (this is also how a client declines a
+  // proposed slot — there's no separate decline endpoint), CONFIRME only ≥24h before starts_at.
+  fastify.post('/:id/cancel', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    if (user.role !== 'client') throw Errors.forbidden()
+    const appointment = await loadClientAppointment(db, user.id, request.params.id)
+    if (!appointment) throw Errors.notFound()
+
+    if (appointment.status === 'CONFIRME') {
+      const hoursLeft = (appointment.starts_at.getTime() - Date.now()) / 3_600_000
+      if (hoursLeft < 24) throw Errors.cancelWindowClosed()
+    } else if (appointment.status !== 'EN_ATTENTE' && appointment.status !== 'MODIFIE') {
+      throw Errors.invalidTransition()
+    }
+
+    await db.query("UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'client' WHERE id = $1", [appointment.id])
+    await db.query(
+      `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
+       VALUES ($1, 'client', $2, $3, 'ANNULE', '{}')`,
+      [appointment.id, user.id, appointment.status],
+    )
+    reply.send({ id: appointment.id, status: 'ANNULE' })
+  })
+
+  // spec §7.1: the only client-side transition out of MODIFIE besides cancelling — accepts the
+  // slot the business already proposed and is already holding.
+  fastify.post('/:id/accept-proposal', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    if (user.role !== 'client') throw Errors.forbidden()
+    const appointment = await loadClientAppointment(db, user.id, request.params.id)
+    if (!appointment) throw Errors.notFound()
+    if (appointment.status !== 'MODIFIE') throw Errors.invalidTransition()
+
+    await db.query("UPDATE appointments SET status = 'CONFIRME', client_response_at = now() WHERE id = $1", [appointment.id])
+    await db.query(
+      `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
+       VALUES ($1, 'client', $2, 'MODIFIE', 'CONFIRME', '{}')`,
+      [appointment.id, user.id],
+    )
+    reply.send({ id: appointment.id, status: 'CONFIRME' })
+  })
+
+  // spec §7.6: "toujours possible" in these three statuses — this only records the request and
+  // notifies the business (§15); it's not itself a status transition, the business still has to
+  // act on it (e.g. via the existing "propose" flow) the same way any other request is handled.
+  fastify.post('/:id/reschedule', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    if (user.role !== 'client') throw Errors.forbidden()
+    const appointment = await loadClientAppointment(db, user.id, request.params.id)
+    if (!appointment) throw Errors.notFound()
+    if (appointment.status !== 'EN_ATTENTE' && appointment.status !== 'CONFIRME' && appointment.status !== 'MODIFIE') {
+      throw Errors.invalidTransition()
+    }
+
+    await db.query('UPDATE appointments SET reschedule_requested_at = now() WHERE id = $1', [appointment.id])
+    await db.query(
+      `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
+       VALUES ($1, 'client', $2, NULL, NULL, '{"kind":"reschedule_requested"}')`,
+      [appointment.id, user.id],
+    )
+    reply.send({ id: appointment.id, status: appointment.status })
   })
 }
