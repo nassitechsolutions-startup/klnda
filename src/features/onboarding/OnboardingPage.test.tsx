@@ -96,31 +96,43 @@ describe('OnboardingPage', () => {
     expect(screen.getByText('Choisissez une catégorie.')).toBeInTheDocument()
   })
 
-  it('walks through info, documents, and the summary before submitting', async () => {
-    const user = userEvent.setup()
-    const submitSpy = vi.fn(() => jsonResponse(201, { id: 'biz-1', slug: 'salon-eclat', publicRef: 'KL-1000' }))
-    renderPage({ '/api/pro/onboarding/submit': submitSpy })
+  it(
+    'walks through info, documents, and the summary before submitting',
+    async () => {
+      const user = userEvent.setup()
+      const submitSpy = vi.fn(() => jsonResponse(201, { id: 'biz-1', slug: 'salon-eclat', publicRef: 'KL-1000' }))
+      renderPage({ '/api/pro/onboarding/submit': submitSpy })
 
-    await fillStep1(user)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Vos justificatifs.' })).toBeInTheDocument()
+      await fillStep1(user)
+      expect(await screen.findByRole('heading', { level: 1, name: 'Vos justificatifs.' })).toBeInTheDocument()
 
-    // Continuing without both documents shows the spec error.
-    await user.click(screen.getByRole('button', { name: 'Continuer' }))
-    expect(await screen.findByText('Déposez le RCCM et le NIU pour continuer.')).toBeInTheDocument()
+      // Continuing without both documents shows the spec error.
+      await user.click(screen.getByRole('button', { name: 'Continuer' }))
+      expect(await screen.findByText('Déposez le RCCM et le NIU pour continuer.')).toBeInTheDocument()
 
-    const fileInputs = document.querySelectorAll('input[type="file"]')
-    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('rccm-salon-eclat.pdf', 'application/pdf'))
-    await user.upload(fileInputs[1] as HTMLInputElement, makeFile('niu-salon-eclat.pdf', 'application/pdf'))
+      const fileInputs = document.querySelectorAll('input[type="file"]')
+      await user.upload(fileInputs[0] as HTMLInputElement, makeFile('rccm-salon-eclat.pdf', 'application/pdf'))
+      await user.upload(fileInputs[1] as HTMLInputElement, makeFile('niu-salon-eclat.pdf', 'application/pdf'))
 
-    await user.click(screen.getByRole('button', { name: 'Continuer' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Vérifiez, puis envoyez.' })).toBeInTheDocument()
-    expect(screen.getByText('Salon Éclat')).toBeInTheDocument()
-    expect(screen.getByText('rccm-salon-eclat.pdf · 1 Ko')).toBeInTheDocument()
+      // Continuing without the RCCM/NIU numbers also blocks (spec §9.4's admin fiche needs a
+      // real number to compare against the uploaded document, not just the file itself).
+      await user.click(screen.getByRole('button', { name: 'Continuer' }))
+      expect(await screen.findByText('Indiquez le numéro RCCM.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Envoyer mon dossier' }))
-    expect(await screen.findByText('Dossier envoyé.')).toBeInTheDocument()
-    expect(submitSpy).toHaveBeenCalled()
-  })
+      await user.type(screen.getByLabelText('Numéro RCCM'), 'RC/DLA/2024/B/1187')
+      await user.type(screen.getByLabelText('Numéro NIU'), 'P042801187K')
+
+      await user.click(screen.getByRole('button', { name: 'Continuer' }))
+      expect(await screen.findByRole('heading', { level: 1, name: 'Vérifiez, puis envoyez.' })).toBeInTheDocument()
+      expect(screen.getByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.getByText('rccm-salon-eclat.pdf · 1 Ko')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Envoyer mon dossier' }))
+      expect(await screen.findByText('Dossier envoyé.')).toBeInTheDocument()
+      expect(submitSpy).toHaveBeenCalled()
+    },
+    15000,
+  )
 
   it('rejects an unsupported document type', async () => {
     const user = userEvent.setup()

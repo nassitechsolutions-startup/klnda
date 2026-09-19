@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
@@ -8,12 +8,13 @@ import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
+import * as adminBusinessesApi from './lib/adminBusinessesApi'
 
-// Only "Vue d'ensemble" is a real nav destination for now (Entreprises, Abonnements, Modération
-// and Paramètres have no screen yet), so the sidebar only lists what actually exists rather than
-// linking to pages that don't.
+// Abonnements, Modération and Paramètres have no screen yet, so the sidebar only lists what
+// actually exists rather than linking to pages that don't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/admin/vue-ensemble', icon: 'layout-dashboard', labelKey: 'admin.navOverview' },
+  { to: '/admin/entreprises', icon: 'building-2', labelKey: 'admin.navBiz' },
 ]
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -21,6 +22,15 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme()
   const session = useSession()
   const navigate = useNavigate()
+  const [pendingKycCount, setPendingKycCount] = useState(0)
+
+  useEffect(() => {
+    if (session.user?.role !== 'admin' && session.user?.role !== 'superadmin') return
+    adminBusinessesApi
+      .getBusinesses({ status: 'ATTENTE' })
+      .then((res) => setPendingKycCount(res.counts.ATTENTE))
+      .catch(() => undefined)
+  }, [session.user?.role])
 
   async function handleLogout() {
     await authApi.logout().catch(() => undefined)
@@ -38,21 +48,29 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           </span>
         </div>
         <nav className="flex flex-col gap-1 p-3">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold',
-                  isActive ? 'bg-surface-brand-soft text-rose-600' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink-strong',
-                )
-              }
-            >
-              <Icon name={item.icon} size={17} />
-              {t(item.labelKey)}
-            </NavLink>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const badge = item.to === '/admin/entreprises' ? pendingKycCount : 0
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold',
+                    isActive ? 'bg-surface-brand-soft text-rose-600' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink-strong',
+                  )
+                }
+              >
+                <Icon name={item.icon} size={17} />
+                <span className="flex-1">{t(item.labelKey)}</span>
+                {badge > 0 && (
+                  <span className="grid min-w-5.5 place-items-center rounded-pill bg-rose-500 px-1.5 py-0.5 font-mono text-caption font-semibold text-white">
+                    {badge}
+                  </span>
+                )}
+              </NavLink>
+            )
+          })}
         </nav>
         <div className="flex-1" />
         <Link
