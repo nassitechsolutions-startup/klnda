@@ -486,8 +486,11 @@
       "email": "Entrez un e-mail.",
       "emailInvalid": "Format d'e-mail invalide — exemple : contact@exemple.cm",
       "docType": "Format non supporté — PDF ou JPG uniquement.",
-      "docSize": "Fichier trop volumineux — 5 Mo maximum."
-    }
+      "docSize": "Fichier trop volumineux — 5 Mo maximum.",
+      "submitInvalid": "Certaines informations sont invalides. Vérifiez le formulaire puis réessayez.",
+      "submitGeneric": "Une erreur est survenue. Réessayez."
+    },
+    "unauthorized": "Cette page est réservée aux comptes professionnels."
   },
   "footer": {
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",

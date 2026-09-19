@@ -15,7 +15,7 @@ export function BusinessesPage() {
 
   return (
     <div className="min-h-screen bg-surface-page">
-      <Header cta={{ label: t('landing.pro.cta'), href: '/connexion' }} />
+      <Header cta={{ label: t('landing.pro.cta'), href: '/inscription?type=pro' }} />
       <main>
         <BusinessHero heroStats={heroStats} kpis={kpis} agenda={agenda} />
         <Arguments args={args} />

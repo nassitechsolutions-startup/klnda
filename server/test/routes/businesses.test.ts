@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { localPartsToUtc } from '../../src/lib/timezone.js'
-import { createTestBusiness } from '../helpers/fixtures.js'
+import { createTestBusiness, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
@@ -9,6 +9,36 @@ const DOUALA_OFFSET_MINUTES = 60
 
 // A known Monday, so tests don't depend on whatever day `npm test` happens to run on.
 const A_MONDAY = '2026-08-10'
+
+describe('GET /api/businesses/categories', () => {
+  it('returns an active category (spec §9.0 onboarding picker)', async () => {
+    const { app } = buildTestApp()
+    const id = unique()
+    await testDb().query(
+      `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Test FR', 'Test EN', 'scissors', 999, true)`,
+      [`cat-${id}`],
+    )
+
+    const response = await app.inject({ method: 'GET', url: '/api/businesses/categories' })
+    expect(response.statusCode).toBe(200)
+    expect(response.json().categories).toEqual(
+      expect.arrayContaining([expect.objectContaining({ slug: `cat-${id}`, nameFr: 'Test FR', nameEn: 'Test EN', icon: 'scissors' })]),
+    )
+  })
+
+  it('excludes an inactive category', async () => {
+    const { app } = buildTestApp()
+    const id = unique()
+    await testDb().query(
+      `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Hidden', 'Hidden', 'scissors', 999, false)`,
+      [`cat-${id}`],
+    )
+
+    const response = await app.inject({ method: 'GET', url: '/api/businesses/categories' })
+    const slugs = (response.json().categories as { slug: string }[]).map((c) => c.slug)
+    expect(slugs).not.toContain(`cat-${id}`)
+  })
+})
 
 describe('GET /api/businesses/:slug', () => {
   it('returns the public profile with its active services', async () => {

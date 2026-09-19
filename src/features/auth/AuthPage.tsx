@@ -87,6 +87,10 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   const isSignup = screen === 'signup'
   const isProfile = screen === 'profile'
   const isOtp = screen === 'otp'
+  // No dedicated pro-signup screen exists in the reference mockups (the Auth screen has no role
+  // picker) — reusing the exact same form, distinguished only by entry URL, was the deliberate
+  // choice over inventing UI the design never specified.
+  const isProSignup = new URLSearchParams(location.search).get('type') === 'pro'
 
   const fieldErrors = useMemo(() => {
     const errors: Partial<Record<FieldName, string>> = {}
@@ -187,7 +191,23 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
 
     try {
       if (isSignup) {
-        await authApi.signup({ fullName: name.trim(), email: email.trim(), password, passwordConfirm, cguAccepted: termsAccepted })
+        await authApi.signup({
+          fullName: name.trim(),
+          email: email.trim(),
+          password,
+          passwordConfirm,
+          cguAccepted: termsAccepted,
+          role: isProSignup ? 'business_owner' : 'client',
+        })
+        // A pro account skips the client-only phone/OTP requirement entirely (spec §6.3 applies
+        // to "l'espace client" specifically) and goes straight to onboarding — there's no
+        // business row yet, so it can't land on /pro the way a normal login eventually will.
+        if (isProSignup) {
+          setSuccess(true)
+          await session.refresh()
+          after(REDIRECT_DELAY_MS, () => navigate('/onboarding-entreprise'))
+          return
+        }
         setScreen('profile')
         setNoticeReason('signup')
         setTouched({})

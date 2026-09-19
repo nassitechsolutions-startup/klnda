@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
 import { meRoutes } from './routes/me.js'
 import { proRoutes } from './routes/pro.js'
+import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proSubscriptionRoutes } from './routes/proSubscription.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
@@ -27,8 +28,13 @@ export interface BuildAppOptions {
   emailProvider: EmailProvider
 }
 
+// Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
+// base64 data URLs inline in the JSON body (spec §9.0: 5 MB max per document; base64 inflates
+// that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
+const BODY_LIMIT_BYTES = 20 * 1024 * 1024
+
 export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): FastifyInstance {
-  const app = Fastify({ logger: true, trustProxy: true })
+  const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
   app.register(cors, { origin: env.corsOrigin, credentials: true })
   app.register(cookie, { secret: env.cookieSecret })
@@ -40,6 +46,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(appointmentRoutes, { prefix: '/api/appointments', db })
   app.register(proRoutes, { prefix: '/api/pro', db })
   app.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
+  app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
 
   app.setErrorHandler((err, request, reply) => {

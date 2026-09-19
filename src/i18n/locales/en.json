@@ -486,8 +486,11 @@
       "email": "Enter an email.",
       "emailInvalid": "Invalid email format — e.g. contact@example.cm",
       "docType": "Unsupported format — PDF or JPG only.",
-      "docSize": "File too large — 5 MB maximum."
-    }
+      "docSize": "File too large — 5 MB maximum.",
+      "submitInvalid": "Some information is invalid. Check the form and try again.",
+      "submitGeneric": "Something went wrong. Please try again."
+    },
+    "unauthorized": "This page is for business accounts only."
   },
   "footer": {
     "tagline": "Your beauty & health appointments, booked online. No calling.",

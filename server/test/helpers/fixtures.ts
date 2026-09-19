@@ -31,6 +31,20 @@ export async function createVerifiedClientSession(app: FastifyInstance): Promise
   return { cookie, email, fullName }
 }
 
+// A business_owner account with no businesses row yet — the state a fresh pro signup is in
+// before it goes through onboarding (unlike createTestBusiness, which creates both at once).
+export async function createBusinessOwnerSession(app: FastifyInstance): Promise<{ cookie: string; email: string; fullName: string }> {
+  const email = `owner-${unique()}@klnda.test`
+  const fullName = 'Chantal Mballa'
+  await testDb().query(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('business_owner', $1, $2, $3)`, [
+    fullName,
+    email,
+    await hashPassword(FIXTURE_PASSWORD),
+  ])
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: FIXTURE_PASSWORD } })
+  return { cookie: sessionCookieHeader(login), email, fullName }
+}
+
 export interface BusinessFixtureOptions {
   kycStatus?: 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU' | 'BANNI'
   subscriptionStatus?: 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESILIE' | 'EXPIRE'
