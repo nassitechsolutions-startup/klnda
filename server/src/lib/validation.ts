@@ -152,6 +152,14 @@ export const suspendBusinessBodySchema = z.object({
 })
 export type SuspendBusinessBody = z.infer<typeof suspendBusinessBodySchema>
 
+// spec §10.5: "Couper l'accès" — unlike reject/suspend, the spec's own moderation_log doc
+// ("obligatoire pour reject / suspend / ban") doesn't list cut_access among the reason-required
+// actions, so this one stays optional.
+export const cutAccessBodySchema = z.object({
+  reason: z.string().default(''),
+})
+export type CutAccessBody = z.infer<typeof cutAccessBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),
