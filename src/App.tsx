@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AdminBusinessesPage } from './features/admin/AdminBusinessesPage'
 import { AdminOverviewPage } from './features/admin/AdminOverviewPage'
+import { AdminSubscriptionsPage } from './features/admin/AdminSubscriptionsPage'
 import { AdminChangePasswordPage } from './features/auth/AdminChangePasswordPage'
 import { AuthPage } from './features/auth/AuthPage'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
@@ -41,6 +42,8 @@ function App() {
       <Route path="/admin/vue-ensemble" element={<AdminOverviewPage />} />
       <Route path="/admin/entreprises" element={<AdminBusinessesPage />} />
       <Route path="/admin/entreprises/:id" element={<AdminBusinessesPage />} />
+      <Route path="/admin/abonnements" element={<AdminSubscriptionsPage />} />
+      <Route path="/admin/abonnements/:id" element={<AdminSubscriptionsPage />} />
       <Route path="/pro" element={<Navigate to="/pro/vue-ensemble" replace />} />
       <Route path="/pro/vue-ensemble" element={<ProOverviewPage />} />
       <Route path="/pro/demandes" element={<ProRequestsPage />} />

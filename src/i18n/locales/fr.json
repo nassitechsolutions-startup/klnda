@@ -592,6 +592,7 @@
     "badge": "admin",
     "navOverview": "Vue d'ensemble",
     "navBiz": "Entreprises",
+    "navSubs": "Abonnements",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
     "unauthorized": "Cette page est réservée aux comptes administrateurs.",
@@ -658,6 +659,60 @@
         "validated": { "title": "Entreprise validée.", "body": "Le compte peut publier ses services et recevoir des réservations." },
         "rejected": { "title": "Dossier rejeté.", "body": "Le motif a été envoyé à l'entreprise par e-mail." },
         "suspended": { "title": "Compte suspendu.", "body": "Les réservations sont bloquées pendant la suspension." }
+      }
+    },
+    "subscriptions": {
+      "title": "Abonnements",
+      "kpis": {
+        "recurring": "Revenu récurrent",
+        "recurringSub": "mensuel · {{count}} comptes",
+        "impaye": "Impayés",
+        "impayeSub": "à relancer sous 48 h",
+        "trial": "Essais en cours",
+        "trialSub_one": "dont {{count}} finit cette semaine",
+        "trialSub_other": "dont {{count}} finissent cette semaine",
+        "trialSubEmpty": "aucun cette semaine"
+      },
+      "filters": { "all": "Tous" },
+      "statusLabels": {
+        "ESSAI": "Période d'essai",
+        "ACTIF": "Actif",
+        "IMPAYE": "Impayé",
+        "COUPE": "Coupé",
+        "RESILIE": "Résilié",
+        "EXPIRE": "Essai expiré"
+      },
+      "planLabels": { "trial": "Essai", "monthly": "Mensuel", "yearly": "Annuel" },
+      "colName": "Entreprise",
+      "colStatus": "Abonnement",
+      "colNext": "Prochaine échéance",
+      "colAmount": "Montant",
+      "colAction": "Action",
+      "relaunch": "Relancer",
+      "cutAccess": "Couper l'accès",
+      "detailCta": "Détail",
+      "backList": "Retour aux abonnements",
+      "loadError": "Impossible de charger cet abonnement.",
+      "empty": { "title": "Aucun impayé", "body": "Tous les abonnements de ce filtre sont à jour. Rien à relancer." },
+      "detail": {
+        "late": "Retard",
+        "lateValue_one": "{{count}} jour de retard",
+        "lateValue_other": "{{count}} jours de retard",
+        "lateNone": "—",
+        "dueNote": "Deux prélèvements Mobile Money ont échoué. Sans paiement sous 7 jours, l'accès est coupé automatiquement.",
+        "paymentsTitle": "Historique des paiements",
+        "paymentStatus": { "PENDING": "En attente", "PAYE": "Payé", "ECHEC": "Échec" }
+      },
+      "cutModal": {
+        "title": "Couper l'accès",
+        "sub": "L'espace pro est en lecture seule jusqu'au paiement.",
+        "reasonLabel": "Motif (optionnel)",
+        "cta": "Couper l'accès",
+        "cancel": "Annuler"
+      },
+      "toast": {
+        "relaunched": { "title": "Relance envoyée.", "body": "SMS + e-mail avec le lien de paiement Mobile Money." },
+        "cut": { "title": "Accès coupé.", "body": "L'espace pro est en lecture seule jusqu'au paiement." }
       }
     },
     "overview": {
