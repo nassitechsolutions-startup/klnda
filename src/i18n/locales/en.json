@@ -517,6 +517,62 @@
       }
     ]
   },
+  "client": {
+    "unauthorized": "This page is for client accounts only.",
+    "overline": "Client area",
+    "pageTitle": "My appointments",
+    "newBooking": "Book an appointment",
+    "logout": "Log out",
+    "navSearch": "Search",
+    "navAppointments": "My bookings",
+    "tabs": { "upcoming": "Upcoming", "confirmed": "Confirmed", "past": "Past", "cancelled": "Cancelled" },
+    "total": "Total",
+    "reschedule": "Request a new time",
+    "reschedNote": "Your new time is subject to the business accepting it.",
+    "cancel": "Cancel booking",
+    "rebook": "Book again",
+    "cancelOk": "You can cancel online up to 24h before the appointment.",
+    "cancelNo": "Online cancellation closed: less than 24h left. Call the salon on {{phone}}.",
+    "emptyCta": "Find a business",
+    "rows": {
+      "when": "Date and time",
+      "service": "Service",
+      "duration": "Duration",
+      "address": "Address",
+      "phone": "Contact",
+      "requested": "Requested on"
+    },
+    "toasts": {
+      "reschedule": { "title": "Reschedule request sent.", "body": "The salon replies by SMS and WhatsApp, usually within 2 working hours." },
+      "cancel": { "title": "Booking cancelled.", "body": "The salon has been notified. You will not be charged." },
+      "accept": { "title": "Appointment confirmed.", "body": "The salon is notified. The confirmation goes out on WhatsApp or SMS." },
+      "decline": { "title": "Time declined.", "body": "The appointment is cancelled and the slot is free again." }
+    },
+    "proposedOverline": "New time proposed",
+    "acceptProposal": "Accept this time",
+    "declineProposal": "Decline this time",
+    "proposalNote": "The proposed slot is held until you reply. Declining cancels the appointment.",
+    "pendingNotice": "Waiting for the business to accept. You will get an SMS and a WhatsApp message as soon as they reply.",
+    "proposalNotice": "The salon proposes another time. Accept it or decline it: your answer settles the appointment.",
+    "closedNoteRefuse": "The salon could not take this slot. Pick another time or another salon.",
+    "closedNoteOther": "This appointment is closed. You can book the same service again.",
+    "status": {
+      "EN_ATTENTE": "Pending",
+      "CONFIRME": "Confirmed",
+      "MODIFIE": "Changed",
+      "REFUSE": "Declined",
+      "ANNULE": "Cancelled",
+      "TERMINE": "Completed",
+      "NO_SHOW": "No-show"
+    },
+    "empty": {
+      "upcoming": { "title": "No upcoming appointment", "body": "Nothing booked. Find a salon near you and book in two minutes." },
+      "confirmed": { "title": "No confirmed appointment", "body": "Pending requests stay under \"Upcoming\" until the business accepts them." },
+      "past": { "title": "No past appointment", "body": "Your history fills up after your first visit." },
+      "cancelled": { "title": "Nothing cancelled", "body": "No cancellations or refusals — all good." }
+    },
+    "errors": { "generic": "Something went wrong. Please try again." }
+  },
   "pro": {
     "badge": "pro",
     "area": "Business area",

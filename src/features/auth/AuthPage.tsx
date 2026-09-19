@@ -132,11 +132,11 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   function finish() {
     setSuccess(true)
     // A page that requires a session (e.g. booking) redirects here with location.state.from —
-    // send the user back there instead of always landing on the homepage. Without one, a
-    // business_owner lands on the espace pro rather than the client homepage.
+    // send the user back there instead of always landing on the role's default. Without one, a
+    // business_owner lands on the espace pro and a client lands on "Mes rendez-vous".
     const from = (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
-      const destination = from ?? (me?.role === 'business_owner' ? '/pro' : '/')
+      const destination = from ?? (me?.role === 'business_owner' ? '/pro' : me?.role === 'client' ? '/mes-rendez-vous' : '/')
       after(REDIRECT_DELAY_MS, () => navigate(destination))
     })
   }

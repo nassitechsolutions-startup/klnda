@@ -1,7 +1,7 @@
-import type { AppointmentStatus } from './proApi'
+export type AppointmentStatus = 'EN_ATTENTE' | 'CONFIRME' | 'MODIFIE' | 'REFUSE' | 'ANNULE' | 'TERMINE' | 'NO_SHOW'
 
-// Colors mirror the reference mockup's ST map exactly — one badge look per status, reused
-// anywhere an appointment status is shown (pro requests now, client "Mes rendez-vous" later).
+// Colors mirror the reference mockup's ST map exactly — one badge look per status, shared by
+// every screen that shows an appointment status (pro requests/overview, client "Mes rendez-vous").
 const STATUS_CLASSES: Record<AppointmentStatus, string> = {
   EN_ATTENTE: 'bg-amber-100 text-amber-700',
   CONFIRME: 'bg-status-success-bg text-status-success-fg',
