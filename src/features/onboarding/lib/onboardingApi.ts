@@ -22,6 +22,8 @@ export interface OnboardingSubmitInput {
   logo?: { dataUrl: string; mimeType: string } | null
   rccm: { dataUrl: string; mimeType: string }
   niu: { dataUrl: string; mimeType: string }
+  rccmNumber: string
+  niuNumber: string
 }
 
 export function submitOnboarding(body: OnboardingSubmitInput) {

@@ -47,8 +47,11 @@ export function OnboardingPage() {
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [rccmFile, setRccmFile] = useState<File | null>(null)
   const [niuFile, setNiuFile] = useState<File | null>(null)
+  const [rccmNumber, setRccmNumber] = useState('')
+  const [niuNumber, setNiuNumber] = useState('')
   const [docError, setDocError] = useState<string>()
   const [fileErrors, setFileErrors] = useState<{ rccm?: string; niu?: string }>({})
+  const [numberErrors, setNumberErrors] = useState<{ rccm?: string; niu?: string }>({})
   const [serverError, setServerError] = useState<string>()
 
   const [categories, setCategories] = useState<BusinessCategory[]>([])
@@ -115,6 +118,13 @@ export function OnboardingPage() {
         setDocError(t('onboarding.documents.missingError'))
         return
       }
+      const nextNumberErrors: { rccm?: string; niu?: string } = {}
+      if (!rccmNumber.trim()) nextNumberErrors.rccm = t('onboarding.documents.rccm.numberError')
+      if (!niuNumber.trim()) nextNumberErrors.niu = t('onboarding.documents.niu.numberError')
+      if (Object.keys(nextNumberErrors).length > 0) {
+        setNumberErrors(nextNumberErrors)
+        return
+      }
       setStep(3)
       return
     }
@@ -138,6 +148,8 @@ export function OnboardingPage() {
         logo: logoDataUrl && logoFile ? { dataUrl: logoDataUrl, mimeType: logoFile.type } : null,
         rccm: { dataUrl: rccmDataUrl, mimeType: rccmFile.type },
         niu: { dataUrl: niuDataUrl, mimeType: niuFile.type },
+        rccmNumber: rccmNumber.trim(),
+        niuNumber: niuNumber.trim(),
       })
       setSubmitted(true)
     } catch (err) {
@@ -379,22 +391,52 @@ export function OnboardingPage() {
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <DocumentUploadCard
-                  label={t('onboarding.documents.rccm.label')}
-                  description={t('onboarding.documents.rccm.description')}
-                  file={rccmFile}
-                  error={fileErrors.rccm}
-                  onPick={(file) => handlePickDoc('rccm', file)}
-                  onRemove={() => setRccmFile(null)}
-                />
-                <DocumentUploadCard
-                  label={t('onboarding.documents.niu.label')}
-                  description={t('onboarding.documents.niu.description')}
-                  file={niuFile}
-                  error={fileErrors.niu}
-                  onPick={(file) => handlePickDoc('niu', file)}
-                  onRemove={() => setNiuFile(null)}
-                />
+                <div className="flex flex-col gap-3.5">
+                  <DocumentUploadCard
+                    label={t('onboarding.documents.rccm.label')}
+                    description={t('onboarding.documents.rccm.description')}
+                    file={rccmFile}
+                    error={fileErrors.rccm}
+                    onPick={(file) => handlePickDoc('rccm', file)}
+                    onRemove={() => setRccmFile(null)}
+                  />
+                  <Field label={t('onboarding.documents.rccm.numberLabel')} htmlFor="rccm-number" error={numberErrors.rccm}>
+                    <IconInput
+                      id="rccm-number"
+                      icon="file-badge-2"
+                      value={rccmNumber}
+                      onChange={(e) => {
+                        setRccmNumber(e.target.value)
+                        setNumberErrors((prev) => ({ ...prev, rccm: undefined }))
+                      }}
+                      placeholder={t('onboarding.documents.rccm.numberPlaceholder')}
+                      error={Boolean(numberErrors.rccm)}
+                    />
+                  </Field>
+                </div>
+                <div className="flex flex-col gap-3.5">
+                  <DocumentUploadCard
+                    label={t('onboarding.documents.niu.label')}
+                    description={t('onboarding.documents.niu.description')}
+                    file={niuFile}
+                    error={fileErrors.niu}
+                    onPick={(file) => handlePickDoc('niu', file)}
+                    onRemove={() => setNiuFile(null)}
+                  />
+                  <Field label={t('onboarding.documents.niu.numberLabel')} htmlFor="niu-number" error={numberErrors.niu}>
+                    <IconInput
+                      id="niu-number"
+                      icon="hash"
+                      value={niuNumber}
+                      onChange={(e) => {
+                        setNiuNumber(e.target.value)
+                        setNumberErrors((prev) => ({ ...prev, niu: undefined }))
+                      }}
+                      placeholder={t('onboarding.documents.niu.numberPlaceholder')}
+                      error={Boolean(numberErrors.niu)}
+                    />
+                  </Field>
+                </div>
               </div>
 
               <div className="mt-4 flex items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken px-3.5 py-3 text-body-sm text-ink-muted">
@@ -445,15 +487,17 @@ export function OnboardingPage() {
                 </div>
                 <div className="mt-4 flex flex-col gap-2.5">
                   {[
-                    { label: t('onboarding.documents.rccm.label'), file: rccmFile },
-                    { label: t('onboarding.documents.niu.label'), file: niuFile },
+                    { label: t('onboarding.documents.rccm.label'), file: rccmFile, number: rccmNumber },
+                    { label: t('onboarding.documents.niu.label'), file: niuFile, number: niuNumber },
                   ].map((d) => (
                     <div key={d.label} className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface-page px-3.5 py-3">
                       <span className="grid size-8 shrink-0 place-items-center rounded-md bg-status-success-bg text-status-success-fg">
                         <Icon name="file-check-2" size={15} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-body-sm font-semibold text-ink-strong">{d.label}</span>
+                        <span className="block text-body-sm font-semibold text-ink-strong">
+                          {d.label} · {d.number}
+                        </span>
                         <span className="block truncate font-mono text-caption text-ink-muted">
                           {d.file ? `${d.file.name} · ${formatFileSize(d.file.size, i18n.language)}` : ''}
                         </span>

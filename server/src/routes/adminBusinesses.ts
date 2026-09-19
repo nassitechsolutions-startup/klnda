@@ -1,0 +1,242 @@
+import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import type { Queryable } from '../db.js'
+import { requireAdmin } from '../lib/adminAuth.js'
+import { Errors } from '../lib/errors.js'
+import { ensureTrialSubscription } from '../lib/subscriptions.js'
+import { rejectBusinessBodySchema, suspendBusinessBodySchema } from '../lib/validation.js'
+
+interface AdminBusinessRoutesOptions extends FastifyPluginOptions {
+  db: Queryable
+}
+
+type KycStatus = 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU' | 'BANNI'
+const KYC_STATUSES: KycStatus[] = ['ATTENTE', 'VALIDE', 'REJETE', 'SUSPENDU', 'BANNI']
+
+interface BusinessListRow {
+  id: string
+  public_ref: string
+  legal_name: string
+  city: string
+  kyc_status: KycStatus
+  kyc_submitted_at: Date | null
+  created_at: Date
+  category_name_fr: string
+  category_name_en: string
+}
+
+interface BusinessDetailRow extends BusinessListRow {
+  address: string
+  area: string
+  owner_full_name: string
+  phone_e164: string
+  email: string
+  rccm: string | null
+  niu: string | null
+  kyc_reason: string | null
+  kyc_reviewed_at: Date | null
+  suspended_until: Date | null
+}
+
+interface KycDocumentRow {
+  kind: 'RCCM' | 'NIU'
+  file_url: string
+  mime_type: string
+  size_bytes: number
+  submission_no: number
+  uploaded_at: Date
+}
+
+function serializeListRow(row: BusinessListRow) {
+  return {
+    id: row.id,
+    publicRef: row.public_ref,
+    legalName: row.legal_name,
+    city: row.city,
+    kycStatus: row.kyc_status,
+    registeredAt: (row.kyc_submitted_at ?? row.created_at).toISOString(),
+    category: { nameFr: row.category_name_fr, nameEn: row.category_name_en },
+  }
+}
+
+// spec §9.4: motifs pré-remplis, obligatoires pour rejeter/suspendre — target_type/target_id/
+// target_label are what the (still-to-come) "Modération" section's unified log reads from.
+async function logModerationAction(
+  db: Queryable,
+  actorUserId: string,
+  action: 'validate' | 'reject' | 'suspend',
+  businessId: string,
+  businessName: string,
+  reason: string | null,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  await db.query(
+    `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label, reason, metadata)
+     VALUES ($1, $2, 'business', $3, $4, $5, $6)`,
+    [actorUserId, action, businessId, businessName, reason, JSON.stringify(metadata)],
+  )
+}
+
+export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminBusinessRoutesOptions) {
+  const { db } = opts
+
+  // spec §9.4: "File d'attente triée, filtres par statut, recherche par nom/ville/catégorie."
+  // Counts are computed over the whole (unsearched) set so the status pills stay stable while
+  // typing a search query — mirrors the reference mockup's own bizFilters behavior.
+  fastify.get('/', async (request: FastifyRequest<{ Querystring: { status?: string; q?: string } }>, reply: FastifyReply) => {
+    await requireAdmin(db, request)
+    const statusFilter = request.query.status && KYC_STATUSES.includes(request.query.status as KycStatus) ? (request.query.status as KycStatus) : undefined
+    const q = (request.query.q ?? '').trim()
+
+    const conditions = ['b.deleted_at IS NULL']
+    const params: unknown[] = []
+    if (statusFilter) {
+      params.push(statusFilter)
+      conditions.push(`b.kyc_status = $${params.length}`)
+    }
+    if (q) {
+      params.push(`%${q}%`)
+      conditions.push(`(b.legal_name ILIKE $${params.length} OR b.city ILIKE $${params.length} OR c.name_fr ILIKE $${params.length} OR c.name_en ILIKE $${params.length})`)
+    }
+
+    const [listResult, countsResult] = await Promise.all([
+      db.query<BusinessListRow>(
+        `SELECT b.id, b.public_ref, b.legal_name, b.city, b.kyc_status, b.kyc_submitted_at, b.created_at,
+                c.name_fr AS category_name_fr, c.name_en AS category_name_en
+         FROM businesses b
+         JOIN business_categories c ON c.id = b.category_id
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY b.created_at DESC`,
+        params,
+      ),
+      db.query<{ kyc_status: KycStatus; count: string }>(
+        `SELECT kyc_status, count(*) FROM businesses WHERE deleted_at IS NULL GROUP BY kyc_status`,
+      ),
+    ])
+
+    const counts: Record<string, number> = { all: 0 }
+    for (const status of KYC_STATUSES) counts[status] = 0
+    for (const row of countsResult.rows) {
+      counts[row.kyc_status] = Number(row.count)
+      counts.all = (counts.all ?? 0) + Number(row.count)
+    }
+
+    reply.send({ businesses: listResult.rows.map(serializeListRow), counts })
+  })
+
+  fastify.get('/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    await requireAdmin(db, request)
+    const result = await db.query<BusinessDetailRow>(
+      `SELECT b.id, b.public_ref, b.legal_name, b.city, b.address, b.area, b.owner_full_name, b.phone_e164, b.email,
+              b.rccm, b.niu, b.kyc_status, b.kyc_submitted_at, b.kyc_reviewed_at, b.kyc_reason, b.suspended_until,
+              b.created_at, c.name_fr AS category_name_fr, c.name_en AS category_name_en
+       FROM businesses b
+       JOIN business_categories c ON c.id = b.category_id
+       WHERE b.id = $1 AND b.deleted_at IS NULL`,
+      [request.params.id],
+    )
+    const business = result.rows[0]
+    if (!business) throw Errors.notFound()
+
+    const docsResult = await db.query<KycDocumentRow>(
+      `SELECT kind, file_url, mime_type, size_bytes, submission_no, uploaded_at FROM kyc_documents
+       WHERE business_id = $1 AND superseded_at IS NULL ORDER BY kind`,
+      [business.id],
+    )
+
+    reply.send({
+      ...serializeListRow(business),
+      address: business.address,
+      area: business.area,
+      ownerFullName: business.owner_full_name,
+      phone: business.phone_e164,
+      email: business.email,
+      rccm: business.rccm,
+      niu: business.niu,
+      createdAt: business.created_at.toISOString(),
+      kycReviewedAt: business.kyc_reviewed_at?.toISOString() ?? null,
+      kycReason: business.kyc_reason,
+      suspendedUntil: business.suspended_until?.toISOString() ?? null,
+      documents: docsResult.rows.map((d) => ({
+        kind: d.kind,
+        fileUrl: d.file_url,
+        mimeType: d.mime_type,
+        sizeBytes: d.size_bytes,
+        submissionNo: d.submission_no,
+        uploadedAt: d.uploaded_at.toISOString(),
+      })),
+    })
+  })
+
+  // spec §9.4: "et l'essai gratuit démarre (§10.2)" — the only place a real (non-fallback) trial
+  // subscription gets created. Journal: "RCCM et NIU conformes."
+  fastify.post('/:id/validate', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const result = await db.query<{ id: string; legal_name: string; kyc_status: KycStatus }>(
+      'SELECT id, legal_name, kyc_status FROM businesses WHERE id = $1 AND deleted_at IS NULL',
+      [request.params.id],
+    )
+    const business = result.rows[0]
+    if (!business) throw Errors.notFound()
+    if (business.kyc_status === 'VALIDE') throw Errors.invalidTransition()
+
+    await db.query(
+      `UPDATE businesses SET kyc_status = 'VALIDE', kyc_reviewed_at = now(), kyc_reviewed_by = $1, kyc_reason = NULL,
+              suspended_until = NULL, updated_at = now()
+       WHERE id = $2`,
+      [admin.id, business.id],
+    )
+    await ensureTrialSubscription(db, business.id)
+    await logModerationAction(db, admin.id, 'validate', business.id, business.legal_name, 'RCCM et NIU conformes.')
+
+    reply.send({ id: business.id, kycStatus: 'VALIDE' })
+  })
+
+  // spec §9.4: "motif obligatoire, envoyé par e-mail, redépôt possible."
+  fastify.post('/:id/reject', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const body = rejectBusinessBodySchema.parse(request.body)
+    if (!body.reason.trim()) throw Errors.validation('reason', 'REQUIRED')
+
+    const result = await db.query<{ id: string; legal_name: string }>('SELECT id, legal_name FROM businesses WHERE id = $1 AND deleted_at IS NULL', [
+      request.params.id,
+    ])
+    const business = result.rows[0]
+    if (!business) throw Errors.notFound()
+
+    await db.query(
+      `UPDATE businesses SET kyc_status = 'REJETE', kyc_reviewed_at = now(), kyc_reviewed_by = $1, kyc_reason = $2,
+              suspended_until = NULL, updated_at = now()
+       WHERE id = $3`,
+      [admin.id, body.reason.trim(), business.id],
+    )
+    await logModerationAction(db, admin.id, 'reject', business.id, business.legal_name, body.reason.trim())
+
+    reply.send({ id: business.id, kycStatus: 'REJETE' })
+  })
+
+  // spec §9.4: "motif obligatoire + durée : 7 jours | 30 jours | Jusqu'à révision." NULL
+  // suspended_until is what "jusqu'à révision" means (§5.3's own comment on the column).
+  fastify.post('/:id/suspend', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const body = suspendBusinessBodySchema.parse(request.body)
+    if (!body.reason.trim()) throw Errors.validation('reason', 'REQUIRED')
+
+    const result = await db.query<{ id: string; legal_name: string }>('SELECT id, legal_name FROM businesses WHERE id = $1 AND deleted_at IS NULL', [
+      request.params.id,
+    ])
+    const business = result.rows[0]
+    if (!business) throw Errors.notFound()
+
+    const suspendedUntil = body.duration === 'inf' ? null : new Date(Date.now() + Number(body.duration) * 86_400_000)
+
+    await db.query(
+      `UPDATE businesses SET kyc_status = 'SUSPENDU', kyc_reviewed_at = now(), kyc_reviewed_by = $1, kyc_reason = $2,
+              suspended_until = $3, updated_at = now()
+       WHERE id = $4`,
+      [admin.id, body.reason.trim(), suspendedUntil, business.id],
+    )
+    await logModerationAction(db, admin.id, 'suspend', business.id, business.legal_name, body.reason.trim(), { duration: body.duration })
+
+    reply.send({ id: business.id, kycStatus: 'SUSPENDU' })
+  })
+}

@@ -1,0 +1,177 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import '../../i18n'
+import { SessionProvider } from '../../providers/SessionProvider'
+import { ThemeProvider } from '../../providers/ThemeProvider'
+import { AdminBusinessesPage } from './AdminBusinessesPage'
+
+type RequestInfo_ = { search: string; method: string; body: unknown }
+type RouteHandler = (info: RequestInfo_) => Response
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function mockApi(handlers: Record<string, RouteHandler>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.toString())
+    const handler = handlers[url.pathname]
+    if (!handler) throw new Error(`Unhandled request in test: ${url.pathname}`)
+    const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined
+    return handler({ search: url.search, method: init?.method ?? 'GET', body })
+  })
+}
+
+const ADMIN = { id: 'a1', role: 'admin', fullName: 'Arnaud Ngassa', email: 'arnaud@klnda.cm', phoneVerifiedAt: null }
+
+const CATEGORY = { nameFr: 'Coiffure & tresses', nameEn: 'Hair & braids' }
+
+const BUSINESS_ATTENTE = {
+  id: 'b1',
+  publicRef: 'KL-1187',
+  legalName: 'Salon Éclat',
+  city: 'Douala',
+  kycStatus: 'ATTENTE',
+  registeredAt: '2026-08-01T10:00:00Z',
+  category: CATEGORY,
+}
+
+const COUNTS = { all: 1, ATTENTE: 1, VALIDE: 0, REJETE: 0, SUSPENDU: 0, BANNI: 0 }
+
+function detailFor(status: string) {
+  return {
+    ...BUSINESS_ATTENTE,
+    kycStatus: status,
+    address: 'Rue Njo-Njo',
+    area: 'Bonapriso',
+    ownerFullName: 'Chantal Mballa',
+    phone: '+237699123456',
+    email: 'contact@salon-eclat.cm',
+    rccm: 'RC/DLA/2024/B/1187',
+    niu: 'P042801187K',
+    createdAt: '2026-08-01T10:00:00Z',
+    kycReviewedAt: null,
+    kycReason: status === 'REJETE' ? 'Document illisible' : null,
+    suspendedUntil: null,
+    documents: [
+      { kind: 'RCCM', fileUrl: 'data:application/pdf;base64,cmNjbQ==', mimeType: 'application/pdf', sizeBytes: 100, submissionNo: 1, uploadedAt: '2026-08-01T10:00:00Z' },
+      { kind: 'NIU', fileUrl: 'data:application/pdf;base64,bml1', mimeType: 'application/pdf', sizeBytes: 90, submissionNo: 1, uploadedAt: '2026-08-01T10:00:00Z' },
+    ],
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockApi({}))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function renderPage(initialPath: string, handlers: Record<string, RouteHandler>) {
+  vi.stubGlobal(
+    'fetch',
+    mockApi({
+      '/api/me': () => jsonResponse(200, ADMIN),
+      '/api/admin/businesses': () => jsonResponse(200, { businesses: [BUSINESS_ATTENTE], counts: COUNTS }),
+      ...handlers,
+    }),
+  )
+  return render(
+    <ThemeProvider>
+      <SessionProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <Routes>
+            <Route path="/admin/entreprises" element={<AdminBusinessesPage />} />
+            <Route path="/admin/entreprises/:id" element={<AdminBusinessesPage />} />
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
+    </ThemeProvider>,
+  )
+}
+
+describe('AdminBusinessesPage', () => {
+  it('shows an unauthorized message for a non-admin session', async () => {
+    renderPage('/admin/entreprises', {
+      '/api/me': () => jsonResponse(200, { id: 'c1', role: 'client', fullName: 'Client Test', email: 'c@test.cm', phoneVerifiedAt: null }),
+    })
+    expect(await screen.findByText('Cette page est réservée aux comptes administrateurs.')).toBeInTheDocument()
+  })
+
+  it('lists businesses with per-status counts and opens the detail on click (spec §9.4)', async () => {
+    const user = userEvent.setup()
+    renderPage('/admin/entreprises', {
+      '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')),
+    })
+
+    expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+    expect(screen.getByText('En attente · 1')).toBeInTheDocument()
+
+    await user.click(screen.getByText('Salon Éclat'))
+    expect(await screen.findByText('Chantal Mballa')).toBeInTheDocument()
+    expect(screen.getByText('RC/DLA/2024/B/1187')).toBeInTheDocument()
+  })
+
+  it('opens the document viewer on a real uploaded file and zooms within 80%-160% (spec §9.4)', async () => {
+    const user = userEvent.setup()
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')),
+    })
+
+    await screen.findByText('Chantal Mballa')
+    await user.click(screen.getAllByRole('button', { name: 'Voir le document' })[0]!)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByTitle('RCCM')).toHaveAttribute('src', 'data:application/pdf;base64,cmNjbQ==')
+    expect(within(dialog).getByText('100%')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Zoom +' }))
+    expect(within(dialog).getByText('120%')).toBeInTheDocument()
+  })
+
+  it('validates a pending business and disables re-validation (spec §9.4/§10.2)', async () => {
+    const user = userEvent.setup()
+    let status = 'ATTENTE'
+    const validateSpy = vi.fn(() => {
+      status = 'VALIDE'
+      return jsonResponse(200, { id: 'b1', kycStatus: 'VALIDE' })
+    })
+
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () => jsonResponse(200, detailFor(status)),
+      '/api/admin/businesses/b1/validate': validateSpy,
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Valider' }))
+
+    expect(validateSpy).toHaveBeenCalled()
+    expect(await screen.findByText('Entreprise validée.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Valider' })).toBeDisabled())
+  })
+
+  it('requires a reason before rejecting, then submits it (spec §9.4)', async () => {
+    const user = userEvent.setup()
+    const rejectSpy = vi.fn((info: RequestInfo_) => jsonResponse(200, { id: 'b1', kycStatus: 'REJETE', ...(info.body as object) }))
+
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')),
+      '/api/admin/businesses/b1/reject': rejectSpy,
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Rejeter' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeter' }))
+
+    expect(await screen.findByText('Le motif est obligatoire — il est transmis au compte concerné.')).toBeInTheDocument()
+    expect(rejectSpy).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Document illisible' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeter' }))
+
+    expect(rejectSpy).toHaveBeenCalledWith(expect.objectContaining({ body: { reason: 'Document illisible' } }))
+    expect(await screen.findByText('Dossier rejeté.')).toBeInTheDocument()
+  })
+})

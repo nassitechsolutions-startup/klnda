@@ -131,8 +131,26 @@ export const onboardingSubmitBodySchema = z.object({
   logo: kycFileSchema.nullable().default(null),
   rccm: kycFileSchema.nullable().default(null),
   niu: kycFileSchema.nullable().default(null),
+  // spec §9.4: the admin fiche compares a typed RCCM/NIU number against the uploaded document —
+  // §9.0's step-1 field list doesn't cover these (it's step 2's concern, alongside the two
+  // uploads themselves), so they travel as their own required strings rather than being derived
+  // from the files, which the server never OCRs.
+  rccmNumber: z.string().default(''),
+  niuNumber: z.string().default(''),
 })
 export type OnboardingSubmitBody = z.infer<typeof onboardingSubmitBodySchema>
+
+// spec §9.4: motif obligatoire for both reject and suspend, transmitted to the business.
+export const rejectBusinessBodySchema = z.object({
+  reason: z.string().default(''),
+})
+export type RejectBusinessBody = z.infer<typeof rejectBusinessBodySchema>
+
+export const suspendBusinessBodySchema = z.object({
+  reason: z.string().default(''),
+  duration: z.enum(['7', '30', 'inf']).default('30'),
+})
+export type SuspendBusinessBody = z.infer<typeof suspendBusinessBodySchema>
 
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),

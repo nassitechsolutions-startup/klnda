@@ -455,11 +455,17 @@
       "missingError": "Upload the RCCM and the NIU to continue.",
       "rccm": {
         "label": "RCCM",
-        "description": "Trade register certificate, in the business name."
+        "description": "Trade register certificate, in the business name.",
+        "numberLabel": "RCCM number",
+        "numberPlaceholder": "RC/DLA/2024/B/1187",
+        "numberError": "Enter the RCCM number."
       },
       "niu": {
         "label": "NIU",
-        "description": "Unique taxpayer number certificate issued by the tax office."
+        "description": "Unique taxpayer number certificate issued by the tax office.",
+        "numberLabel": "NIU number",
+        "numberPlaceholder": "P042801187K",
+        "numberError": "Enter the NIU number."
       }
     },
     "reviewNote": "Answer within 48 working hours. Your page stays out of searches until it is approved.",
@@ -579,10 +585,75 @@
   "admin": {
     "badge": "admin",
     "navOverview": "Overview",
+    "navBiz": "Businesses",
     "changePwd": "Change my password",
     "logout": "Log out",
     "unauthorized": "This page is for administrator accounts only.",
     "errors": { "generic": "Something went wrong. Please try again." },
+    "businesses": {
+      "title": "Businesses",
+      "searchPlaceholder": "Search a business, a city…",
+      "filters": { "all": "All" },
+      "statusLabels": {
+        "ATTENTE": "Pending",
+        "VALIDE": "Approved",
+        "REJETE": "Rejected",
+        "SUSPENDU": "Suspended",
+        "BANNI": "Banned"
+      },
+      "colDate": "Signed up",
+      "empty": { "title": "Nothing to review", "body": "No business matches this filter. New KYC files land here within 24 h." },
+      "backList": "Back to list",
+      "loadError": "Couldn't load this record.",
+      "detail": {
+        "legalName": "Legal name",
+        "category": "Category",
+        "address": "Address",
+        "owner": "Owner",
+        "phone": "Phone",
+        "email": "Email",
+        "rccm": "RCCM",
+        "niu": "NIU",
+        "registeredAt": "Signed up",
+        "motifRecorded": "Reason on file —"
+      },
+      "documents": { "title": "Submitted documents", "view": "View document" },
+      "actions": { "validate": "Approve", "reject": "Reject", "suspend": "Suspend" },
+      "viewer": {
+        "hint": "Check that the name, number and date match the business record before deciding.",
+        "close": "Close",
+        "zoomIn": "Zoom +",
+        "zoomOut": "Zoom −"
+      },
+      "modal": {
+        "cancel": "Cancel",
+        "motifPlaceholder": "Briefly explain the decision. It is sent to the business.",
+        "motifRequired": "A reason is required — it is sent to the account.",
+        "reject": {
+          "title": "Reject this file",
+          "sub": "The business gets this by email and can re-submit its file.",
+          "cta": "Reject",
+          "motifLabel": "Reason for rejection",
+          "presets": ["Unreadable document", "NIU does not match", "Activity out of scope"]
+        },
+        "suspend": {
+          "title": "Suspend this business",
+          "sub": "The account stays visible but takes no bookings.",
+          "cta": "Suspend",
+          "motifLabel": "Reason for suspension",
+          "presets": ["Repeated no-shows", "Details do not match", "Long-standing unpaid"],
+          "durationLabel": "Suspension length",
+          "d7": "7 days",
+          "d30": "30 days",
+          "dInf": "Until review"
+        }
+      },
+      "toast": {
+        "validated": { "title": "Business approved.", "body": "The account can publish services and take bookings." },
+        "rejected": { "title": "File rejected.", "body": "The reason has been emailed to the business." },
+        "suspended": { "title": "Account suspended.", "body": "Bookings are blocked for the length of the suspension." }
+      }
+    },
     "overview": {
       "title": "Overview",
       "periods": { "day": "Day", "week": "Week", "month": "Month" },

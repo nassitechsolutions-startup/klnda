@@ -455,11 +455,17 @@
       "missingError": "Déposez le RCCM et le NIU pour continuer.",
       "rccm": {
         "label": "RCCM",
-        "description": "Registre du Commerce et du Crédit Mobilier, au nom de l'entreprise."
+        "description": "Registre du Commerce et du Crédit Mobilier, au nom de l'entreprise.",
+        "numberLabel": "Numéro RCCM",
+        "numberPlaceholder": "RC/DLA/2024/B/1187",
+        "numberError": "Indiquez le numéro RCCM."
       },
       "niu": {
         "label": "NIU",
-        "description": "Attestation de Numéro Identifiant Unique délivrée par les impôts."
+        "description": "Attestation de Numéro Identifiant Unique délivrée par les impôts.",
+        "numberLabel": "Numéro NIU",
+        "numberPlaceholder": "P042801187K",
+        "numberError": "Indiquez le numéro NIU."
       }
     },
     "reviewNote": "Réponse sous 48 heures ouvrées. Votre fiche reste invisible dans les recherches jusqu'à la validation.",
@@ -585,10 +591,75 @@
   "admin": {
     "badge": "admin",
     "navOverview": "Vue d'ensemble",
+    "navBiz": "Entreprises",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
     "unauthorized": "Cette page est réservée aux comptes administrateurs.",
     "errors": { "generic": "Une erreur est survenue. Réessayez." },
+    "businesses": {
+      "title": "Entreprises",
+      "searchPlaceholder": "Rechercher une entreprise, une ville…",
+      "filters": { "all": "Tous" },
+      "statusLabels": {
+        "ATTENTE": "En attente",
+        "VALIDE": "Validé",
+        "REJETE": "Rejeté",
+        "SUSPENDU": "Suspendu",
+        "BANNI": "Banni"
+      },
+      "colDate": "Inscription",
+      "empty": { "title": "Rien à valider", "body": "Aucune entreprise ne correspond à ce filtre. Les nouveaux dossiers KYC arrivent ici sous 24 h." },
+      "backList": "Retour à la liste",
+      "loadError": "Impossible de charger cette fiche.",
+      "detail": {
+        "legalName": "Raison sociale",
+        "category": "Catégorie",
+        "address": "Adresse",
+        "owner": "Responsable",
+        "phone": "Téléphone",
+        "email": "E-mail",
+        "rccm": "RCCM",
+        "niu": "NIU",
+        "registeredAt": "Inscription",
+        "motifRecorded": "Motif enregistré —"
+      },
+      "documents": { "title": "Pièces fournies", "view": "Voir le document" },
+      "actions": { "validate": "Valider", "reject": "Rejeter", "suspend": "Suspendre" },
+      "viewer": {
+        "hint": "Vérifiez que le nom, le numéro et la date correspondent à la fiche entreprise avant de décider.",
+        "close": "Fermer",
+        "zoomIn": "Zoom +",
+        "zoomOut": "Zoom −"
+      },
+      "modal": {
+        "cancel": "Annuler",
+        "motifPlaceholder": "Expliquez brièvement la décision. Elle est envoyée à l'entreprise.",
+        "motifRequired": "Le motif est obligatoire — il est transmis au compte concerné.",
+        "reject": {
+          "title": "Rejeter le dossier",
+          "sub": "L'entreprise reçoit ce motif par e-mail et peut redéposer son dossier.",
+          "cta": "Rejeter",
+          "motifLabel": "Motif du rejet",
+          "presets": ["Document illisible", "NIU non conforme", "Activité hors périmètre"]
+        },
+        "suspend": {
+          "title": "Suspendre l'entreprise",
+          "sub": "Le compte reste visible mais ne prend plus de réservations.",
+          "cta": "Suspendre",
+          "motifLabel": "Motif de la suspension",
+          "presets": ["No-shows répétés", "Informations non conformes", "Impayé prolongé"],
+          "durationLabel": "Durée de la suspension",
+          "d7": "7 jours",
+          "d30": "30 jours",
+          "dInf": "Jusqu'à révision"
+        }
+      },
+      "toast": {
+        "validated": { "title": "Entreprise validée.", "body": "Le compte peut publier ses services et recevoir des réservations." },
+        "rejected": { "title": "Dossier rejeté.", "body": "Le motif a été envoyé à l'entreprise par e-mail." },
+        "suspended": { "title": "Compte suspendu.", "body": "Les réservations sont bloquées pendant la suspension." }
+      }
+    },
     "overview": {
       "title": "Vue d'ensemble",
       "periods": { "day": "Jour", "week": "Semaine", "month": "Mois" },
