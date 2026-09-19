@@ -9,6 +9,7 @@ import { ApiError } from './lib/errors.js'
 import type { OtpProvider } from './lib/otp.js'
 import { adminRoutes } from './routes/admin.js'
 import { adminBusinessRoutes } from './routes/adminBusinesses.js'
+import { adminSubscriptionRoutes } from './routes/adminSubscriptions.js'
 import { appointmentRoutes } from './routes/appointments.js'
 import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
@@ -50,6 +51,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
   app.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
+  app.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {

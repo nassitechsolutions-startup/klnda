@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -123,8 +123,14 @@ export function AdminBusinessesPage() {
   const navigate = useNavigate()
   const session = useSession()
   const { id } = useParams<{ id?: string }>()
+  const [searchParams] = useSearchParams()
 
-  const [statusFilter, setStatusFilter] = useState<KycStatus | 'all'>('all')
+  // spec §13.2: "chaque carte [Actions requises] est un raccourci qui pré-filtre la section
+  // cible" — the overview's KYC shortcut card links here with ?status=ATTENTE.
+  const initialStatus = searchParams.get('status')
+  const [statusFilter, setStatusFilter] = useState<KycStatus | 'all'>(
+    initialStatus && STATUS_FILTERS.includes(initialStatus as KycStatus) ? (initialStatus as KycStatus) : 'all',
+  )
   const [query, setQuery] = useState('')
   const [list, setList] = useState<AdminBusinessListResponse | null>(null)
   const [listLoading, setListLoading] = useState(true)

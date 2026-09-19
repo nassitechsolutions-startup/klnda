@@ -166,7 +166,7 @@ export function AdminOverviewPage() {
 
               <button
                 type="button"
-                onClick={() => navigate('/admin/entreprises')}
+                onClick={() => navigate('/admin/entreprises?status=ATTENTE')}
                 className="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface-page p-3.5 text-left transition-shadow hover:shadow-sm"
               >
                 <span className="grid size-8.5 shrink-0 place-items-center rounded-md bg-amber-100 text-amber-700">
@@ -186,7 +186,7 @@ export function AdminOverviewPage() {
 
               <button
                 type="button"
-                onClick={() => navigate('/admin/abonnements')}
+                onClick={() => navigate('/admin/abonnements?status=IMPAYE')}
                 className="flex items-center gap-3 rounded-xl border border-status-danger-fg bg-status-danger-bg p-3.5 text-left transition-shadow hover:shadow-sm"
               >
                 <span className="grid size-8.5 shrink-0 place-items-center rounded-md bg-surface-card text-status-danger-fg">

@@ -9,12 +9,14 @@ import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 import * as adminBusinessesApi from './lib/adminBusinessesApi'
+import * as adminSubscriptionsApi from './lib/adminSubscriptionsApi'
 
-// Abonnements, Modération and Paramètres have no screen yet, so the sidebar only lists what
-// actually exists rather than linking to pages that don't.
+// Modération and Paramètres have no screen yet, so the sidebar only lists what actually exists
+// rather than linking to pages that don't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/admin/vue-ensemble', icon: 'layout-dashboard', labelKey: 'admin.navOverview' },
   { to: '/admin/entreprises', icon: 'building-2', labelKey: 'admin.navBiz' },
+  { to: '/admin/abonnements', icon: 'credit-card', labelKey: 'admin.navSubs' },
 ]
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -23,12 +25,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const session = useSession()
   const navigate = useNavigate()
   const [pendingKycCount, setPendingKycCount] = useState(0)
+  const [impayeCount, setImpayeCount] = useState(0)
 
   useEffect(() => {
     if (session.user?.role !== 'admin' && session.user?.role !== 'superadmin') return
     adminBusinessesApi
       .getBusinesses({ status: 'ATTENTE' })
       .then((res) => setPendingKycCount(res.counts.ATTENTE))
+      .catch(() => undefined)
+    adminSubscriptionsApi
+      .getSubscriptions('IMPAYE')
+      .then((res) => setImpayeCount(res.counts.IMPAYE ?? 0))
       .catch(() => undefined)
   }, [session.user?.role])
 
@@ -49,7 +56,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         </div>
         <nav className="flex flex-col gap-1 p-3">
           {NAV_ITEMS.map((item) => {
-            const badge = item.to === '/admin/entreprises' ? pendingKycCount : 0
+            const badge = item.to === '/admin/entreprises' ? pendingKycCount : item.to === '/admin/abonnements' ? impayeCount : 0
             return (
               <NavLink
                 key={item.to}

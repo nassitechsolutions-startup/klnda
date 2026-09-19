@@ -586,6 +586,7 @@
     "badge": "admin",
     "navOverview": "Overview",
     "navBiz": "Businesses",
+    "navSubs": "Subscriptions",
     "changePwd": "Change my password",
     "logout": "Log out",
     "unauthorized": "This page is for administrator accounts only.",
@@ -652,6 +653,60 @@
         "validated": { "title": "Business approved.", "body": "The account can publish services and take bookings." },
         "rejected": { "title": "File rejected.", "body": "The reason has been emailed to the business." },
         "suspended": { "title": "Account suspended.", "body": "Bookings are blocked for the length of the suspension." }
+      }
+    },
+    "subscriptions": {
+      "title": "Subscriptions",
+      "kpis": {
+        "recurring": "Recurring revenue",
+        "recurringSub": "monthly · {{count}} accounts",
+        "impaye": "Overdue",
+        "impayeSub": "to chase within 48 h",
+        "trial": "Trials running",
+        "trialSub_one": "{{count}} ends this week",
+        "trialSub_other": "{{count}} end this week",
+        "trialSubEmpty": "none this week"
+      },
+      "filters": { "all": "All" },
+      "statusLabels": {
+        "ESSAI": "Trial",
+        "ACTIF": "Active",
+        "IMPAYE": "Overdue",
+        "COUPE": "Cut off",
+        "RESILIE": "Cancelled",
+        "EXPIRE": "Trial expired"
+      },
+      "planLabels": { "trial": "Trial", "monthly": "Monthly", "yearly": "Yearly" },
+      "colName": "Business",
+      "colStatus": "Subscription",
+      "colNext": "Next due",
+      "colAmount": "Amount",
+      "colAction": "Action",
+      "relaunch": "Send reminder",
+      "cutAccess": "Cut access",
+      "detailCta": "Details",
+      "backList": "Back to subscriptions",
+      "loadError": "Couldn't load this subscription.",
+      "empty": { "title": "No overdue accounts", "body": "Every subscription in this filter is paid up. Nothing to chase." },
+      "detail": {
+        "late": "Late",
+        "lateValue_one": "{{count}} day late",
+        "lateValue_other": "{{count}} days late",
+        "lateNone": "—",
+        "dueNote": "Two Mobile Money charges failed. Without payment within 7 days, access is cut automatically.",
+        "paymentsTitle": "Payment history",
+        "paymentStatus": { "PENDING": "Pending", "PAYE": "Paid", "ECHEC": "Failed" }
+      },
+      "cutModal": {
+        "title": "Cut access",
+        "sub": "The pro workspace becomes read-only until payment.",
+        "reasonLabel": "Reason (optional)",
+        "cta": "Cut access",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "relaunched": { "title": "Reminder sent.", "body": "SMS + email with the Mobile Money payment link." },
+        "cut": { "title": "Access cut.", "body": "The pro workspace is read-only until payment." }
       }
     },
     "overview": {
