@@ -50,6 +50,12 @@ export interface BusinessFixtureOptions {
   subscriptionStatus?: 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESILIE' | 'EXPIRE'
   bufferMinutes?: number
   bannedAt?: Date
+  rccm?: string
+  niu?: string
+  // For tests exercising the admin "validate" action's own trial-start logic — createTestBusiness
+  // otherwise always seeds a subscription row itself, which would make that logic look like a
+  // no-op.
+  skipSubscription?: boolean
 }
 
 // Mon-Sat 08:00-19:00, Sunday closed — the spec's own §12.1 defaults, minus the Fri/Sat
@@ -78,11 +84,21 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
   const businessResult = await db.query<{ id: string; slug: string }>(
     `INSERT INTO businesses (
        public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-       phone_e164, email, owner_full_name, kyc_status, banned_at
+       phone_e164, email, owner_full_name, kyc_status, banned_at, rccm, niu
      )
-     VALUES ($1, $2, $3, 'Test Salon', $4, 'Rue Test', 'Bonapriso', 'Douala', '+237600000000', $5, 'Test Owner', $6, $7)
+     VALUES ($1, $2, $3, 'Test Salon', $4, 'Rue Test', 'Bonapriso', 'Douala', '+237600000000', $5, 'Test Owner', $6, $7, $8, $9)
      RETURNING id, slug`,
-    [`KL-${id}`, `salon-${id}`, ownerId, categoryId, `biz-${id}@klnda.test`, opts.kycStatus ?? 'VALIDE', opts.bannedAt ?? null],
+    [
+      `KL-${id}`,
+      `salon-${id}`,
+      ownerId,
+      categoryId,
+      `biz-${id}@klnda.test`,
+      opts.kycStatus ?? 'VALIDE',
+      opts.bannedAt ?? null,
+      opts.rccm ?? 'RC/DLA/2024/B/1187',
+      opts.niu ?? 'P042800001K',
+    ],
   )
   const row = businessResult.rows[0]
   if (!row) throw new Error('business insert returned no row')
@@ -91,10 +107,12 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
     await db.query('UPDATE businesses SET buffer_minutes = $1 WHERE id = $2', [opts.bufferMinutes, row.id])
   }
 
-  await db.query(`INSERT INTO subscriptions (business_id, plan, status) VALUES ($1, 'trial', $2)`, [
-    row.id,
-    opts.subscriptionStatus ?? 'ACTIF',
-  ])
+  if (!opts.skipSubscription) {
+    await db.query(`INSERT INTO subscriptions (business_id, plan, status) VALUES ($1, 'trial', $2)`, [
+      row.id,
+      opts.subscriptionStatus ?? 'ACTIF',
+    ])
+  }
 
   for (let weekday = 0; weekday <= 6; weekday++) {
     const isClosed = weekday === 6

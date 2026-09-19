@@ -17,6 +17,8 @@ function validPayload(overrides: Record<string, unknown> = {}) {
     logo: null,
     rccm: { dataUrl: SMALL_PDF, mimeType: 'application/pdf' },
     niu: { dataUrl: SMALL_PDF, mimeType: 'application/pdf' },
+    rccmNumber: 'RC/DLA/2024/B/1187',
+    niuNumber: 'P042800001K',
     ...overrides,
   }
 }
@@ -75,12 +77,17 @@ describe('POST /api/pro/onboarding/submit', () => {
     expect(body.publicRef).toMatch(/^KL-\d+$/)
 
     const business = (
-      await testDb().query<{ kyc_status: string; phone_e164: string; kyc_submitted_at: Date | null }>(
-        'SELECT kyc_status, phone_e164, kyc_submitted_at FROM businesses WHERE id = $1',
+      await testDb().query<{ kyc_status: string; phone_e164: string; kyc_submitted_at: Date | null; rccm: string; niu: string }>(
+        'SELECT kyc_status, phone_e164, kyc_submitted_at, rccm, niu FROM businesses WHERE id = $1',
         [body.id],
       )
     ).rows[0]
-    expect(business).toMatchObject({ kyc_status: 'ATTENTE', phone_e164: '+237699123456' })
+    expect(business).toMatchObject({
+      kyc_status: 'ATTENTE',
+      phone_e164: '+237699123456',
+      rccm: 'RC/DLA/2024/B/1187',
+      niu: 'P042800001K',
+    })
     expect(business?.kyc_submitted_at).not.toBeNull()
 
     // kyc_doc_kind is a Postgres enum, ordered by its declaration (RCCM, NIU) rather than
@@ -140,6 +147,21 @@ describe('POST /api/pro/onboarding/submit', () => {
     })
     expect(response.statusCode).toBe(400)
     expect(response.json()).toEqual({ error: { code: 'INVALID_TYPE', field: 'rccm' } })
+  })
+
+  it('rejects a missing RCCM number', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createBusinessOwnerSession(app)
+    const categorySlug = await insertCategory()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/pro/onboarding/submit',
+      headers: { cookie },
+      payload: validPayload({ categorySlug, rccmNumber: '' }),
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'rccmNumber' } })
   })
 
   it('rejects a document over the 5 MB limit (spec §9.0)', async () => {

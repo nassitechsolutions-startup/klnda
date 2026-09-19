@@ -104,6 +104,8 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     const niu = validateKycFile(body.niu, 'niu')
     const rccmDataUrl = body.rccm?.dataUrl ?? ''
     const niuDataUrl = body.niu?.dataUrl ?? ''
+    if (!body.rccmNumber.trim()) throw Errors.validation('rccmNumber', 'REQUIRED')
+    if (!body.niuNumber.trim()) throw Errors.validation('niuNumber', 'REQUIRED')
 
     let logoDataUrl: string | null = null
     if (body.logo?.dataUrl) {
@@ -122,9 +124,9 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     const businessResult = await db.query<{ id: string }>(
       `INSERT INTO businesses (
          public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-         phone_e164, email, owner_full_name, logo_url, kyc_status, kyc_submitted_at
+         phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ATTENTE', now())
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'ATTENTE', now())
        RETURNING id`,
       [
         publicRef,
@@ -139,6 +141,8 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
         body.email.trim(),
         user.fullName,
         logoDataUrl,
+        body.rccmNumber.trim(),
+        body.niuNumber.trim(),
       ],
     )
     const businessId = businessResult.rows[0]?.id

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { Errors } from '../lib/errors.js'
 import { requirePro } from '../lib/proAuth.js'
+import { ensureTrialSubscription, loadPlatformPrices, trialDaysFromUnit, type PlatformPrices } from '../lib/subscriptions.js'
 import { pgDateToKey } from '../lib/timezone.js'
 import { activateSubscriptionBodySchema } from '../lib/validation.js'
 
@@ -31,14 +32,6 @@ interface SubscriptionRow {
   previous_plan: SubscriptionPlan | null
 }
 
-interface PlatformPrices {
-  monthlyXaf: number
-  yearlyXaf: number
-  yearlyDiscountPct: number
-  trialLength: number
-  trialUnit: 'days' | 'weeks' | 'months'
-}
-
 interface PaymentRow {
   id: string
   provider_ref: string | null
@@ -52,48 +45,21 @@ interface PaymentRow {
   failure_message: string | null
 }
 
-function trialDaysFromUnit(length: number, unit: 'days' | 'weeks' | 'months'): number {
-  if (unit === 'weeks') return length * 7
-  if (unit === 'months') return length * 30
-  return length
-}
-
-async function loadPlatformPrices(db: Queryable): Promise<PlatformPrices> {
-  const result = await db.query<{
-    price_monthly_xaf: number
-    price_yearly_xaf: number
-    yearly_discount_pct: number
-    trial_length: number
-    trial_unit: 'days' | 'weeks' | 'months'
-  }>('SELECT price_monthly_xaf, price_yearly_xaf, yearly_discount_pct, trial_length, trial_unit FROM platform_settings WHERE id = 1')
-  const row = result.rows[0]
-  // Falls back to the column defaults (klnda-spec.md §10.3/§10.4) if the singleton row is
-  // somehow missing, rather than failing every subscription read.
-  return {
-    monthlyXaf: row?.price_monthly_xaf ?? 12000,
-    yearlyXaf: row?.price_yearly_xaf ?? 120000,
-    yearlyDiscountPct: row?.yearly_discount_pct ?? 17,
-    trialLength: row?.trial_length ?? 14,
-    trialUnit: row?.trial_unit ?? 'days',
-  }
-}
-
-// spec §10.2: "l'essai démarre à la validation du dossier KYC" — the admin KYC-validation
-// endpoint that should create this row doesn't exist yet (back-office is a later phase), so this
-// stands in for it: the first time a validated business opens its subscription screen starts the
-// trial. TODO(admin-kyc): move trial creation to the real KYC-approval action once it exists.
-async function loadOrInitSubscription(db: Queryable, businessId: string, prices: PlatformPrices): Promise<SubscriptionRow> {
+// spec §10.2: "l'essai démarre à la validation du dossier KYC" — the real KYC-validation
+// endpoint (adminBusinesses.ts) is the authoritative caller of ensureTrialSubscription. This is
+// a fallback for a business that reaches this screen without one yet (a row that predates that
+// endpoint, or any other edge case) — ensureTrialSubscription itself is idempotent, so calling
+// it here even when a row already exists is always safe.
+async function loadOrInitSubscription(db: Queryable, businessId: string): Promise<SubscriptionRow> {
   const existing = await db.query<SubscriptionRow>('SELECT * FROM subscriptions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 1', [
     businessId,
   ])
   if (existing.rows[0]) return existing.rows[0]
 
-  const trialEndsAt = new Date(Date.now() + trialDaysFromUnit(prices.trialLength, prices.trialUnit) * 86_400_000)
-  const inserted = await db.query<SubscriptionRow>(
-    `INSERT INTO subscriptions (business_id, plan, status, trial_started_at, trial_ends_at, next_due_on)
-     VALUES ($1, 'trial', 'ESSAI', now(), $2, $3) RETURNING *`,
-    [businessId, trialEndsAt, trialEndsAt.toISOString().slice(0, 10)],
-  )
+  await ensureTrialSubscription(db, businessId)
+  const inserted = await db.query<SubscriptionRow>('SELECT * FROM subscriptions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 1', [
+    businessId,
+  ])
   const row = inserted.rows[0]
   if (!row) throw new Error('subscription insert returned no row')
   return row
@@ -145,7 +111,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.get('/subscription', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id, prices)
+    const subscription = await loadOrInitSubscription(db, business.id)
     reply.send(serializeSubscription(subscription, prices))
   })
 
@@ -159,7 +125,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     if (body.plan !== 'monthly' && body.plan !== 'yearly') throw Errors.validation('plan', 'INVALID')
 
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id, prices)
+    const subscription = await loadOrInitSubscription(db, business.id)
     const amountXaf = body.plan === 'yearly' ? prices.yearlyXaf : prices.monthlyXaf
 
     const periodStart = new Date()
@@ -205,7 +171,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.post('/subscription/cancel', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id, prices)
+    const subscription = await loadOrInitSubscription(db, business.id)
     if (subscription.status !== 'ACTIF') throw Errors.invalidTransition()
 
     const updated = await db.query<SubscriptionRow>(
@@ -224,7 +190,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.post('/subscription/reactivate', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id, prices)
+    const subscription = await loadOrInitSubscription(db, business.id)
     if (subscription.status !== 'RESILIE') throw Errors.invalidTransition()
 
     const updated = await db.query<SubscriptionRow>(
