@@ -61,6 +61,68 @@ export function proposeAppointment(id: string, body: { date: string; time: strin
   })
 }
 
+export function markNoShow(id: string) {
+  return apiFetch<{ id: string; status: AppointmentStatus }>(`/api/pro/appointments/${id}/no-show`, { method: 'POST' })
+}
+
+export function unmarkNoShow(id: string) {
+  return apiFetch<{ id: string; status: AppointmentStatus }>(`/api/pro/appointments/${id}/no-show`, { method: 'DELETE' })
+}
+
+export interface ProOverview {
+  todayConfirmedCount: number
+  pendingCount: number
+  weekBookingsCount: number
+  fillRatePercent: number
+}
+
+export function getOverview() {
+  return apiFetch<ProOverview>('/api/pro/overview')
+}
+
+export interface AgendaDayRow {
+  time: string
+  appointments: ProAppointment[]
+}
+
+export interface DayAgenda {
+  view: 'day'
+  date: string
+  isClosed: boolean
+  rows: AgendaDayRow[]
+}
+
+export interface WeekAgendaDay {
+  date: string
+  weekday: number
+  isClosed: boolean
+}
+
+export interface WeekAgendaCell {
+  date: string
+  appointments: ProAppointment[]
+}
+
+export interface WeekAgendaRow {
+  time: string
+  cells: WeekAgendaCell[]
+}
+
+export interface WeekAgenda {
+  view: 'week'
+  weekStart: string
+  days: WeekAgendaDay[]
+  rows: WeekAgendaRow[]
+}
+
+export function getDayAgenda(date: string) {
+  return apiFetch<DayAgenda>(`/api/pro/agenda?view=day&date=${date}`)
+}
+
+export function getWeekAgenda(date: string) {
+  return apiFetch<WeekAgenda>(`/api/pro/agenda?view=week&date=${date}`)
+}
+
 export interface ProService {
   id: string
   name: string

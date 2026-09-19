@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localPartsToUtc } from '../../src/lib/timezone.js'
+import { addDays, localPartsToUtc, todayDateKey, weekdayMondayFirst } from '../../src/lib/timezone.js'
 import { createOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp } from '../helpers/testApp.js'
@@ -485,5 +485,102 @@ describe('/api/pro/closures', () => {
     })
     expect(response.statusCode).toBe(403)
     expect(response.json()).toEqual({ error: { code: 'READ_ONLY' } })
+  })
+})
+
+describe('/api/pro/overview', () => {
+  it('reports zero KPIs for a business with no appointments', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/overview', headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ todayConfirmedCount: 0, pendingCount: 0, weekBookingsCount: 0, fillRatePercent: 0 })
+  })
+
+  it('counts today confirmed and pending appointments (spec §12/§13.1)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const today = todayDateKey(DOUALA_OFFSET_MINUTES)
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: today, startMinutes: 9 * 60 })
+    await insertAppointment({ businessId, serviceId, status: 'EN_ATTENTE', date: today, startMinutes: 11 * 60 })
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/overview', headers: { cookie } })
+    const body = response.json()
+    expect(body.todayConfirmedCount).toBe(1)
+    expect(body.pendingCount).toBe(1)
+    expect(body.weekBookingsCount).toBeGreaterThanOrEqual(2)
+  })
+
+  it('computes the week fill rate from booked minutes over open minutes (spec §12)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    // Monday is always open in the fixture (08:00-19:00, minus the 12:00-13:00 lunch), whatever
+    // the real current day happens to be when this test runs.
+    const monday = addDays(todayDateKey(DOUALA_OFFSET_MINUTES), -weekdayMondayFirst(todayDateKey(DOUALA_OFFSET_MINUTES)))
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: monday, startMinutes: 9 * 60, durationMinutes: 30 })
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/overview', headers: { cookie } })
+    // Mon-Sat 08:00-19:00 minus 1h lunch = 600 open min/day * 6 open days = 3600 min/week; 30 booked.
+    expect(response.json().fillRatePercent).toBe(Math.round((30 / 3600) * 100))
+  })
+})
+
+describe('/api/pro/agenda', () => {
+  it('rejects an invalid date', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/agenda?view=day&date=not-a-date', headers: { cookie } })
+    expect(response.statusCode).toBe(400)
+  })
+
+  it('reports a closed day with no rows', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const sunday = addDays(A_MONDAY, 6)
+
+    const response = await app.inject({ method: 'GET', url: `/api/pro/agenda?view=day&date=${sunday}`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ view: 'day', date: sunday, isClosed: true, rows: [] })
+  })
+
+  it('places an appointment in its hour row and skips the lunch-hour row (spec §12)', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: A_MONDAY, startMinutes: 9 * 60 + 15, durationMinutes: 30 })
+
+    const response = await app.inject({ method: 'GET', url: `/api/pro/agenda?view=day&date=${A_MONDAY}`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.isClosed).toBe(false)
+    const row9 = body.rows.find((r: { time: string }) => r.time === '09:00')
+    expect(row9.appointments).toHaveLength(1)
+    expect(row9.appointments[0].client.name).toBe('Client Test')
+    expect(body.rows.find((r: { time: string }) => r.time === '12:00')).toBeUndefined()
+  })
+
+  it('returns a 7-day week grid with appointments in their day/hour cell', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    await insertAppointment({ businessId, serviceId, status: 'CONFIRME', date: A_MONDAY, startMinutes: 9 * 60, durationMinutes: 30 })
+
+    const response = await app.inject({ method: 'GET', url: `/api/pro/agenda?view=week&date=${A_MONDAY}`, headers: { cookie } })
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.weekStart).toBe(A_MONDAY)
+    expect(body.days).toHaveLength(7)
+    expect(body.days[6].isClosed).toBe(true)
+
+    const row9 = body.rows.find((r: { time: string }) => r.time === '09:00')
+    expect(row9.cells[0].appointments).toHaveLength(1)
+    expect(row9.cells[1].appointments).toHaveLength(0)
   })
 })

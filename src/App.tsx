@@ -6,6 +6,7 @@ import { BookingPage } from './features/booking/BookingPage'
 import { BusinessesPage } from './features/businesses/BusinessesPage'
 import { LandingPage } from './features/landing/LandingPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
+import { ProOverviewPage } from './features/pro/ProOverviewPage'
 import { ProRequestsPage } from './features/pro/ProRequestsPage'
 import { ProSchedulePage } from './features/pro/ProSchedulePage'
 import { ProServicesPage } from './features/pro/ProServicesPage'
@@ -31,7 +32,8 @@ function App() {
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="/onboarding-entreprise" element={<OnboardingPage />} />
-      <Route path="/pro" element={<Navigate to="/pro/demandes" replace />} />
+      <Route path="/pro" element={<Navigate to="/pro/vue-ensemble" replace />} />
+      <Route path="/pro/vue-ensemble" element={<ProOverviewPage />} />
       <Route path="/pro/demandes" element={<ProRequestsPage />} />
       <Route path="/pro/services" element={<ProServicesPage />} />
       <Route path="/pro/horaires" element={<ProSchedulePage />} />

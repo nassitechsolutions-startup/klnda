@@ -520,6 +520,7 @@
   "pro": {
     "badge": "pro",
     "area": "Business area",
+    "navOverview": "Overview",
     "navRequests": "Requests",
     "navServices": "Services",
     "navSchedule": "Schedule",
@@ -629,6 +630,31 @@
         "holidayWarningBody_one": "{{count}} confirmed appointment already sits inside this period — let that client know.",
         "holidayWarningBody_other": "{{count}} confirmed appointments already sit inside this period — let those clients know.",
         "holidayDeleted": { "title": "Time off removed.", "body": "The period's slots are bookable again." }
+      }
+    },
+    "overview": {
+      "title": "Overview",
+      "kpis": {
+        "today": { "label": "Today", "sub": "confirmed" },
+        "pending": { "label": "Pending", "sub": "to handle" },
+        "week": { "label": "This week", "sub": "bookings" },
+        "fillRate": { "label": "Fill rate", "sub": "of slots" }
+      },
+      "pendingBanner_one": "{{count}} request is waiting for your reply.",
+      "pendingBanner_other": "{{count}} requests are waiting for your reply.",
+      "seeRequests": "Handle requests",
+      "dayView": "Day",
+      "weekView": "Week",
+      "freeSlot": "Free",
+      "markNoShow": "No-show",
+      "noShowDone": "No-show marked",
+      "call": "Call",
+      "prev": "Previous",
+      "next": "Next",
+      "weekOf": "Week of {{date}}",
+      "closedDay": "Closed that day.",
+      "toasts": {
+        "noShowMarked": { "title": "No-show recorded.", "body": "The appointment moves to \"No-show\" status." }
       }
     }
   }
