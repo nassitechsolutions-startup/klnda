@@ -6,12 +6,16 @@ import { z } from 'zod'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
 const CM_PHONE_DIGITS = 9
 
+// spec §16: "client ou pro (role dans le corps)" — the enum itself is what keeps public signup
+// from ever being able to grant 'admin'/'superadmin': anything outside these two literal values
+// fails validation instead of being silently accepted.
 export const signupBodySchema = z.object({
   fullName: z.string().default(''),
   email: z.string().default(''),
   password: z.string().default(''),
   passwordConfirm: z.string().default(''),
   cguAccepted: z.boolean().default(false),
+  role: z.enum(['client', 'business_owner']).default('client'),
 })
 export type SignupBody = z.infer<typeof signupBodySchema>
 
@@ -106,6 +110,29 @@ export const activateSubscriptionBodySchema = z.object({
   plan: z.string().default(''),
 })
 export type ActivateSubscriptionBody = z.infer<typeof activateSubscriptionBodySchema>
+
+// spec §9.0: a KYC document travels as a base64 data URL in the JSON body (stubbed storage — no
+// real object storage integration yet; server validates size/type just as if it had arrived as a
+// real file upload). `sizeBytes` is the caller's own claim, cross-checked server-side against the
+// decoded payload rather than trusted outright.
+const kycFileSchema = z.object({
+  dataUrl: z.string().default(''),
+  mimeType: z.string().default(''),
+})
+
+export const onboardingSubmitBodySchema = z.object({
+  name: z.string().default(''),
+  categorySlug: z.string().default(''),
+  phone: z.string().default(''),
+  address: z.string().default(''),
+  area: z.string().default(''),
+  city: z.string().default(''),
+  email: z.string().default(''),
+  logo: kycFileSchema.nullable().default(null),
+  rccm: kycFileSchema.nullable().default(null),
+  niu: kycFileSchema.nullable().default(null),
+})
+export type OnboardingSubmitBody = z.infer<typeof onboardingSubmitBodySchema>
 
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),

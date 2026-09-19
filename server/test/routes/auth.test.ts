@@ -66,6 +66,34 @@ describe('POST /api/auth/signup', () => {
     expect(response.statusCode).toBe(400)
     expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'fullName' } })
   })
+
+  // spec §16: "client ou pro (role dans le corps)" — a business_owner has nothing left to do at
+  // signup (no phone/OTP step, spec §6.3 is client-only) and goes straight to 'done'.
+  it('creates a business_owner account and skips the client-only phone step', async () => {
+    const { app } = buildTestApp()
+    const email = uniqueEmail()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/signup',
+      payload: { ...VALID_SIGNUP, email, role: 'business_owner' },
+    })
+
+    expect(response.statusCode).toBe(201)
+    expect(response.json()).toEqual({ nextStep: 'done' })
+
+    const row = (await testDb().query<{ role: string }>('SELECT role FROM users WHERE email = $1', [email])).rows[0]
+    expect(row?.role).toBe('business_owner')
+  })
+
+  it('rejects a role outside client/business_owner (never lets public signup grant admin)', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/signup',
+      payload: { ...VALID_SIGNUP, email: uniqueEmail(), role: 'superadmin' },
+    })
+    expect(response.statusCode).toBe(400)
+  })
 })
 
 describe('POST /api/auth/login', () => {

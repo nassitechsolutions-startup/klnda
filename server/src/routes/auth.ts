@@ -27,9 +27,6 @@ import {
   type SignupBody,
 } from '../lib/validation.js'
 
-// Company signups (role business_owner) go through onboarding separately and aren't wired here
-// yet — this route always creates a client account (spec §16 notes role is body-driven; that's
-// the next slice, not this one).
 const CGU_VERSION = 'v1'
 const OTP_RESEND_LOCK_SECONDS = 60
 const OTP_TTL_MINUTES = 10
@@ -67,9 +64,9 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     try {
       const result = await db.query<{ id: string }>(
         `INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at, cgu_version)
-         VALUES ('client', $1, $2, $3, now(), $4)
+         VALUES ($1, $2, $3, $4, now(), $5)
          RETURNING id`,
-        [body.fullName.trim(), body.email.trim(), passwordHash, CGU_VERSION],
+        [body.role, body.fullName.trim(), body.email.trim(), passwordHash, CGU_VERSION],
       )
       const row = result.rows[0]
       if (!row) throw new Error('INSERT ... RETURNING returned no row')
@@ -80,7 +77,10 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     }
 
     await createSession(db, userId, reply, requestMeta(request))
-    reply.code(201).send({ nextStep: 'complete-profile' })
+    // spec §6.3: the phone/OTP requirement gates "l'espace client" specifically — a pro account
+    // has nothing left to do here and goes straight to onboarding (a separate screen entirely).
+    const nextStep = body.role === 'business_owner' ? 'done' : 'complete-profile'
+    reply.code(201).send({ nextStep })
   })
 
   fastify.post('/login', async (request: FastifyRequest, reply: FastifyReply) => {

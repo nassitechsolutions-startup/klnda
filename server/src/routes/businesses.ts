@@ -20,6 +20,17 @@ interface BusinessRoutesOptions extends FastifyPluginOptions {
 export async function businessRoutes(fastify: FastifyInstance, opts: BusinessRoutesOptions) {
   const { db } = opts
 
+  // Public and unauthenticated — the onboarding wizard's category picker and the search filters
+  // both need the real catalog rather than a hardcoded copy of it (klnda-spec.md §9.0).
+  fastify.get('/categories', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const result = await db.query<{ id: number; slug: string; name_fr: string; name_en: string; icon: string }>(
+      'SELECT id, slug, name_fr, name_en, icon FROM business_categories WHERE is_active = true ORDER BY position',
+    )
+    reply.send({
+      categories: result.rows.map((c) => ({ id: c.id, slug: c.slug, nameFr: c.name_fr, nameEn: c.name_en, icon: c.icon })),
+    })
+  })
+
   fastify.get('/:slug', async (request: FastifyRequest<{ Params: { slug: string } }>, reply: FastifyReply) => {
     const business = await loadVisibleBusiness(db, request.params.slug)
     if (!business) throw Errors.notFound()
