@@ -1,0 +1,116 @@
+import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Avatar } from '@/components/ui/avatar'
+import { Icon, type IconName } from '@/components/Icon'
+import { Logo } from '@/components/Logo'
+import * as authApi from '@/features/auth/lib/authApi'
+import { useSession } from '@/hooks/useSession'
+import { useTheme } from '@/hooks/useTheme'
+import { cn } from '@/lib/utils'
+
+// Only "Vue d'ensemble" is a real nav destination for now (Entreprises, Abonnements, Modération
+// and Paramètres have no screen yet), so the sidebar only lists what actually exists rather than
+// linking to pages that don't.
+const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
+  { to: '/admin/vue-ensemble', icon: 'layout-dashboard', labelKey: 'admin.navOverview' },
+]
+
+export function AdminLayout({ children }: { children: ReactNode }) {
+  const { t, i18n } = useTranslation()
+  const { theme, toggleTheme } = useTheme()
+  const session = useSession()
+  const navigate = useNavigate()
+
+  async function handleLogout() {
+    await authApi.logout().catch(() => undefined)
+    await session.refresh()
+    navigate('/connexion')
+  }
+
+  return (
+    <div className="flex min-h-screen bg-surface-sunken">
+      <aside className="hidden w-64 flex-none flex-col border-r border-border-subtle bg-surface-page lg:flex">
+        <div className="flex items-center gap-2.5 border-b border-border-subtle px-5 py-5">
+          <Logo size={26} />
+          <span className="rounded-pill bg-surface-brand-soft px-2.5 py-1 font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+            {t('admin.badge')}
+          </span>
+        </div>
+        <nav className="flex flex-col gap-1 p-3">
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold',
+                  isActive ? 'bg-surface-brand-soft text-rose-600' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink-strong',
+                )
+              }
+            >
+              <Icon name={item.icon} size={17} />
+              {t(item.labelKey)}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="flex-1" />
+        <Link
+          to="/admin/changement-mot-de-passe"
+          className="mx-3 mb-4 flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold text-ink-muted hover:bg-surface-sunken hover:text-ink-strong"
+        >
+          <Icon name="key-round" size={17} />
+          {t('admin.changePwd')}
+        </Link>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-border-subtle bg-surface-page/85 px-6 py-3.5 backdrop-blur">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <Logo size={22} />
+          </div>
+          <div className="ml-auto flex items-center gap-2.5">
+            <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('fr')}
+                className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+              >
+                FR
+              </button>
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('en')}
+                className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
+              >
+                EN
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Theme"
+              className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+            </button>
+            <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">
+              <Avatar name={session.user?.fullName ?? ''} size={30} />
+              <span className="hidden text-body-sm font-semibold text-ink-strong sm:inline">{session.user?.fullName}</span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label={t('admin.logout')}
+                className="grid size-9 place-items-center rounded-md text-ink-muted transition-colors hover:text-rose-500"
+              >
+                <Icon name="log-out" size={17} />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 px-6 py-6">{children}</main>
+      </div>
+    </div>
+  )
+}

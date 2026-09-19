@@ -133,10 +133,20 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     setSuccess(true)
     // A page that requires a session (e.g. booking) redirects here with location.state.from —
     // send the user back there instead of always landing on the role's default. Without one, a
-    // business_owner lands on the espace pro and a client lands on "Mes rendez-vous".
+    // business_owner lands on the espace pro, a client on "Mes rendez-vous", and an admin or
+    // superadmin on the back-office (a forced password change, if any, already happened before
+    // this point — see the 'change-password' branch above, a separate screen entirely).
     const from = (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
-      const destination = from ?? (me?.role === 'business_owner' ? '/pro' : me?.role === 'client' ? '/mes-rendez-vous' : '/')
+      const destination =
+        from ??
+        (me?.role === 'business_owner'
+          ? '/pro'
+          : me?.role === 'client'
+            ? '/mes-rendez-vous'
+            : me?.role === 'admin' || me?.role === 'superadmin'
+              ? '/admin'
+              : '/')
       after(REDIRECT_DELAY_MS, () => navigate(destination))
     })
   }
