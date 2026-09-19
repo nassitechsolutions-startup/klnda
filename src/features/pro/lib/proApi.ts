@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api'
+import { apiFetch, apiFetchBlob } from '@/lib/api'
 
 export type AppointmentStatus = 'EN_ATTENTE' | 'CONFIRME' | 'MODIFIE' | 'REFUSE' | 'ANNULE' | 'TERMINE' | 'NO_SHOW'
 
@@ -121,6 +121,67 @@ export function getDayAgenda(date: string) {
 
 export function getWeekAgenda(date: string) {
   return apiFetch<WeekAgenda>(`/api/pro/agenda?view=week&date=${date}`)
+}
+
+export type SubscriptionStatus = 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESILIE' | 'EXPIRE'
+export type SubscriptionPlan = 'trial' | 'monthly' | 'yearly'
+
+export interface ProSubscription {
+  status: SubscriptionStatus
+  plan: SubscriptionPlan
+  amountXaf: number
+  trialStartedAt: string | null
+  trialEndsAt: string | null
+  trialDaysLeft: number | null
+  trialLengthDays: number
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  nextDueOn: string | null
+  autoRenew: boolean
+  pastDueSince: string | null
+  cutOffAt: string | null
+  cancelRequestedAt: string | null
+  accessEndsAt: string | null
+  previousPlan: SubscriptionPlan | null
+  prices: { monthlyXaf: number; yearlyXaf: number; yearlyDiscountPct: number }
+}
+
+export function getSubscription() {
+  return apiFetch<ProSubscription>('/api/pro/subscription')
+}
+
+export function activateSubscription(plan: 'monthly' | 'yearly') {
+  return apiFetch<ProSubscription>('/api/pro/subscription/activate', { method: 'POST', body: JSON.stringify({ plan }) })
+}
+
+export function cancelSubscription() {
+  return apiFetch<ProSubscription>('/api/pro/subscription/cancel', { method: 'POST' })
+}
+
+export function reactivateSubscription() {
+  return apiFetch<ProSubscription>('/api/pro/subscription/reactivate', { method: 'POST' })
+}
+
+export interface ProPayment {
+  id: string
+  providerRef: string | null
+  msisdn: string | null
+  amountXaf: number
+  periodLabel: string
+  status: 'PENDING' | 'PAYE' | 'ECHEC'
+  attemptedAt: string
+  paidAt: string | null
+  failureCode: string | null
+  failureMessage: string | null
+  hasReceipt: boolean
+}
+
+export function getPayments() {
+  return apiFetch<{ payments: ProPayment[] }>('/api/pro/payments')
+}
+
+export function downloadReceipt(paymentId: string) {
+  return apiFetchBlob(`/api/pro/payments/${paymentId}/receipt`)
 }
 
 export interface ProService {

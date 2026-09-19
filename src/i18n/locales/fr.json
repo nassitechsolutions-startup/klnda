@@ -524,6 +524,7 @@
     "navRequests": "Demandes",
     "navServices": "Services",
     "navSchedule": "Planning",
+    "navSubscription": "Mon abonnement",
     "helpLink": "Aide entreprises",
     "logout": "Déconnexion",
     "title": "Demandes",
@@ -664,6 +665,85 @@
       "closedDay": "Fermé ce jour-là.",
       "toasts": {
         "noShowMarked": { "title": "Absence enregistrée.", "body": "Le rendez-vous passe en statut « Non honoré »." }
+      }
+    },
+    "subscription": {
+      "title": "Mon abonnement",
+      "statusLabels": {
+        "ESSAI": "Essai gratuit",
+        "ACTIF": "Actif",
+        "IMPAYE": "Impayé",
+        "COUPE": "Coupé",
+        "RESILIE": "Résilié",
+        "EXPIRE": "Essai terminé"
+      },
+      "headline": {
+        "trial": "Essai gratuit en cours",
+        "monthly": "Abonnement mensuel actif",
+        "yearly": "Abonnement annuel actif",
+        "IMPAYE": "Deux prélèvements ont échoué.",
+        "COUPE": "Votre espace est en lecture seule.",
+        "EXPIRE": "Essai terminé",
+        "RESILIE": "Votre abonnement prend fin le {{date}}."
+      },
+      "body": {
+        "trial": "Toutes les fonctionnalités sont ouvertes. Activez un abonnement avant la fin de l'essai pour continuer à recevoir des réservations en ligne.",
+        "paid": "Votre abonnement est actif. Le prochain prélèvement a lieu par Mobile Money à la date indiquée.",
+        "IMPAYE": "Deux prélèvements Mobile Money ont échoué. Sans paiement sous 7 jours, l'accès est coupé automatiquement.",
+        "COUPE": "L'espace pro est en lecture seule jusqu'au paiement.",
+        "EXPIRE": "Votre page publique n'accepte plus de nouvelles réservations. Activez un abonnement pour la remettre en ligne."
+      },
+      "meterFrom": "{{done}} / {{total}} jours",
+      "meterTo": "{{left}} restants",
+      "lateDays_one": "{{count}} jour",
+      "lateDays_other": "{{count}} jours",
+      "payMobileMoney": "Payer par Mobile Money",
+      "reactivate": "Réactiver l'abonnement",
+      "cancelCta": "Résilier mon abonnement",
+      "details": "Détails",
+      "rows": {
+        "plan": "Formule",
+        "start": "Début",
+        "next": "Prochaine échéance",
+        "trialEnd": "Fin d'essai",
+        "late": "Retard",
+        "amount": "Montant",
+        "method": "Moyen de paiement",
+        "cancelled": "Résilié le",
+        "accessEnd": "Accès jusqu'au",
+        "renewal": "Renouvellement",
+        "renewalOff": "Désactivé",
+        "cutOff": "Coupé le"
+      },
+      "plans": {
+        "monthly": { "name": "Mensuel", "per": "/ mois", "note": "Sans engagement" },
+        "yearly": { "name": "Annuel", "per": "/ an", "note": "2 mois offerts" }
+      },
+      "history": "Historique de paiement",
+      "historyEmpty": { "title": "Aucun paiement pour l'instant", "body": "Vos reçus apparaissent ici dès le premier règlement d'abonnement." },
+      "receipt": "Reçu",
+      "paymentStatus": { "PAYE": "Payé", "ECHEC": "Échoué", "PENDING": "En cours" },
+      "cancelModal": {
+        "step1Title": "Résilier votre abonnement ?",
+        "step1Sub": "Avant de confirmer, voici ce qui change pour votre entreprise.",
+        "consequence1": "Vous conservez l'accès complet jusqu'au {{date}}, fin de la période déjà payée.",
+        "consequence2": "Ensuite, votre page repasse en visibilité limitée : plus de mise en avant dans la recherche ni de réservation en ligne.",
+        "consequence3": "Vos rendez-vous, services et historique sont conservés. Vous pouvez réactiver à tout moment.",
+        "step2Title": "Confirmer la résiliation",
+        "step2Sub": "Cette action met fin à l'abonnement à l'échéance. Saisissez RESILIER pour confirmer.",
+        "confirmationLabel": "Confirmation",
+        "confirmationWord": "RESILIER",
+        "confirmationError": "Saisissez exactement RESILIER pour confirmer.",
+        "keep": "Garder mon abonnement",
+        "next": "Continuer",
+        "confirm": "Résilier définitivement"
+      },
+      "toasts": {
+        "activated": { "title": "Abonnement activé.", "body": "Votre espace pro est pleinement actif." },
+        "cancelled": { "title": "Abonnement résilié.", "body": "Accès complet maintenu jusqu'au {{date}}." },
+        "reactivated": { "title": "Abonnement réactivé.", "body": "Le renouvellement automatique reprend normalement." },
+        "receiptDownloaded": { "title": "Reçu téléchargé.", "body": "Détails de votre règlement." },
+        "receiptUnavailable": { "title": "Aucun reçu disponible.", "body": "Ce règlement a échoué : aucun montant n'a été prélevé." }
       }
     }
   }

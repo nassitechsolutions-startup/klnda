@@ -100,6 +100,13 @@ export const upsertClosureBodySchema = z.object({
 })
 export type UpsertClosureBody = z.infer<typeof upsertClosureBodySchema>
 
+// spec §10.3: only these two plans are purchasable ('trial' is assigned by the server itself,
+// never chosen by the caller).
+export const activateSubscriptionBodySchema = z.object({
+  plan: z.string().default(''),
+})
+export type ActivateSubscriptionBody = z.infer<typeof activateSubscriptionBodySchema>
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().default(''),
   newPassword: z.string().default(''),

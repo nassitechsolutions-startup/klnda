@@ -1,0 +1,398 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Navigate, useLocation } from 'react-router-dom'
+import { Icon, type IconName } from '@/components/Icon'
+import { Button } from '@/components/ui/button'
+import { useSession } from '@/hooks/useSession'
+import { formatFcfa } from '@/lib/currency'
+import { ApiRequestError } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { CancelSubscriptionModal } from './components/CancelSubscriptionModal'
+import { formatDate } from './lib/formatting'
+import * as proApi from './lib/proApi'
+import type { ProPayment, ProSubscription, SubscriptionPlan } from './lib/proApi'
+import { subscriptionStatusClassName } from './lib/subscriptionStatus'
+import { ProLayout } from './ProLayout'
+
+function daysBetween(fromKey: string, toKey: string): number {
+  return Math.round((new Date(`${toKey}T00:00:00Z`).getTime() - new Date(`${fromKey}T00:00:00Z`).getTime()) / 86_400_000)
+}
+
+export function ProSubscriptionPage() {
+  const { t, i18n } = useTranslation()
+  const location = useLocation()
+  const session = useSession()
+
+  const [subscription, setSubscription] = useState<ProSubscription | null>(null)
+  const [payments, setPayments] = useState<ProPayment[] | null>(null)
+  const [selectedPlan, setSelectedPlan] = useState<Exclude<SubscriptionPlan, 'trial'>>('monthly')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [activating, setActivating] = useState(false)
+  const [reactivating, setReactivating] = useState(false)
+  const [cancelModalOpen, setCancelModalOpen] = useState(false)
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
+  const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
+
+  function load() {
+    setLoading(true)
+    setLoadError(false)
+    Promise.all([proApi.getSubscription(), proApi.getPayments()])
+      .then(([sub, pay]) => {
+        setSubscription(sub)
+        setPayments(pay.payments)
+        if (sub.plan === 'monthly' || sub.plan === 'yearly') setSelectedPlan(sub.plan)
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    if (session.user?.role === 'business_owner') load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.user?.role])
+
+  function showToast(icon: IconName, title: string, body: string) {
+    setToast({ icon, title, body })
+    window.setTimeout(() => setToast(null), 4200)
+  }
+
+  function showErrorToast(err: unknown) {
+    showToast('alert-circle', t('pro.errors.generic'), err instanceof ApiRequestError && err.code === 'READ_ONLY' ? t('pro.readOnlyNotice') : t('pro.errors.generic'))
+  }
+
+  async function handleActivate() {
+    setActivating(true)
+    try {
+      const updated = await proApi.activateSubscription(selectedPlan)
+      setSubscription(updated)
+      proApi.getPayments().then((p) => setPayments(p.payments))
+      showToast('smartphone', t('pro.subscription.toasts.activated.title'), t('pro.subscription.toasts.activated.body'))
+    } catch (err) {
+      showErrorToast(err)
+    } finally {
+      setActivating(false)
+    }
+  }
+
+  async function handleReactivate() {
+    setReactivating(true)
+    try {
+      const updated = await proApi.reactivateSubscription()
+      setSubscription(updated)
+      showToast('rotate-ccw', t('pro.subscription.toasts.reactivated.title'), t('pro.subscription.toasts.reactivated.body'))
+    } catch (err) {
+      showErrorToast(err)
+    } finally {
+      setReactivating(false)
+    }
+  }
+
+  async function handleCancelConfirm() {
+    setCancelSubmitting(true)
+    try {
+      const updated = await proApi.cancelSubscription()
+      setSubscription(updated)
+      setCancelModalOpen(false)
+      const dateLabel = updated.accessEndsAt ? formatDate(updated.accessEndsAt, i18n.language) : ''
+      showToast('calendar-check', t('pro.subscription.toasts.cancelled.title'), t('pro.subscription.toasts.cancelled.body', { date: dateLabel }))
+    } catch (err) {
+      showErrorToast(err)
+    } finally {
+      setCancelSubmitting(false)
+    }
+  }
+
+  async function handleDownloadReceipt(payment: ProPayment) {
+    if (!payment.hasReceipt) {
+      showToast('alert-circle', t('pro.subscription.toasts.receiptUnavailable.title'), t('pro.subscription.toasts.receiptUnavailable.body'))
+      return
+    }
+    try {
+      const blob = await proApi.downloadReceipt(payment.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `recu-${payment.periodLabel.replace(/\s+/g, '-')}.txt`
+      link.click()
+      URL.revokeObjectURL(url)
+      showToast('receipt', t('pro.subscription.toasts.receiptDownloaded.title'), t('pro.subscription.toasts.receiptDownloaded.body'))
+    } catch {
+      showErrorToast(new Error('download failed'))
+    }
+  }
+
+  if (session.loading) return null
+  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
+  if (session.user.role !== 'business_owner') {
+    return (
+      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
+        <p className="text-ink-muted">{t('pro.unauthorized')}</p>
+      </div>
+    )
+  }
+
+  if (loading || !subscription) {
+    return (
+      <ProLayout>
+        <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
+        {loadError ? (
+          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+        ) : (
+          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+        )}
+      </ProLayout>
+    )
+  }
+
+  const sub = subscription
+  const planName = (plan: SubscriptionPlan | null) =>
+    plan === 'yearly' ? t('pro.subscription.plans.yearly.name') : plan === 'monthly' ? t('pro.subscription.plans.monthly.name') : '—'
+
+  const headline =
+    sub.status === 'ESSAI'
+      ? t('pro.subscription.headline.trial')
+      : sub.status === 'ACTIF'
+        ? t(`pro.subscription.headline.${sub.plan === 'yearly' ? 'yearly' : 'monthly'}`)
+        : sub.status === 'RESILIE'
+          ? t('pro.subscription.headline.RESILIE', { date: sub.accessEndsAt ? formatDate(sub.accessEndsAt, i18n.language) : '' })
+          : t(`pro.subscription.headline.${sub.status}`)
+
+  const body =
+    sub.status === 'ESSAI' ? t('pro.subscription.body.trial') : sub.status === 'ACTIF' || sub.status === 'RESILIE' ? t('pro.subscription.body.paid') : t(`pro.subscription.body.${sub.status}`)
+
+  const rows: { label: string; value: string }[] =
+    sub.status === 'IMPAYE'
+      ? [
+          { label: t('pro.subscription.rows.plan'), value: planName(sub.plan) },
+          { label: t('pro.subscription.rows.next'), value: sub.nextDueOn ? formatDate(sub.nextDueOn, i18n.language) : '—' },
+          ...(sub.pastDueSince
+            ? [{ label: t('pro.subscription.rows.late'), value: t('pro.subscription.lateDays', { count: daysBetween(sub.pastDueSince, new Date().toISOString().slice(0, 10)) }) }]
+            : []),
+          { label: t('pro.subscription.rows.amount'), value: formatFcfa(sub.amountXaf) },
+          { label: t('pro.subscription.rows.method'), value: t('pro.subscription.payMobileMoney') },
+        ]
+      : sub.status === 'COUPE'
+        ? [
+            { label: t('pro.subscription.rows.plan'), value: planName(sub.plan) },
+            { label: t('pro.subscription.rows.cutOff'), value: sub.cutOffAt ? formatDate(sub.cutOffAt, i18n.language) : '—' },
+            { label: t('pro.subscription.rows.amount'), value: formatFcfa(sub.amountXaf) },
+            { label: t('pro.subscription.rows.method'), value: t('pro.subscription.payMobileMoney') },
+          ]
+        : sub.status === 'ESSAI'
+          ? [
+              { label: t('pro.subscription.rows.plan'), value: t('pro.subscription.statusLabels.ESSAI') },
+              { label: t('pro.subscription.rows.trialEnd'), value: sub.trialEndsAt ? formatDate(sub.trialEndsAt, i18n.language) : '—' },
+              { label: t('pro.subscription.rows.amount'), value: formatFcfa(0) },
+              { label: t('pro.subscription.rows.method'), value: t('pro.subscription.payMobileMoney') },
+            ]
+          : sub.status === 'EXPIRE'
+            ? [
+                { label: t('pro.subscription.rows.plan'), value: '—' },
+                { label: t('pro.subscription.rows.trialEnd'), value: sub.trialEndsAt ? formatDate(sub.trialEndsAt, i18n.language) : '—' },
+                { label: t('pro.subscription.rows.amount'), value: '—' },
+                { label: t('pro.subscription.rows.method'), value: t('pro.subscription.payMobileMoney') },
+              ]
+            : sub.status === 'RESILIE'
+              ? [
+                  { label: t('pro.subscription.rows.plan'), value: planName(sub.previousPlan) },
+                  { label: t('pro.subscription.rows.cancelled'), value: sub.cancelRequestedAt ? formatDate(sub.cancelRequestedAt, i18n.language) : '—' },
+                  { label: t('pro.subscription.rows.accessEnd'), value: sub.accessEndsAt ? formatDate(sub.accessEndsAt, i18n.language) : '—' },
+                  { label: t('pro.subscription.rows.renewal'), value: t('pro.subscription.rows.renewalOff') },
+                ]
+              : [
+                  { label: t('pro.subscription.rows.plan'), value: planName(sub.plan) },
+                  { label: t('pro.subscription.rows.start'), value: sub.currentPeriodStart ? formatDate(sub.currentPeriodStart, i18n.language) : '—' },
+                  { label: t('pro.subscription.rows.next'), value: sub.nextDueOn ? formatDate(sub.nextDueOn, i18n.language) : '—' },
+                  { label: t('pro.subscription.rows.amount'), value: formatFcfa(sub.amountXaf) },
+                  { label: t('pro.subscription.rows.method'), value: t('pro.subscription.payMobileMoney') },
+                ]
+
+  const plans: { key: Exclude<SubscriptionPlan, 'trial'>; name: string; price: string; per: string; note: string; badge?: string }[] = [
+    { key: 'monthly', name: t('pro.subscription.plans.monthly.name'), price: formatFcfa(sub.prices.monthlyXaf), per: t('pro.subscription.plans.monthly.per'), note: t('pro.subscription.plans.monthly.note') },
+    {
+      key: 'yearly',
+      name: t('pro.subscription.plans.yearly.name'),
+      price: formatFcfa(sub.prices.yearlyXaf),
+      per: t('pro.subscription.plans.yearly.per'),
+      note: t('pro.subscription.plans.yearly.note'),
+      badge: `−${sub.prices.yearlyDiscountPct}%`,
+    },
+  ]
+
+  return (
+    <ProLayout>
+      <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
+
+      <div className="mt-5 flex flex-col gap-4">
+        <div className="rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-sm">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+            <div className="min-w-0 flex-1">
+              <span className={cn('inline-flex items-center rounded-pill px-3 py-1 text-caption font-semibold', subscriptionStatusClassName(sub.status))}>
+                {t(`pro.subscription.statusLabels.${sub.status}`)}
+              </span>
+              <div className="mt-3.5 font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">{headline}</div>
+              <p className="mt-2 max-w-[52ch] text-body text-ink-muted">{body}</p>
+
+              {sub.status === 'ESSAI' && sub.trialDaysLeft !== null && (
+                <div className="mt-4.5 flex max-w-[420px] flex-col gap-1.5">
+                  <div className="h-2 overflow-hidden rounded-pill border border-border-subtle bg-surface-sunken">
+                    <div
+                      className="h-full bg-gradient-brand"
+                      style={{ width: `${Math.round((1 - sub.trialDaysLeft / Math.max(sub.trialLengthDays, 1)) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between font-mono text-caption text-ink-muted">
+                    <span>{t('pro.subscription.meterFrom', { done: sub.trialLengthDays - sub.trialDaysLeft, total: sub.trialLengthDays })}</span>
+                    <span>{t('pro.subscription.meterTo', { left: sub.trialDaysLeft })}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                {sub.status === 'RESILIE' && (
+                  <Button onClick={handleReactivate} disabled={reactivating} className="bg-status-success-fg shadow-none">
+                    <Icon name="rotate-ccw" size={16} />
+                    {t('pro.subscription.reactivate')}
+                  </Button>
+                )}
+                {sub.status !== 'RESILIE' && (
+                  <Button onClick={handleActivate} disabled={activating}>
+                    {activating ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : <Icon name="smartphone" size={16} />}
+                    {t('pro.subscription.payMobileMoney')}
+                  </Button>
+                )}
+                {sub.status === 'ACTIF' && (
+                  <Button variant="outline" onClick={() => setCancelModalOpen(true)}>
+                    {t('pro.subscription.cancelCta')}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="w-full flex-none rounded-xl border border-border-subtle bg-surface-sunken p-4.5 lg:w-72">
+              <div className="font-mono text-[10px] font-medium tracking-widest text-ink-muted uppercase">{t('pro.subscription.details')}</div>
+              <div className="mt-3.5 flex flex-col gap-3">
+                {rows.map((r) => (
+                  <div key={r.label} className="flex items-baseline justify-between gap-3.5">
+                    <span className="text-caption text-ink-muted">{r.label}</span>
+                    <span className="text-right text-body-sm font-semibold text-ink-strong">{r.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {plans.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => setSelectedPlan(p.key)}
+              className={cn(
+                'relative rounded-2xl border p-5 text-left shadow-sm transition-colors',
+                selectedPlan === p.key ? 'border-rose-500 bg-surface-brand-soft' : 'border-border-subtle bg-surface-card hover:border-border-brand',
+              )}
+            >
+              {p.badge && (
+                <span className="absolute -top-2.5 right-4.5 rounded-pill bg-gradient-brand px-3 py-1 font-mono text-caption font-semibold text-white">
+                  {p.badge}
+                </span>
+              )}
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-display text-body font-semibold text-ink-strong">{p.name}</span>
+                <span
+                  className={cn(
+                    'grid size-5 place-items-center rounded-pill border',
+                    selectedPlan === p.key ? 'border-rose-500 bg-rose-500 text-white' : 'border-border-subtle text-transparent',
+                  )}
+                >
+                  <Icon name="check" size={12} />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">{p.price}</span>
+                <span className="text-caption text-ink-muted">{p.per}</span>
+              </div>
+              <div className={cn('mt-1 font-mono text-caption', p.badge ? 'text-rose-500' : 'text-ink-muted')}>{p.note}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm">
+          <div className="border-b border-border-subtle px-4.5 py-3.5 font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
+            {t('pro.subscription.history')}
+          </div>
+          {payments && payments.length > 0 ? (
+            payments.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-3.5 border-b border-border-subtle px-4.5 py-3.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-sunken text-ink-muted">
+                  <Icon name="smartphone" size={16} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-body-sm font-semibold text-ink-strong">{p.periodLabel}</div>
+                  <div className="font-mono text-caption text-ink-muted">
+                    {formatDate(p.attemptedAt, i18n.language)} · {t('pro.subscription.payMobileMoney')}
+                  </div>
+                </div>
+                <span className="shrink-0 text-body-sm font-semibold text-ink-strong">{formatFcfa(p.amountXaf)}</span>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-pill px-2.5 py-1 text-caption font-semibold',
+                    p.status === 'PAYE' ? 'bg-status-success-bg text-status-success-fg' : 'bg-status-danger-bg text-status-danger-fg',
+                  )}
+                >
+                  {t(`pro.subscription.paymentStatus.${p.status}`)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadReceipt(p)}
+                  aria-label={t('pro.subscription.receipt')}
+                  className="grid size-8.5 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+                >
+                  <Icon name="download" size={15} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="flex flex-col items-center gap-2.5 px-6 py-10 text-center">
+              <span className="grid size-11 place-items-center rounded-xl bg-surface-sunken text-ink-muted">
+                <Icon name="receipt" size={20} />
+              </span>
+              <div className="text-body font-semibold text-ink-strong">{t('pro.subscription.historyEmpty.title')}</div>
+              <p className="max-w-[40ch] text-body-sm text-ink-muted">{t('pro.subscription.historyEmpty.body')}</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <CancelSubscriptionModal
+        open={cancelModalOpen}
+        accessEndsAtLabel={sub.currentPeriodEnd ? formatDate(sub.currentPeriodEnd, i18n.language) : ''}
+        submitting={cancelSubmitting}
+        onOpenChange={setCancelModalOpen}
+        onConfirm={handleCancelConfirm}
+      />
+
+      {toast && (
+        <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-5">
+          <div className="flex items-start gap-3 rounded-2xl border border-border-subtle bg-surface-card px-4.5 py-3.5 shadow-xl">
+            <span
+              className={cn(
+                'grid size-8 shrink-0 place-items-center rounded-pill',
+                toast.icon === 'alert-circle' ? 'bg-status-danger-bg text-status-danger-fg' : 'bg-surface-brand-soft text-rose-500',
+              )}
+            >
+              <Icon name={toast.icon} size={16} />
+            </span>
+            <div>
+              <div className="text-body-sm font-semibold text-ink-strong">{toast.title}</div>
+              <div className="text-caption text-ink-muted">{toast.body}</div>
+            </div>
+          </div>
+        </div>
+      )}
+    </ProLayout>
+  )
+}

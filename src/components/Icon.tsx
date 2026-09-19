@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -19,6 +20,8 @@ import {
   Clock,
   Cookie,
   CreditCard,
+  Database,
+  Download,
   Droplets,
   Eye,
   EyeOff,
@@ -54,6 +57,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Receipt,
   RotateCcw,
   RotateCw,
   Scissors,
@@ -148,6 +152,7 @@ function Linkedin(props: LucideProps) {
 // names as strings.
 const registry = {
   'alert-circle': AlertCircle,
+  'alert-triangle': AlertTriangle,
   'arrow-left': ArrowLeft,
   'arrow-right': ArrowRight,
   'arrow-up-right': ArrowUpRight,
@@ -167,6 +172,8 @@ const registry = {
   clock: Clock,
   cookie: Cookie,
   'credit-card': CreditCard,
+  database: Database,
+  download: Download,
   droplets: Droplets,
   eye: Eye,
   'eye-off': EyeOff,
@@ -205,6 +212,7 @@ const registry = {
   pencil: Pencil,
   phone: Phone,
   plus: Plus,
+  receipt: Receipt,
   'rotate-ccw': RotateCcw,
   'rotate-cw': RotateCw,
   scissors: Scissors,
