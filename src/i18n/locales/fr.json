@@ -520,6 +520,7 @@
   "pro": {
     "badge": "pro",
     "area": "Espace entreprise",
+    "navOverview": "Vue d'ensemble",
     "navRequests": "Demandes",
     "navServices": "Services",
     "navSchedule": "Planning",
@@ -638,6 +639,31 @@
         "holidayWarningBody_one": "{{count}} rendez-vous confirmé existe déjà sur cette période — prévenez votre client.",
         "holidayWarningBody_other": "{{count}} rendez-vous confirmés existent déjà sur cette période — prévenez vos clients.",
         "holidayDeleted": { "title": "Congé supprimé.", "body": "Les créneaux de la période redeviennent réservables." }
+      }
+    },
+    "overview": {
+      "title": "Vue d'ensemble",
+      "kpis": {
+        "today": { "label": "Aujourd'hui", "sub": "RDV confirmés" },
+        "pending": { "label": "En attente", "sub": "à traiter" },
+        "week": { "label": "Cette semaine", "sub": "réservations" },
+        "fillRate": { "label": "Remplissage", "sub": "des créneaux" }
+      },
+      "pendingBanner_one": "{{count}} demande attend votre réponse.",
+      "pendingBanner_other": "{{count}} demandes attendent votre réponse.",
+      "seeRequests": "Traiter les demandes",
+      "dayView": "Jour",
+      "weekView": "Semaine",
+      "freeSlot": "Libre",
+      "markNoShow": "Absence client",
+      "noShowDone": "Absence notée",
+      "call": "Appeler",
+      "prev": "Précédent",
+      "next": "Suivant",
+      "weekOf": "Sem. du {{date}}",
+      "closedDay": "Fermé ce jour-là.",
+      "toasts": {
+        "noShowMarked": { "title": "Absence enregistrée.", "body": "Le rendez-vous passe en statut « Non honoré »." }
       }
     }
   }

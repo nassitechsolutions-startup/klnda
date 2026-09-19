@@ -9,10 +9,11 @@ import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 
-// Only "Demandes", "Services" and "Planning" are real nav destinations for now (the other
-// sections — vue d'ensemble, abonnement, profil — have no backend/screen yet), so the sidebar
-// only lists what actually exists rather than linking to pages that don't.
+// Only "Vue d'ensemble", "Demandes", "Services" and "Planning" are real nav destinations for now
+// (abonnement and profil have no backend/screen yet), so the sidebar only lists what actually
+// exists rather than linking to pages that don't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
+  { to: '/pro/vue-ensemble', icon: 'layout-dashboard', labelKey: 'pro.navOverview' },
   { to: '/pro/demandes', icon: 'inbox', labelKey: 'pro.navRequests' },
   { to: '/pro/services', icon: 'sparkles', labelKey: 'pro.navServices' },
   { to: '/pro/horaires', icon: 'calendar-days', labelKey: 'pro.navSchedule' },
