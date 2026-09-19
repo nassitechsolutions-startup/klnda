@@ -39,7 +39,7 @@ export function BusinessHero({
           <p className="mt-5 max-w-[44ch] text-body-lg text-ink-muted">{t('businesses.sub')}</p>
           <div className="mt-7.5 flex flex-wrap gap-2.5">
             <Button asChild size="lg">
-              <a href="/connexion">{t('landing.pro.cta')}</a>
+              <a href="/inscription?type=pro">{t('landing.pro.cta')}</a>
             </Button>
             <Button asChild variant="outline" size="lg">
               <a href="#tarifs">

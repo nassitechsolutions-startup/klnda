@@ -2,8 +2,15 @@ import { apiFetch } from '@/lib/api'
 
 // One thin function per server/src/routes/auth.ts endpoint — no logic here beyond the request
 // shape, so AuthPage stays the only place that decides what a response means for the UI.
-export function signup(body: { fullName: string; email: string; password: string; passwordConfirm: string; cguAccepted: boolean }) {
-  return apiFetch<{ nextStep: 'complete-profile' }>('/api/auth/signup', { method: 'POST', body: JSON.stringify(body) })
+export function signup(body: {
+  fullName: string
+  email: string
+  password: string
+  passwordConfirm: string
+  cguAccepted: boolean
+  role?: 'client' | 'business_owner'
+}) {
+  return apiFetch<{ nextStep: 'complete-profile' | 'done' }>('/api/auth/signup', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export function login(body: { email: string; password: string }) {

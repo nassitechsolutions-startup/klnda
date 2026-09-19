@@ -21,7 +21,7 @@ export function FinalCta() {
           <p className="mt-3.5 text-body-lg text-white/70">{t('businesses.endBody')}</p>
         </div>
         <Button asChild size="lg" className="relative shrink-0 shadow-brand">
-          <a href="/connexion">{t('landing.pro.cta')}</a>
+          <a href="/inscription?type=pro">{t('landing.pro.cta')}</a>
         </Button>
       </div>
     </section>

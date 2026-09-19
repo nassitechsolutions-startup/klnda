@@ -40,14 +40,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderAuthPage(initialScreen: 'login' | 'signup' = 'login') {
+function renderAuthPage(initialScreen: 'login' | 'signup' = 'login', initialPath = '/connexion') {
   return render(
     <ThemeProvider>
       <SessionProvider>
-        <MemoryRouter initialEntries={['/connexion']}>
+        <MemoryRouter initialEntries={[initialPath]}>
           <Routes>
             <Route path="/connexion" element={<AuthPage initialScreen={initialScreen} />} />
+            <Route path="/inscription" element={<AuthPage initialScreen={initialScreen} />} />
             <Route path="/" element={<div>Accueil</div>} />
+            <Route path="/onboarding-entreprise" element={<div>Onboarding entreprise</div>} />
           </Routes>
         </MemoryRouter>
       </SessionProvider>
@@ -191,6 +193,31 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Vérifier' }))
 
     expect(await screen.findByText("C'est bon.")).toBeInTheDocument()
+  })
+
+  it('sends role=business_owner and redirects to onboarding for a pro signup (?type=pro)', async () => {
+    const user = userEvent.setup()
+    const signupSpy = vi.fn(() => jsonResponse(201, { nextStep: 'done' }))
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/auth/signup': signupSpy,
+        '/api/me': () =>
+          jsonResponse(200, { id: 'u1', role: 'business_owner', fullName: 'Chantal Mballa', email: 'chantal@saloneclat.cm', phoneVerifiedAt: null }),
+      }),
+    )
+    renderAuthPage('signup', '/inscription?type=pro')
+
+    await user.type(screen.getByLabelText('Nom complet'), 'Chantal Mballa')
+    await user.type(screen.getByLabelText('Email'), 'chantal@saloneclat.cm')
+    await user.type(screen.getByLabelText('Mot de passe'), 'password123')
+    await user.type(screen.getByLabelText('Confirmer le mot de passe'), 'password123')
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Créer mon compte' }))
+
+    // The redirect fires after AuthPage's own REDIRECT_DELAY_MS (1200ms) success pause.
+    expect(await screen.findByText('Onboarding entreprise', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(signupSpy).toHaveBeenCalledWith(expect.objectContaining({ role: 'business_owner' }))
   })
 
   it('shows an explicit message for the not-yet-available Google sign-in, without calling the API', async () => {

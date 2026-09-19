@@ -1,31 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
+import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
+import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
 import { cn } from '@/lib/utils'
 import { DocumentUploadCard } from './components/DocumentUploadCard'
 import { OnboardingStepper } from './components/OnboardingStepper'
-import { BUSINESS_CATEGORIES, BUSINESS_CITIES } from './lib/categories'
+import { getCategories, type BusinessCategory } from './lib/categoriesApi'
+import { BUSINESS_CITIES } from './lib/categories'
+import { fileToDataUrl, submitOnboarding } from './lib/onboardingApi'
 import { formatFileSize, validateDocumentFile, validateRequired } from './lib/validation'
 
 type Step = 1 | 2 | 3
 type FieldName = 'name' | 'category' | 'phone' | 'address' | 'area' | 'city' | 'email'
 
-// Frontend-only simulation of network latency until the real API and file storage land.
-const SUBMIT_DELAY_MS = 400
-
 // Business onboarding — spec §9.0: info, KYC documents (RCCM + NIU only), then a summary before
-// submission. Reached after a pro account is created (§6); this PR builds the wizard itself, not
-// that account-creation entry point (out of scope, tracked separately).
+// submission. Reached after a pro account is created (§6, now a business_owner signup via
+// /inscription?type=pro — see AuthPage).
 export function OnboardingPage() {
   const { t, i18n } = useTranslation()
+  const location = useLocation()
+  const session = useSession()
   const { theme, toggleTheme } = useTheme()
 
   const [step, setStep] = useState<Step>(1)
@@ -46,11 +49,17 @@ export function OnboardingPage() {
   const [niuFile, setNiuFile] = useState<File | null>(null)
   const [docError, setDocError] = useState<string>()
   const [fileErrors, setFileErrors] = useState<{ rccm?: string; niu?: string }>({})
+  const [serverError, setServerError] = useState<string>()
+
+  const [categories, setCategories] = useState<BusinessCategory[]>([])
+  useEffect(() => {
+    getCategories()
+      .then((result) => setCategories(result.categories))
+      .catch(() => undefined)
+  }, [])
 
   const timeouts = useRef<number[]>([])
   useEffect(() => () => timeouts.current.forEach((id) => window.clearTimeout(id)), [])
-
-  const categories = BUSINESS_CATEGORIES[i18n.language === 'en' ? 'en' : 'fr']
 
   const fieldErrors = useMemo(() => {
     const errors: Partial<Record<FieldName, string>> = {}
@@ -85,7 +94,14 @@ export function OnboardingPage() {
     else setNiuFile(file)
   }
 
-  function handleNext() {
+  function describeSubmitError(err: unknown): string {
+    if (err instanceof ApiRequestError && (err.code === 'REQUIRED' || err.code === 'INVALID' || err.code === 'INVALID_TYPE' || err.code === 'TOO_LARGE')) {
+      return t('onboarding.errors.submitInvalid')
+    }
+    return t('onboarding.errors.submitGeneric')
+  }
+
+  async function handleNext() {
     if (step === 1) {
       if (Object.keys(fieldErrors).length > 0) {
         setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
@@ -102,13 +118,33 @@ export function OnboardingPage() {
       setStep(3)
       return
     }
+    if (!rccmFile || !niuFile) return
+    setServerError(undefined)
     setSubmitting(true)
-    timeouts.current.push(
-      window.setTimeout(() => {
-        setSubmitting(false)
-        setSubmitted(true)
-      }, SUBMIT_DELAY_MS),
-    )
+    try {
+      const [logoDataUrl, rccmDataUrl, niuDataUrl] = await Promise.all([
+        logoFile ? fileToDataUrl(logoFile) : Promise.resolve(null),
+        fileToDataUrl(rccmFile),
+        fileToDataUrl(niuFile),
+      ])
+      await submitOnboarding({
+        name: name.trim(),
+        categorySlug: category,
+        phone,
+        address: address.trim(),
+        area: area.trim(),
+        city,
+        email: email.trim(),
+        logo: logoDataUrl && logoFile ? { dataUrl: logoDataUrl, mimeType: logoFile.type } : null,
+        rccm: { dataUrl: rccmDataUrl, mimeType: rccmFile.type },
+        niu: { dataUrl: niuDataUrl, mimeType: niuFile.type },
+      })
+      setSubmitted(true)
+    } catch (err) {
+      setServerError(describeSubmitError(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function handleBack() {
@@ -121,9 +157,10 @@ export function OnboardingPage() {
   const stepSub = t(`onboarding.screens.step${step}.sub`)
   const nextLabel = step === 3 ? t('onboarding.submit') : t('onboarding.next')
 
+  const categoryName = categories.find((c) => c.slug === category)
   const recap: { label: string; value: string }[] = [
     { label: t('onboarding.fields.name'), value: name },
-    { label: t('onboarding.fields.category'), value: category },
+    { label: t('onboarding.fields.category'), value: categoryName ? (i18n.language === 'en' ? categoryName.nameEn : categoryName.nameFr) : category },
     { label: t('onboarding.fields.phone'), value: phone },
     { label: t('onboarding.fields.address'), value: address },
     { label: t('onboarding.fields.area'), value: area },
@@ -136,6 +173,16 @@ export function OnboardingPage() {
     { icon: 'settings', tone: 'muted', text: t('onboarding.done.item2') },
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
+
+  if (session.loading) return null
+  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
+  if (session.user.role !== 'business_owner') {
+    return (
+      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
+        <p className="text-ink-muted">{t('onboarding.unauthorized')}</p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
@@ -244,8 +291,8 @@ export function OnboardingPage() {
                   >
                     <option value="">{t('onboarding.fields.selectPlaceholder')}</option>
                     {categories.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
+                      <option key={c.slug} value={c.slug}>
+                        {i18n.language === 'en' ? c.nameEn : c.nameFr}
                       </option>
                     ))}
                   </IconSelect>
@@ -421,6 +468,13 @@ export function OnboardingPage() {
                 <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-rose-500" />
                 <span>{t('onboarding.reviewNote')}</span>
               </div>
+
+              {serverError && (
+                <div className="flex items-center gap-2 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
+                  <Icon name="alert-circle" size={15} className="shrink-0" />
+                  {serverError}
+                </div>
+              )}
             </div>
           )}
 
@@ -465,7 +519,7 @@ export function OnboardingPage() {
 
             <div className="mt-5.5 flex flex-wrap gap-2.5">
               <Button asChild size="lg">
-                <Link to="/espace-pro">
+                <Link to="/pro">
                   <Icon name="arrow-right" size={16} />
                   {t('onboarding.doneCta')}
                 </Link>
