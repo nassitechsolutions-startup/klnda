@@ -1,11 +1,20 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
-import { timeToMinutes } from '../lib/availability.js'
+import { minutesToTime, timeToMinutes } from '../lib/availability.js'
 import { computeAvailabilityDays, isSlotStillAvailable, isWritable, loadOwnedBusiness, type BusinessRow } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser, type SessionUser } from '../lib/sessions.js'
-import { addDays, isValidDateKey, localPartsToUtc, offsetMinutesForTimezone, pgDateToKey, todayDateKey } from '../lib/timezone.js'
+import {
+  addDays,
+  isValidDateKey,
+  localPartsToUtc,
+  offsetMinutesForTimezone,
+  pgDateToKey,
+  todayDateKey,
+  utcToLocalParts,
+  weekdayMondayFirst,
+} from '../lib/timezone.js'
 import { declineAppointmentBodySchema, hoursBodySchema, proposeAppointmentBodySchema, upsertClosureBodySchema, upsertServiceBodySchema } from '../lib/validation.js'
 
 const DEFAULT_AVAILABILITY_DAYS = 5
@@ -113,6 +122,181 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
     ])
     return result.rows[0]
   }
+
+  // Mirrors the mockup's fixed hourly GRID ('08:00'..'17:00' skipping '12:00'), but computed from
+  // the business's own hours for the day in question instead of a hardcoded list, and skipping
+  // whichever hour(s) the lunch break actually falls in.
+  function buildHourlyRows(opensAtMinutes: number, closesAtMinutes: number, lunchStartMinutes: number, lunchEndMinutes: number): number[] {
+    const rows: number[] = []
+    for (let t = Math.floor(opensAtMinutes / 60) * 60; t < closesAtMinutes; t += 60) {
+      if (t < lunchStartMinutes || t >= lunchEndMinutes) rows.push(t)
+    }
+    return rows
+  }
+
+  // spec §12/§13.1: "RDV aujourd'hui, demandes en attente, réservations de la semaine, taux de
+  // remplissage" — the week is Monday-first (weekdayMondayFirst), matching business_hours.weekday.
+  fastify.get('/overview', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { business } = await requirePro(request)
+    const offsetMinutes = offsetMinutesForTimezone(business.timezone)
+    const today = todayDateKey(offsetMinutes)
+    const weekStart = addDays(today, -weekdayMondayFirst(today))
+    const weekEnd = addDays(weekStart, 6)
+
+    const todayStart = localPartsToUtc(today, 0, offsetMinutes)
+    const todayEnd = localPartsToUtc(addDays(today, 1), 0, offsetMinutes)
+    const weekStartUtc = localPartsToUtc(weekStart, 0, offsetMinutes)
+    const weekEndUtc = localPartsToUtc(addDays(weekEnd, 1), 0, offsetMinutes)
+
+    const [todayResult, pendingResult, weekBookingsResult, weekMinutesResult, hoursResult, closuresResult] = await Promise.all([
+      db.query<{ count: string }>(
+        `SELECT count(*) FROM appointments WHERE business_id = $1 AND status = 'CONFIRME' AND starts_at >= $2 AND starts_at < $3`,
+        [business.id, todayStart, todayEnd],
+      ),
+      db.query<{ count: string }>(`SELECT count(*) FROM appointments WHERE business_id = $1 AND status = 'EN_ATTENTE'`, [business.id]),
+      db.query<{ count: string }>(
+        `SELECT count(*) FROM appointments WHERE business_id = $1 AND status NOT IN ('REFUSE', 'ANNULE') AND starts_at >= $2 AND starts_at < $3`,
+        [business.id, weekStartUtc, weekEndUtc],
+      ),
+      db.query<{ total: string }>(
+        `SELECT coalesce(sum(duration_minutes), 0) AS total FROM appointments
+         WHERE business_id = $1 AND status IN ('EN_ATTENTE', 'CONFIRME', 'MODIFIE') AND starts_at >= $2 AND starts_at < $3`,
+        [business.id, weekStartUtc, weekEndUtc],
+      ),
+      db.query<{ weekday: number; is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
+        'SELECT weekday, is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1',
+        [business.id],
+      ),
+      db.query<{ starts_on: Date; ends_on: Date }>(
+        'SELECT starts_on, ends_on FROM business_closures WHERE business_id = $1 AND starts_on <= $3 AND ends_on >= $2',
+        [business.id, weekStart, weekEnd],
+      ),
+    ])
+
+    const hoursByWeekday = new Map(hoursResult.rows.map((h) => [h.weekday, h]))
+    const closures = closuresResult.rows.map((c) => ({ startsOn: pgDateToKey(c.starts_on), endsOn: pgDateToKey(c.ends_on) }))
+    const lunchMinutes = Math.max(0, timeToMinutes(business.lunch_end) - timeToMinutes(business.lunch_start))
+
+    let openMinutes = 0
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(weekStart, i)
+      const hours = hoursByWeekday.get(weekdayMondayFirst(date))
+      if (!hours || hours.is_closed || !hours.opens_at || !hours.closes_at) continue
+      if (closures.some((c) => c.startsOn <= date && c.endsOn >= date)) continue
+      openMinutes += Math.max(0, timeToMinutes(hours.closes_at) - timeToMinutes(hours.opens_at) - lunchMinutes)
+    }
+
+    const bookedMinutes = Number(weekMinutesResult.rows[0]?.total ?? 0)
+    const fillRatePercent = openMinutes > 0 ? Math.round((bookedMinutes / openMinutes) * 100) : 0
+
+    reply.send({
+      todayConfirmedCount: Number(todayResult.rows[0]?.count ?? 0),
+      pendingCount: Number(pendingResult.rows[0]?.count ?? 0),
+      weekBookingsCount: Number(weekBookingsResult.rows[0]?.count ?? 0),
+      fillRatePercent,
+    })
+  })
+
+  // Backs the day/week agenda (spec §12): a fixed hourly grid per day, each row listing whichever
+  // appointments start inside that hour — the same visual shape as the mockup's day/week views,
+  // just built from the business's real hours instead of a hardcoded grid.
+  fastify.get(
+    '/agenda',
+    async (request: FastifyRequest<{ Querystring: { view?: string; date?: string } }>, reply: FastifyReply) => {
+      const { business } = await requirePro(request)
+      const offsetMinutes = offsetMinutesForTimezone(business.timezone)
+      const view = request.query.view === 'week' ? 'week' : 'day'
+      const date = request.query.date ?? todayDateKey(offsetMinutes)
+      if (!isValidDateKey(date)) throw Errors.validation('date', 'INVALID_DATE')
+
+      const lunchStartMinutes = timeToMinutes(business.lunch_start)
+      const lunchEndMinutes = timeToMinutes(business.lunch_end)
+
+      const hoursResult = await db.query<{ weekday: number; is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
+        'SELECT weekday, is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1',
+        [business.id],
+      )
+      const hoursByWeekday = new Map(hoursResult.rows.map((h) => [h.weekday, h]))
+
+      if (view === 'day') {
+        const hours = hoursByWeekday.get(weekdayMondayFirst(date))
+        if (!hours || hours.is_closed || !hours.opens_at || !hours.closes_at) {
+          reply.send({ view: 'day', date, isClosed: true, rows: [] })
+          return
+        }
+
+        const dayStart = localPartsToUtc(date, 0, offsetMinutes)
+        const dayEnd = localPartsToUtc(addDays(date, 1), 0, offsetMinutes)
+        const apptResult = await db.query<AppointmentRow>(
+          `SELECT ${APPOINTMENT_COLUMNS} FROM appointments
+           WHERE business_id = $1 AND status NOT IN ('REFUSE', 'ANNULE') AND starts_at < $3 AND ends_at > $2
+           ORDER BY starts_at`,
+          [business.id, dayStart, dayEnd],
+        )
+
+        const rows = buildHourlyRows(timeToMinutes(hours.opens_at), timeToMinutes(hours.closes_at), lunchStartMinutes, lunchEndMinutes).map(
+          (rowStart) => ({
+            time: minutesToTime(rowStart),
+            appointments: apptResult.rows
+              .filter((a) => {
+                const { minutesOfDay } = utcToLocalParts(a.starts_at, offsetMinutes)
+                return minutesOfDay >= rowStart && minutesOfDay < rowStart + 60
+              })
+              .map(serializeAppointment),
+          }),
+        )
+        reply.send({ view: 'day', date, isClosed: false, rows })
+        return
+      }
+
+      const weekStart = addDays(date, -weekdayMondayFirst(date))
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const d = addDays(weekStart, i)
+        const weekday = weekdayMondayFirst(d)
+        const hours = hoursByWeekday.get(weekday)
+        return { date: d, weekday, isClosed: !hours || hours.is_closed || !hours.opens_at || !hours.closes_at }
+      })
+
+      const weekStartUtc = localPartsToUtc(weekStart, 0, offsetMinutes)
+      const weekEndUtc = localPartsToUtc(addDays(weekStart, 7), 0, offsetMinutes)
+      const apptResult = await db.query<AppointmentRow>(
+        `SELECT ${APPOINTMENT_COLUMNS} FROM appointments
+         WHERE business_id = $1 AND status NOT IN ('REFUSE', 'ANNULE') AND starts_at < $3 AND ends_at > $2
+         ORDER BY starts_at`,
+        [business.id, weekStartUtc, weekEndUtc],
+      )
+
+      const apptsByDate = new Map<string, { minutesOfDay: number; row: AppointmentRow }[]>()
+      for (const row of apptResult.rows) {
+        const { dateKey, minutesOfDay } = utcToLocalParts(row.starts_at, offsetMinutes)
+        const list = apptsByDate.get(dateKey) ?? []
+        list.push({ minutesOfDay, row })
+        apptsByDate.set(dateKey, list)
+      }
+
+      const openDays = days.filter((d) => !d.isClosed)
+      const rowTimes = openDays.length
+        ? buildHourlyRows(
+            Math.min(...openDays.map((d) => timeToMinutes(hoursByWeekday.get(d.weekday)!.opens_at!))),
+            Math.max(...openDays.map((d) => timeToMinutes(hoursByWeekday.get(d.weekday)!.closes_at!))),
+            lunchStartMinutes,
+            lunchEndMinutes,
+          )
+        : []
+
+      const rows = rowTimes.map((rowStart) => ({
+        time: minutesToTime(rowStart),
+        cells: days.map((d) => ({
+          date: d.date,
+          appointments: (apptsByDate.get(d.date) ?? [])
+            .filter((x) => x.minutesOfDay >= rowStart && x.minutesOfDay < rowStart + 60)
+            .map((x) => serializeAppointment(x.row)),
+        })),
+      }))
+
+      reply.send({ view: 'week', weekStart, days, rows })
+    },
+  )
 
   // spec §8.1: a service is visible on the public page the moment it's created — no draft state.
   fastify.get('/services', async (request: FastifyRequest, reply: FastifyReply) => {
