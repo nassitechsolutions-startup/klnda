@@ -13,7 +13,7 @@ export const FIXTURE_PASSWORD = 'password123'
 // Drives a real signup, then fast-forwards phone verification directly in the DB rather than
 // walking the OTP flow — the endpoints under test here don't care how phone_verified_at got set,
 // only that a real session exists for a client who has one (klnda-spec.md §17 #34/#40).
-export async function createVerifiedClientSession(app: FastifyInstance): Promise<{ cookie: string; email: string; fullName: string }> {
+export async function createVerifiedClientSession(app: FastifyInstance): Promise<{ cookie: string; email: string; fullName: string; id: string }> {
   const email = `client-${unique()}@klnda.test`
   const fullName = 'Client Test'
   const signup = await app.inject({
@@ -23,12 +23,14 @@ export async function createVerifiedClientSession(app: FastifyInstance): Promise
   })
   const cookie = sessionCookieHeader(signup)
 
-  await testDb().query("UPDATE users SET phone_e164 = $1, phone_verified_at = now() WHERE email = $2", [
+  const result = await testDb().query<{ id: string }>("UPDATE users SET phone_e164 = $1, phone_verified_at = now() WHERE email = $2 RETURNING id", [
     `+2376${Math.floor(10000000 + Math.random() * 89999999)}`,
     email,
   ])
+  const id = result.rows[0]?.id
+  if (!id) throw new Error('client update returned no row')
 
-  return { cookie, email, fullName }
+  return { cookie, email, fullName, id }
 }
 
 // A business_owner account with no businesses row yet — the state a fresh pro signup is in

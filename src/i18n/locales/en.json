@@ -587,6 +587,7 @@
     "navOverview": "Overview",
     "navBiz": "Businesses",
     "navSubs": "Subscriptions",
+    "navMod": "Moderation",
     "changePwd": "Change my password",
     "logout": "Log out",
     "unauthorized": "This page is for administrator accounts only.",
@@ -708,6 +709,60 @@
         "relaunched": { "title": "Reminder sent.", "body": "SMS + email with the Mobile Money payment link." },
         "cut": { "title": "Access cut.", "body": "The pro workspace is read-only until payment." }
       }
+    },
+    "moderation": {
+      "title": "Moderation",
+      "searchPlaceholder": "Search an account, email, phone…",
+      "searchPrompt": "Search for an account to get started.",
+      "typeLabels": { "business": "Business", "client": "Client" },
+      "suspend": "Suspend",
+      "ban": "Ban",
+      "doneLabel": "account removed",
+      "empty": { "title": "No account found", "body": "Check the spelling or search by phone number." },
+      "logTitle": "Moderation log",
+      "logVerbs": {
+        "validate": "approved",
+        "reject": "rejected",
+        "suspend": "suspended",
+        "ban": "banned",
+        "cut_access": "cut access for"
+      },
+      "suspendModal": {
+        "title": "Suspend this account",
+        "sub": "The account can no longer make new bookings while the suspension is active.",
+        "motifLabel": "Reason for suspension",
+        "motifPlaceholder": "Briefly explain the decision. It is sent to the account.",
+        "motifRequired": "A reason is required — it is sent to the account.",
+        "cta": "Suspend",
+        "cancel": "Cancel",
+        "durationLabel": "Suspension length",
+        "d7": "7 days",
+        "d30": "30 days",
+        "dInf": "Until review"
+      },
+      "banModal": {
+        "title": "Ban this account",
+        "warn": "The account is removed from the platform and cannot be restored.",
+        "effectsBusiness": [
+          "Upcoming bookings are cancelled and clients notified.",
+          "The public page and booking link return a 404.",
+          "Pending Mobile Money refunds must be handled manually."
+        ],
+        "effectsClient": [
+          "Their upcoming bookings are cancelled and the businesses involved notified.",
+          "The account is removed from the platform and cannot be restored."
+        ],
+        "typeLabel": "Type BAN to confirm",
+        "word": "BAN",
+        "wordError": "The word does not match.",
+        "cta": "Ban",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "suspended": { "title": "Account suspended.", "body": "Bookings are blocked for the length of the suspension." },
+        "banned": { "title": "Account banned.", "body": "Permanent removal recorded in the log." }
+      },
+      "errors": { "generic": "Something went wrong. Please try again." }
     },
     "overview": {
       "title": "Overview",
