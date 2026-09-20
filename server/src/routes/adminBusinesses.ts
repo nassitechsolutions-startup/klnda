@@ -63,7 +63,7 @@ function serializeListRow(row: BusinessListRow) {
 async function logModerationAction(
   db: Queryable,
   actorUserId: string,
-  action: 'validate' | 'reject' | 'suspend',
+  action: 'validate' | 'reject' | 'suspend' | 'ban',
   businessId: string,
   businessName: string,
   reason: string | null,
@@ -238,5 +238,45 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     await logModerationAction(db, admin.id, 'suspend', business.id, business.legal_name, body.reason.trim(), { duration: body.duration })
 
     reply.send({ id: business.id, kycStatus: 'SUSPENDU' })
+  })
+
+  // spec §9.6: irreversible. The typed BANNIR/BAN confirmation is a client-side speed bump, not
+  // a security control (same philosophy as the pro side's own RESILIER confirmation) — no body
+  // to validate here, requireAdmin is what actually authorizes this.
+  // 1. upcoming appointments cancelled (§9.6 #1) — clients aren't actually notified yet, no
+  //    notification system exists in this codebase to send that with.
+  // 2. public page / booking link 404 — already automatic: loadVisibleBusiness/loadOwnedBusiness
+  //    both gate on banned_at IS NULL, no extra code needed here.
+  // 3. pending Mobile Money refunds "must be handled manually" (§9.6 #3) — there's no finance
+  //    task system to produce a real task in, so this moderation_log entry (which the admin UI's
+  //    own journal already surfaces) is the manual-review trail for now.
+  fastify.post('/:id/ban', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const result = await db.query<{ id: string; legal_name: string; kyc_status: KycStatus }>(
+      'SELECT id, legal_name, kyc_status FROM businesses WHERE id = $1 AND deleted_at IS NULL',
+      [request.params.id],
+    )
+    const business = result.rows[0]
+    if (!business) throw Errors.notFound()
+    if (business.kyc_status === 'BANNI') throw Errors.invalidTransition()
+
+    await db.query(
+      `UPDATE businesses SET kyc_status = 'BANNI', banned_at = now(), kyc_reviewed_at = now(), kyc_reviewed_by = $1, updated_at = now()
+       WHERE id = $2`,
+      [admin.id, business.id],
+    )
+    await db.query(
+      `WITH cancelled AS (
+         UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'admin'
+         WHERE business_id = $1 AND status IN ('EN_ATTENTE','CONFIRME','MODIFIE') AND starts_at > now()
+         RETURNING id
+       )
+       INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, to_status, reason)
+       SELECT id, 'admin', $2, 'ANNULE', 'Entreprise bannie' FROM cancelled`,
+      [business.id, admin.id],
+    )
+    await logModerationAction(db, admin.id, 'ban', business.id, business.legal_name, null)
+
+    reply.send({ id: business.id, kycStatus: 'BANNI' })
   })
 }
