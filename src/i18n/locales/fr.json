@@ -593,6 +593,7 @@
     "navOverview": "Vue d'ensemble",
     "navBiz": "Entreprises",
     "navSubs": "Abonnements",
+    "navMod": "Modération",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
     "unauthorized": "Cette page est réservée aux comptes administrateurs.",
@@ -714,6 +715,60 @@
         "relaunched": { "title": "Relance envoyée.", "body": "SMS + e-mail avec le lien de paiement Mobile Money." },
         "cut": { "title": "Accès coupé.", "body": "L'espace pro est en lecture seule jusqu'au paiement." }
       }
+    },
+    "moderation": {
+      "title": "Modération",
+      "searchPlaceholder": "Rechercher un compte, un e-mail, un numéro…",
+      "searchPrompt": "Recherchez un compte pour commencer.",
+      "typeLabels": { "business": "Entreprise", "client": "Client" },
+      "suspend": "Suspendre",
+      "ban": "Bannir",
+      "doneLabel": "compte supprimé",
+      "empty": { "title": "Aucun compte trouvé", "body": "Vérifiez l'orthographe ou cherchez par numéro de téléphone." },
+      "logTitle": "Journal des actions",
+      "logVerbs": {
+        "validate": "a validé",
+        "reject": "a rejeté",
+        "suspend": "a suspendu",
+        "ban": "a banni",
+        "cut_access": "a coupé l'accès de"
+      },
+      "suspendModal": {
+        "title": "Suspendre le compte",
+        "sub": "Le compte ne peut plus effectuer de nouvelles réservations tant que la suspension est active.",
+        "motifLabel": "Motif de la suspension",
+        "motifPlaceholder": "Expliquez brièvement la décision. Elle est transmise au compte.",
+        "motifRequired": "Le motif est obligatoire — il est transmis au compte concerné.",
+        "cta": "Suspendre",
+        "cancel": "Annuler",
+        "durationLabel": "Durée de la suspension",
+        "d7": "7 jours",
+        "d30": "30 jours",
+        "dInf": "Jusqu'à révision"
+      },
+      "banModal": {
+        "title": "Bannir le compte",
+        "warn": "Le compte est supprimé de la plateforme et ne peut pas être restauré.",
+        "effectsBusiness": [
+          "Les réservations à venir sont annulées et les clients notifiés.",
+          "La page publique et le lien de réservation renvoient une erreur 404.",
+          "Les remboursements Mobile Money en attente doivent être traités manuellement."
+        ],
+        "effectsClient": [
+          "Ses rendez-vous à venir sont annulés et les entreprises concernées notifiées.",
+          "Le compte est retiré de la plateforme et ne peut pas être restauré."
+        ],
+        "typeLabel": "Tapez BANNIR pour confirmer",
+        "word": "BANNIR",
+        "wordError": "Le mot ne correspond pas.",
+        "cta": "Bannir",
+        "cancel": "Annuler"
+      },
+      "toast": {
+        "suspended": { "title": "Compte suspendu.", "body": "Les réservations sont bloquées pendant la suspension." },
+        "banned": { "title": "Compte banni.", "body": "Suppression définitive enregistrée dans le journal." }
+      },
+      "errors": { "generic": "Une erreur est survenue. Réessayez." }
     },
     "overview": {
       "title": "Vue d'ensemble",

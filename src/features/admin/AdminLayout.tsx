@@ -11,12 +11,13 @@ import { cn } from '@/lib/utils'
 import * as adminBusinessesApi from './lib/adminBusinessesApi'
 import * as adminSubscriptionsApi from './lib/adminSubscriptionsApi'
 
-// Modération and Paramètres have no screen yet, so the sidebar only lists what actually exists
-// rather than linking to pages that don't.
+// Paramètres has no screen yet, so the sidebar only lists what actually exists rather than
+// linking to a page that doesn't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/admin/vue-ensemble', icon: 'layout-dashboard', labelKey: 'admin.navOverview' },
   { to: '/admin/entreprises', icon: 'building-2', labelKey: 'admin.navBiz' },
   { to: '/admin/abonnements', icon: 'credit-card', labelKey: 'admin.navSubs' },
+  { to: '/admin/moderation', icon: 'shield-alert', labelKey: 'admin.navMod' },
 ]
 
 export function AdminLayout({ children }: { children: ReactNode }) {
