@@ -49,21 +49,28 @@ npm run dev     # watches src/, listens on PORT (default 8787)
 
 `GET /health` is a plain liveness check. Auth routes live under `/api/auth/*` (see
 `src/routes/auth.ts`): `signup`, `login`, `complete-profile`, `phone/send-code`,
-`phone/verify-code`, `logout` — the same slice of `docs/klnda-spec.md` §6 that
-`src/features/auth/AuthPage.tsx` covers on the frontend (login, signup, the mandatory phone
-step, OTP). Forgot-password, the admin forced-password-change endpoint, and Google OAuth aren't
-built yet — separate follow-ups, matching how the frontend shipped them as separate PRs.
+`phone/verify-code`, `forgot-password`, `reset-password`, `change-password`, `logout` — the slice
+of `docs/klnda-spec.md` §6 that `src/features/auth/AuthPage.tsx` covers on the frontend. Google
+OAuth isn't built yet, a separate follow-up matching how the frontend shipped each screen as its
+own PR.
 
 Errors are returned as `{ error: { code, field? } }` with stable machine-readable codes (see
 `src/lib/errors.ts`), never localized messages — the frontend already owns every string a user
 sees (`src/i18n/locales/{fr,en}.json`) and maps codes to them itself.
 
-There's no real WhatsApp/SMS provider wired up yet (Meta WhatsApp Business template approval and
-an SMS gateway are both external, unstarted dependencies — see the project roadmap). Locally,
-`ConsoleOtpProvider` logs the OTP code instead of delivering it, and `phone/send-code` echoes it
-back as `devCode` in the response — **only** outside production (`server.ts` refuses to start
-with this provider when `NODE_ENV=production`). Swap in a real provider by implementing
-`OtpProvider` (`src/lib/otp.ts`) and passing it to `buildApp` instead.
+## Outbound messaging
+
+SMS goes out through MboaSMS, WhatsApp and transactional e-mail through Zindua. The clients, the
+WhatsApp-first routing with its automatic SMS fallback, and two documented departures from
+`docs/klnda-spec.md` §15 are described in `src/lib/providers/README.md`. Configuration keys are
+in `.env.example`.
+
+Locally, leave the API keys unset: `ConsoleOtpProvider` then logs the OTP code instead of
+delivering it, `ConsoleEmailProvider` logs the reset link, and `phone/send-code` and
+`forgot-password` echo them back as `devCode` and `devResetUrl` in the response. That happens
+**only** outside production. With `NODE_ENV=production`, `server.ts` refuses to start unless
+`ZINDUA_API_KEY` and `MBOASMS_API_KEY` are both set, rather than silently downgrading to a
+provider that delivers nothing.
 
 ## Tests
 
