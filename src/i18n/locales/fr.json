@@ -594,8 +594,55 @@
     "navBiz": "Entreprises",
     "navSubs": "Abonnements",
     "navMod": "Modération",
+    "navSet": "Paramètres",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
+    "settings": {
+      "title": "Paramètres",
+      "save": "Enregistrer les paramètres",
+      "saving": "Enregistrement…",
+      "reset": "Annuler les modifications",
+      "unsaved": "Modifications non enregistrées.",
+      "tabs": { "general": "Général", "team": "Équipe Admin", "messages": "Messages Contact" },
+      "pricing": {
+        "title": "Tarifs",
+        "hint": "Appliqué à la page publique et à l'espace pro",
+        "comparison": "L'annuel économise {{saved}} sur douze mois, soit {{realPct}} % — la réduction affichée est de {{shownPct}} %.",
+        "fields": {
+          "priceMonthlyXaf": { "label": "Prix mensuel", "hint": "Facturé chaque mois, sans engagement" },
+          "priceYearlyXaf": { "label": "Prix annuel", "hint": "Facturé une fois par an" },
+          "yearlyDiscountPct": { "label": "Réduction annuelle", "hint": "Affichée en badge sur la carte annuelle" }
+        }
+      },
+      "trial": {
+        "title": "Période d'essai",
+        "length": "Durée",
+        "unit": "Unité",
+        "units": { "days": "Jours", "weeks": "Semaines", "months": "Mois" },
+        "preview": "Les nouvelles entreprises disposent de {{length}} {{unit}} d'essai gratuit à compter de la validation de leur dossier."
+      },
+      "contact": {
+        "title": "Infos de contact publiques",
+        "hint": "Affiché sur la page Contact",
+        "fields": { "contactPhone": "Téléphone", "contactEmail": "E-mail", "contactAddress": "Adresse" }
+      },
+      "status": {
+        "title": "Statut de la plateforme",
+        "modes": { "normal": "Normal", "maintenance": "Maintenance" },
+        "badgeNormal": "Site en ligne",
+        "badgeMaintenance": "Site en maintenance",
+        "messageLabel": "Message affiché aux visiteurs",
+        "messagePlaceholder": "Expliquez la raison et l'heure de retour prévue.",
+        "messageHint": "Visible par tous les visiteurs, clients comme professionnels, pendant la maintenance.",
+        "etaLabel": "Retour prévu",
+        "etaPlaceholder": "aujourd'hui 22:00",
+        "previewLabel": "Aperçu de la page publique"
+      },
+      "toasts": {
+        "saveFailed": { "title": "Enregistrement impossible.", "body": "Les paramètres n’ont pas été enregistrés. Réessayez." },
+        "saved": { "title": "Paramètres enregistrés.", "body": "Les nouvelles valeurs sont appliquées côté public." }
+      }
+    },
     "unauthorized": "Cette page est réservée aux comptes administrateurs.",
     "errors": { "generic": "Une erreur est survenue. Réessayez." },
     "businesses": {
