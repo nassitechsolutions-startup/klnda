@@ -6,7 +6,7 @@ import '../../i18n'
 import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
 import { AdminSettingsPage } from './AdminSettingsPage'
-import type { AdminSettings } from './lib/adminSettingsApi'
+import type { AdminAccount, AdminSettings, ContactMessage } from './lib/adminSettingsApi'
 
 type RequestInfo_ = { method: string; body: unknown }
 type RouteHandler = (info: RequestInfo_) => Response
@@ -41,11 +41,39 @@ const SETTINGS: AdminSettings = {
   maintenanceEta: null,
 }
 
+const ADMINS: AdminAccount[] = [
+  { id: 'a1', fullName: 'Celestine Abena', email: 'celestine@klnda.cm', role: 'superadmin', lastLoginAt: '12 juil. 2026' },
+  { id: 'a2', fullName: 'Marthe Eyenga', email: 'marthe@klnda.cm', role: 'admin', lastLoginAt: null },
+]
+
+const MESSAGES: ContactMessage[] = [
+  {
+    id: 'm1',
+    name: 'Aline Mbarga',
+    email: 'aline@exemple.cm',
+    body: 'Bonjour,\nJe ne retrouve plus mon rendez-vous de jeudi.\nMerci.',
+    status: 'new',
+    receivedAt: '14 juil. 2026',
+  },
+  {
+    id: 'm2',
+    name: 'Paul Ntep',
+    email: 'paul@exemple.cm',
+    body: 'Bonjour,\nComment inscrire mon salon ?\nCordialement.',
+    status: 'done',
+    receivedAt: '10 juil. 2026',
+  },
+]
+
 function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<string, RouteHandler> {
   return {
     '/api/me': () => jsonResponse(200, ADMIN),
     '/api/admin/settings': (info) =>
       info.method === 'PUT' ? jsonResponse(200, { ...SETTINGS, ...(info.body as object) }) : jsonResponse(200, SETTINGS),
+    '/api/admin/admins': () => jsonResponse(200, { admins: ADMINS }),
+    '/api/admin/contact-messages': () => jsonResponse(200, { messages: MESSAGES, unreadCount: 1 }),
+    '/api/admin/contact-messages/m1': (info) => jsonResponse(200, { ...MESSAGES[0], status: (info.body as { status: string }).status }),
+    '/api/admin/contact-messages/m2': (info) => jsonResponse(200, { ...MESSAGES[1], status: (info.body as { status: string }).status }),
     ...overrides,
   }
 }
@@ -262,6 +290,279 @@ describe('AdminSettingsPage', () => {
       // have to retype what they just entered.
       expect(await screen.findByText('Enregistrement impossible.')).toBeInTheDocument()
       expect(screen.getByLabelText('Prix mensuel')).toHaveValue('15000')
+    })
+  })
+
+  describe('Équipe Admin tab', () => {
+    async function openTeam(user: ReturnType<typeof userEvent.setup>) {
+      await screen.findByLabelText('Prix mensuel')
+      await user.click(screen.getByRole('tab', { name: /Équipe Admin/ }))
+    }
+
+    it('lists the admins with their role and last sign-in', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByText('Celestine Abena')).toBeInTheDocument()
+      expect(screen.getByText('Superadmin')).toBeInTheDocument()
+      expect(screen.getByText('Marthe Eyenga')).toBeInTheDocument()
+      expect(screen.getByText('2 admins')).toBeInTheDocument()
+    })
+
+    // §6.5: a new admin shows as "jamais connecté" until their first sign-in.
+    it('marks an account that has never signed in', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByText(/jamais connecté/)).toBeInTheDocument()
+    })
+
+    // §6.5: a superadmin cannot be removed from the UI. The control is absent, not disabled.
+    it('offers no remove control for a superadmin', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByRole('button', { name: 'Retirer Marthe Eyenga' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Retirer Celestine Abena' })).not.toBeInTheDocument()
+    })
+
+    it('removes an admin and says the access is revoked immediately', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal('fetch', mockApi(defaultHandlers({ '/api/admin/admins/a2': () => new Response(null, { status: 204 }) })))
+      renderPage()
+      await openTeam(user)
+
+      await user.click(screen.getByRole('button', { name: 'Retirer Marthe Eyenga' }))
+
+      expect(await screen.findByText('Admin retiré.')).toBeInTheDocument()
+      expect(screen.getByText(/révoqué immédiatement/)).toBeInTheDocument()
+      expect(screen.queryByText('Marthe Eyenga')).not.toBeInTheDocument()
+    })
+
+    it('creates an admin from a name, an e-mail and the superadmin code', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(
+        defaultHandlers({
+          '/api/admin/admins': (info) =>
+            info.method === 'POST'
+              ? jsonResponse(200, {
+                  admin: { id: 'a3', fullName: 'Serge Fomba', email: 'serge@klnda.cm', role: 'admin', lastLoginAt: null },
+                })
+              : jsonResponse(200, { admins: ADMINS }),
+        }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      await user.type(screen.getByLabelText(/Code superadmin/), 'KLNDA-2026')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByText('Admin créé.')).toBeInTheDocument()
+      expect(screen.getByText('Serge Fomba')).toBeInTheDocument()
+      const post = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'POST')
+      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
+        fullName: 'Serge Fomba',
+        email: 'serge@klnda.cm',
+        superadminCode: 'KLNDA-2026',
+      })
+    })
+
+    // The three errors of §6.5, checked in that order.
+    it('asks for the name and e-mail before the code', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await openTeam(user)
+
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent("Renseignez le nom et l'e-mail.")
+      expect(fetchMock.mock.calls.some((call) => (call[1] as RequestInit | undefined)?.method === 'POST')).toBe(false)
+    })
+
+    it('refuses to submit without the superadmin code', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Code superadmin requis.')
+      expect(fetchMock.mock.calls.some((call) => (call[1] as RequestInit | undefined)?.method === 'POST')).toBe(false)
+    })
+
+    it('reports a wrong code on the code field', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/admins': (info) =>
+              info.method === 'POST'
+                ? jsonResponse(403, { error: { code: 'SUPERADMIN_CODE_INVALID' } })
+                : jsonResponse(200, { admins: ADMINS }),
+          }),
+        ),
+      )
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      await user.type(screen.getByLabelText(/Code superadmin/), 'MAUVAIS')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Code superadmin incorrect.')
+    })
+
+    // The code is a platform secret (§6.5). It must not sit in the field waiting to be
+    // resubmitted, nor stay on screen after a successful creation.
+    it('clears the code field whatever the outcome', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/admins': (info) =>
+              info.method === 'POST'
+                ? jsonResponse(403, { error: { code: 'SUPERADMIN_CODE_INVALID' } })
+                : jsonResponse(200, { admins: ADMINS }),
+          }),
+        ),
+      )
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      const code = screen.getByLabelText(/Code superadmin/)
+      await user.type(code, 'MAUVAIS')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      await screen.findByRole('alert')
+      expect(code).toHaveValue('')
+    })
+
+    it('masks the superadmin code as it is typed', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByLabelText(/Code superadmin/)).toHaveAttribute('type', 'password')
+    })
+  })
+
+  describe('Messages Contact tab', () => {
+    async function openMessages(user: ReturnType<typeof userEvent.setup>) {
+      await screen.findByLabelText('Prix mensuel')
+      await user.click(screen.getByRole('tab', { name: /Messages Contact/ }))
+    }
+
+    it('badges the unread count on the tab before it is even opened', async () => {
+      renderPage()
+      await screen.findByLabelText('Prix mensuel')
+
+      expect(screen.getByRole('tab', { name: /Messages Contact/ })).toHaveTextContent('1')
+    })
+
+    it('lists the messages with their status and a body preview', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openMessages(user)
+
+      expect(screen.getByText('Aline Mbarga')).toBeInTheDocument()
+      expect(screen.getByText('Je ne retrouve plus mon rendez-vous de jeudi.')).toBeInTheDocument()
+      expect(screen.getByText('Nouveau')).toBeInTheDocument()
+      expect(screen.getByText('Traité')).toBeInTheDocument()
+    })
+
+    it('filters down to the unread messages', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openMessages(user)
+
+      await user.click(screen.getByRole('button', { name: 'Non lus' }))
+
+      expect(screen.getByText('Aline Mbarga')).toBeInTheDocument()
+      expect(screen.queryByText('Paul Ntep')).not.toBeInTheDocument()
+    })
+
+    // §13.3: opening a message moves it from new to read on its own, with no action from the
+    // admin and no confirmation, because they asked to read it rather than to restatus it.
+    it('marks a new message as read simply by opening it', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await openMessages(user)
+
+      await user.click(screen.getByText('Aline Mbarga'))
+
+      await waitFor(() => {
+        const patch = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'PATCH')
+        expect(patch).toBeDefined()
+        expect(JSON.parse((patch![1] as RequestInit).body as string)).toEqual({ status: 'read' })
+      })
+      expect(screen.queryByText('Message mis à jour.')).not.toBeInTheDocument()
+    })
+
+    it('shows the full body and a mailto reply in the detail view', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openMessages(user)
+
+      await user.click(screen.getByText('Aline Mbarga'))
+
+      expect(await screen.findByText(/Je ne retrouve plus mon rendez-vous de jeudi\./)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Répondre par e-mail' })).toHaveAttribute('href', 'mailto:aline@exemple.cm')
+      expect(screen.getByRole('button', { name: 'Retour aux messages' })).toBeInTheDocument()
+    })
+
+    it('marks a message as handled and confirms it', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openMessages(user)
+      await user.click(screen.getByText('Aline Mbarga'))
+
+      await user.click(await screen.findByRole('button', { name: 'Marquer comme traité' }))
+
+      expect(await screen.findByText('Message mis à jour.')).toBeInTheDocument()
+      expect(screen.getByText(/enregistré dans le journal/)).toBeInTheDocument()
+    })
+
+    it('goes back to the list', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await openMessages(user)
+      await user.click(screen.getByText('Aline Mbarga'))
+
+      await user.click(await screen.findByRole('button', { name: 'Retour aux messages' }))
+
+      expect(screen.getByRole('button', { name: 'Non lus' })).toBeInTheDocument()
+    })
+
+    it('shows the empty state when a filter matches nothing', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(defaultHandlers({ '/api/admin/contact-messages': () => jsonResponse(200, { messages: [], unreadCount: 0 }) })),
+      )
+      renderPage()
+      await openMessages(user)
+
+      expect(screen.getByText('Aucun message')).toBeInTheDocument()
+      expect(screen.getByText(/page Contact publique/)).toBeInTheDocument()
     })
   })
 

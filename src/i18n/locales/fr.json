@@ -638,8 +638,43 @@
         "etaPlaceholder": "aujourd'hui 22:00",
         "previewLabel": "Aperçu de la page publique"
       },
+      "team": {
+        "title": "Administrateurs",
+        "count": "{{count}} admins",
+        "add": "Ajouter un admin",
+        "submit": "Créer le compte admin",
+        "creating": "Création…",
+        "remove": "Retirer {{name}}",
+        "lastLogin": "Dernière connexion :",
+        "neverLoggedIn": "jamais connecté",
+        "codeHint": "Requis pour toute création de compte admin. Connu des superadmins uniquement.",
+        "roles": { "superadmin": "Superadmin", "admin": "Admin" },
+        "fields": { "name": "Nom", "email": "E-mail", "code": "Code superadmin" },
+        "placeholders": { "name": "Marthe Eyenga", "email": "prenom@klnda.cm" },
+        "errors": {
+          "identity": "Renseignez le nom et l'e-mail.",
+          "codeRequired": "Code superadmin requis.",
+          "codeWrong": "Code superadmin incorrect."
+        }
+      },
+      "messages": {
+        "filterLabel": "Filtrer les messages",
+        "filters": { "all": "Tous", "new": "Non lus", "done": "Traités" },
+        "statuses": { "new": "Nouveau", "read": "Lu", "done": "Traité" },
+        "back": "Retour aux messages",
+        "markRead": "Marquer comme lu",
+        "markHandled": "Marquer comme traité",
+        "reply": "Répondre par e-mail",
+        "empty": {
+          "title": "Aucun message",
+          "body": "Les messages envoyés depuis la page Contact publique arrivent ici."
+        }
+      },
       "toasts": {
-        "saveFailed": { "title": "Enregistrement impossible.", "body": "Les paramètres n’ont pas été enregistrés. Réessayez." },
+        "adminCreated": { "title": "Admin créé.", "body": "Un e-mail d'activation lui a été envoyé." },
+        "adminRemoved": { "title": "Admin retiré.", "body": "Son accès au back-office est révoqué immédiatement." },
+        "messageUpdated": { "title": "Message mis à jour.", "body": "Le statut est enregistré dans le journal." },
+        "saveFailed": { "title": "Enregistrement impossible.", "body": "Les paramètres n'ont pas été enregistrés. Réessayez." },
         "saved": { "title": "Paramètres enregistrés.", "body": "Les nouvelles valeurs sont appliquées côté public." }
       }
     },
