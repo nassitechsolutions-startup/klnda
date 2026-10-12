@@ -304,3 +304,24 @@ export function uploadBanner(file: File) {
   form.append('file', file)
   return apiUpload<{ bannerUrl: string }>('/api/pro/profile/banner', form)
 }
+
+// --- Booking link (spec §9.2, §16 GET /api/pro/booking-link) ------------------------------------
+
+export interface ProBookingLink {
+  /** Absolute public URL, e.g. https://klnda.cm/salon-eclat. */
+  url: string
+  /**
+   * The QR as a `data:image/png;base64,…` URL rather than a link to fetch.
+   *
+   * A QR for a short slug is a few hundred bytes, so inlining it costs nothing, and it avoids an
+   * authenticated image request: the API sits on another origin in development, where an <img>
+   * tag cannot carry the session cookie. The same string serves the preview and the download.
+   */
+  qrPngDataUrl: string
+  /** Server-composed share message, already localised (§15 keeps copy out of the client). */
+  whatsappText: string
+}
+
+export function getBookingLink() {
+  return apiFetch<ProBookingLink>('/api/pro/booking-link')
+}

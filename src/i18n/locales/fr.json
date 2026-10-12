@@ -836,6 +836,16 @@
         "hint": "JPG ou PNG paysage, 1600 × 500 px recommandé (16:5), 4 Mo max. C'est la première image que vos clients voient sur votre page.",
         "action": "Changer la bannière"
       },
+      "bookingLink": {
+        "title": "Lien de réservation",
+        "hint": "Partagez ce lien sur WhatsApp, Instagram ou vos flyers. Vos clients y voient vos créneaux réels.",
+        "copy": "Copier",
+        "copied": "Copié",
+        "shareWhatsapp": "Partager sur WhatsApp",
+        "downloadQr": "Télécharger le QR",
+        "qrLabel": "QR de réservation",
+        "qrAlt": "QR code menant à {{url}}"
+      },
       "publicNotice": "Ces informations sont visibles sur votre page publique et dans les résultats de recherche.",
       "imageErrors": {
         "type": "Format non accepté : choisissez un fichier JPG ou PNG.",
@@ -849,6 +859,8 @@
         "email": { "required": "Indiquez une adresse e-mail.", "invalid": "Adresse e-mail invalide." }
       },
       "toasts": {
+        "copied": { "title": "Lien copié.", "body": "Collez-le dans votre bio Instagram ou vos messages WhatsApp." },
+        "qr": { "title": "QR code téléchargé.", "body": "Format PNG, prêt pour l'impression." },
         "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
         "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
         "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },

@@ -830,6 +830,16 @@
         "hint": "Landscape JPG or PNG, 1600 × 500 px recommended (16:5), 4 MB max. It is the first image your clients see on your page.",
         "action": "Change banner"
       },
+      "bookingLink": {
+        "title": "Booking link",
+        "hint": "Share this link on WhatsApp, Instagram or your flyers. Your clients see your real availability there.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "shareWhatsapp": "Share on WhatsApp",
+        "downloadQr": "Download QR",
+        "qrLabel": "Booking QR",
+        "qrAlt": "QR code pointing to {{url}}"
+      },
       "publicNotice": "This information shows on your public page and in search results.",
       "imageErrors": {
         "type": "Unsupported format: pick a JPG or PNG file.",
@@ -843,6 +853,8 @@
         "email": { "required": "Enter an email address.", "invalid": "Invalid email address." }
       },
       "toasts": {
+        "copied": { "title": "Link copied.", "body": "Paste it into your Instagram bio or your WhatsApp messages." },
+        "qr": { "title": "QR code downloaded.", "body": "PNG format, ready to print." },
         "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
         "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
         "banner": { "title": "Banner updated.", "body": "Published on your booking page." },
