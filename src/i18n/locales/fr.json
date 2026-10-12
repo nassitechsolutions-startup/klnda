@@ -807,7 +807,54 @@
     "navRequests": "Demandes",
     "navServices": "Services",
     "navSchedule": "Planning",
+    "navProfile": "Profil",
     "navSubscription": "Mon abonnement",
+    "profile": {
+      "title": "Profil",
+      "edit": "Modifier",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "uploading": "Envoi…",
+      "sections": { "info": "Informations entreprise" },
+      "fields": {
+        "name": "Nom de l'entreprise",
+        "category": "Catégorie",
+        "address": "Adresse",
+        "area": "Quartier / ville",
+        "phone": "Téléphone",
+        "email": "Email"
+      },
+      "logo": {
+        "label": "Logo de l'entreprise",
+        "hint": "JPG ou PNG carré, 500 × 500 px minimum, 2 Mo max.",
+        "action": "Changer le logo"
+      },
+      "banner": {
+        "label": "Bannière de la page publique",
+        "ratio": "1600 × 500 px · 16:5",
+        "hint": "JPG ou PNG paysage, 1600 × 500 px recommandé (16:5), 4 Mo max. C'est la première image que vos clients voient sur votre page.",
+        "action": "Changer la bannière"
+      },
+      "publicNotice": "Ces informations sont visibles sur votre page publique et dans les résultats de recherche.",
+      "imageErrors": {
+        "type": "Format non accepté : choisissez un fichier JPG ou PNG.",
+        "size": "Fichier trop lourd : réduisez-le avant de l'envoyer.",
+        "dimensions": "Image trop petite : respectez les dimensions minimales indiquées.",
+        "ratio": "Proportions incorrectes : respectez le format indiqué.",
+        "unreadable": "Image illisible : le fichier est peut-être corrompu."
+      },
+      "errors": {
+        "required": "Ce champ est obligatoire.",
+        "email": { "required": "Indiquez une adresse e-mail.", "invalid": "Adresse e-mail invalide." }
+      },
+      "toasts": {
+        "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
+        "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
+        "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },
+        "readOnly": { "title": "Action impossible en lecture seule." }
+      }
+    },
     "helpLink": "Aide entreprises",
     "logout": "Déconnexion",
     "title": "Demandes",

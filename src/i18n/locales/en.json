@@ -801,7 +801,54 @@
     "navRequests": "Requests",
     "navServices": "Services",
     "navSchedule": "Schedule",
+    "navProfile": "Profile",
     "navSubscription": "My subscription",
+    "profile": {
+      "title": "Profile",
+      "edit": "Edit",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "uploading": "Uploading…",
+      "sections": { "info": "Business information" },
+      "fields": {
+        "name": "Business name",
+        "category": "Category",
+        "address": "Address",
+        "area": "Area / city",
+        "phone": "Phone",
+        "email": "Email"
+      },
+      "logo": {
+        "label": "Business logo",
+        "hint": "Square JPG or PNG, 500 × 500 px minimum, 2 MB max.",
+        "action": "Change logo"
+      },
+      "banner": {
+        "label": "Public page banner",
+        "ratio": "1600 × 500 px · 16:5",
+        "hint": "Landscape JPG or PNG, 1600 × 500 px recommended (16:5), 4 MB max. It is the first image your clients see on your page.",
+        "action": "Change banner"
+      },
+      "publicNotice": "This information shows on your public page and in search results.",
+      "imageErrors": {
+        "type": "Unsupported format: pick a JPG or PNG file.",
+        "size": "File too large: shrink it before uploading.",
+        "dimensions": "Image too small: meet the minimum dimensions shown.",
+        "ratio": "Wrong proportions: match the format shown.",
+        "unreadable": "Unreadable image: the file may be corrupt."
+      },
+      "errors": {
+        "required": "This field is required.",
+        "email": { "required": "Enter an email address.", "invalid": "Invalid email address." }
+      },
+      "toasts": {
+        "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
+        "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
+        "banner": { "title": "Banner updated.", "body": "Published on your booking page." },
+        "readOnly": { "title": "Not possible in read-only mode." }
+      }
+    },
     "helpLink": "Business help",
     "logout": "Log out",
     "title": "Requests",

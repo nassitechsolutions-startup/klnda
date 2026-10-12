@@ -1,4 +1,4 @@
-import { apiFetch, apiFetchBlob } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload } from '@/lib/api'
 import type { AppointmentStatus } from '@/lib/appointmentStatus'
 
 export type { AppointmentStatus }
@@ -255,4 +255,52 @@ export function createClosure(body: ClosureInput) {
 
 export function deleteClosure(id: string) {
   return apiFetch<null>(`/api/pro/closures/${id}`, { method: 'DELETE' })
+}
+
+// --- Profile (spec §9.1, §16 GET/PUT /api/pro/profile) ------------------------------------------
+
+export interface ProProfile {
+  name: string
+  categorySlug: string
+  address: string
+  area: string
+  city: string
+  phone: string
+  email: string
+  logoUrl: string | null
+  bannerUrl: string | null
+  /** Public booking slug; read-only here — changing it would break links already shared (§9.2). */
+  slug: string
+}
+
+export interface ProProfileInput {
+  name: string
+  categorySlug: string
+  address: string
+  area: string
+  phone: string
+  email: string
+}
+
+export function getProfile() {
+  return apiFetch<ProProfile>('/api/pro/profile')
+}
+
+export function updateProfile(body: ProProfileInput) {
+  return apiFetch<ProProfile>('/api/pro/profile', { method: 'PUT', body: JSON.stringify(body) })
+}
+
+// Logo and banner go to their own endpoints as multipart rather than inside the JSON body of
+// PUT /api/pro/profile: a 4 MB banner base64-encoded into JSON would be ~5.3 MB of request body,
+// and the text fields must stay saveable without re-uploading both images every time.
+export function uploadLogo(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<{ logoUrl: string }>('/api/pro/profile/logo', form)
+}
+
+export function uploadBanner(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<{ bannerUrl: string }>('/api/pro/profile/banner', form)
 }
