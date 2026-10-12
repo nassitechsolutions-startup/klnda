@@ -13,9 +13,10 @@ import { validateEmail } from '@/lib/email'
 import { BookingLinkPanel } from './components/BookingLinkPanel'
 import { ImageUploadField } from './components/ImageUploadField'
 import { ProToast, type ProToastContent } from './components/ProToast'
+import { VerificationPanel } from './components/VerificationPanel'
 import { BANNER_RULES, LOGO_RULES } from './lib/imageValidation'
 import * as proApi from './lib/proApi'
-import type { ProBookingLink, ProProfile, ProProfileInput } from './lib/proApi'
+import type { ProBookingLink, ProProfile, ProProfileInput, ProVerification } from './lib/proApi'
 import { ProLayout } from './ProLayout'
 
 type FieldKey = keyof ProProfileInput
@@ -55,6 +56,7 @@ export function ProProfilePage() {
   const [profile, setProfile] = useState<ProProfile | null>(null)
   const [categories, setCategories] = useState<BusinessCategory[]>([])
   const [bookingLink, setBookingLink] = useState<ProBookingLink | null>(null)
+  const [verification, setVerification] = useState<ProVerification | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -74,11 +76,13 @@ export function ProProfilePage() {
       proApi.getProfile(),
       getCategories().catch(() => ({ categories: [] })),
       proApi.getBookingLink().catch(() => null),
+      proApi.getVerification().catch(() => null),
     ])
-      .then(([loadedProfile, loadedCategories, loadedLink]) => {
+      .then(([loadedProfile, loadedCategories, loadedLink, loadedVerification]) => {
         setProfile(loadedProfile)
         setCategories(loadedCategories.categories)
         setBookingLink(loadedLink)
+        setVerification(loadedVerification)
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
@@ -290,6 +294,24 @@ export function ProProfilePage() {
               {t('pro.profile.publicNotice')}
             </p>
           </section>
+
+          {verification && (
+            <VerificationPanel
+              verification={verification}
+              onResubmit={async () => {
+                try {
+                  setVerification(await proApi.resubmitVerification())
+                  showToast(
+                    'file-search',
+                    t('pro.profile.toasts.resubmitted.title'),
+                    t('pro.profile.toasts.resubmitted.body'),
+                  )
+                } catch (err) {
+                  reportError(err)
+                }
+              }}
+            />
+          )}
 
           {bookingLink && (
             <BookingLinkPanel

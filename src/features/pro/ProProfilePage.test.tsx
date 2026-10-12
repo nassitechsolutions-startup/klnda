@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
 import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
+import type { ProVerification } from './lib/proApi'
 import { ProProfilePage } from './ProProfilePage'
 
 type RequestInfo_ = { method: string; body: unknown; isFormData: boolean }
@@ -49,6 +50,16 @@ const BOOKING_LINK = {
   whatsappText: 'Réservez chez Salon Éclat : https://klnda.cm/salon-eclat',
 }
 
+const VERIFICATION: ProVerification = {
+  status: 'VALIDE',
+  reason: null,
+  statusDate: '12 juin 2026',
+  documents: [
+    { kind: 'RCCM', filename: 'rccm-salon-eclat.pdf', url: 'https://storage.test/rccm?sig=abc' },
+    { kind: 'NIU', filename: 'niu-salon-eclat.pdf', url: 'https://storage.test/niu?sig=def' },
+  ],
+}
+
 const CATEGORIES = {
   categories: [
     { id: 1, slug: 'coiffure', nameFr: 'Coiffure', nameEn: 'Hair', icon: 'scissors' },
@@ -62,6 +73,7 @@ function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<s
     '/api/businesses/categories': () => jsonResponse(200, CATEGORIES),
     '/api/pro/profile': (info) => (info.method === 'PUT' ? jsonResponse(200, { ...PROFILE, ...(info.body as object) }) : jsonResponse(200, PROFILE)),
     '/api/pro/booking-link': () => jsonResponse(200, BOOKING_LINK),
+    '/api/pro/verification': () => jsonResponse(200, VERIFICATION),
     ...overrides,
   }
 }
@@ -384,6 +396,111 @@ describe('ProProfilePage', () => {
       expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
       expect(screen.queryByText('QR de réservation')).not.toBeInTheDocument()
       expect(screen.queryByText(/Une erreur est survenue/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('verification status', () => {
+    function withVerification(overrides: Partial<ProVerification>) {
+      return mockApi(defaultHandlers({ '/api/pro/verification': () => jsonResponse(200, { ...VERIFICATION, ...overrides }) }))
+    }
+
+    it('shows the approved state with its date and no reason block', async () => {
+      vi.stubGlobal('fetch', withVerification({ status: 'VALIDE' }))
+      renderPage()
+
+      expect(await screen.findByText('Validé')).toBeInTheDocument()
+      expect(screen.getByText('12 juin 2026')).toBeInTheDocument()
+      expect(screen.getByText(/Votre entreprise est vérifiée/)).toBeInTheDocument()
+      expect(screen.queryByText('Motif du rejet')).not.toBeInTheDocument()
+    })
+
+    it('shows the pending state with the 48-working-hour promise', async () => {
+      vi.stubGlobal('fetch', withVerification({ status: 'ATTENTE' }))
+      renderPage()
+
+      expect(await screen.findByText('En attente')).toBeInTheDocument()
+      expect(screen.getByText(/48 heures ouvrées/)).toBeInTheDocument()
+    })
+
+    // §9.3: the rejection motive an admin had to supply is shown to the business, because it is
+    // the only thing telling them what to fix before resending.
+    it('shows the rejection reason and the three rejection actions', async () => {
+      vi.stubGlobal('fetch', withVerification({ status: 'REJETE', reason: 'Le registre de commerce transmis est illisible.' }))
+      renderPage()
+
+      expect(await screen.findByText('Rejeté')).toBeInTheDocument()
+      expect(screen.getByText('Motif du rejet')).toBeInTheDocument()
+      expect(screen.getByText('Le registre de commerce transmis est illisible.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Renvoyer mon dossier' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Voir mes justificatifs' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contacter le support' })).toHaveAttribute('href', '/contact')
+    })
+
+    // A suspension is lifted by an admin, never by resending the file (§9.4).
+    it('offers support only on a suspension', async () => {
+      vi.stubGlobal('fetch', withVerification({ status: 'SUSPENDU', reason: 'Signalements répétés.' }))
+      renderPage()
+
+      expect(await screen.findByText('Suspendu')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contacter le support' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Renvoyer mon dossier' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Voir mes justificatifs' })).not.toBeInTheDocument()
+    })
+
+    it('does not offer resubmission on an approved file', async () => {
+      vi.stubGlobal('fetch', withVerification({ status: 'VALIDE' }))
+      renderPage()
+      await screen.findByText('Validé')
+
+      expect(screen.queryByRole('button', { name: 'Renvoyer mon dossier' })).not.toBeInTheDocument()
+    })
+
+    // §9.3: the resubmission moves the file back to ATTENTE with no admin action.
+    it('resubmits and lands back in the pending state', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/pro/verification': () => jsonResponse(200, { ...VERIFICATION, status: 'REJETE', reason: 'Document illisible' }),
+            '/api/pro/verification/resubmit': () => jsonResponse(200, { ...VERIFICATION, status: 'ATTENTE', reason: null }),
+          }),
+        ),
+      )
+      renderPage()
+      await screen.findByText('Rejeté')
+
+      await user.click(screen.getByRole('button', { name: 'Renvoyer mon dossier' }))
+
+      expect(await screen.findByText('Dossier renvoyé — examen en cours.')).toBeInTheDocument()
+      expect(screen.getByText('En attente')).toBeInTheDocument()
+      expect(screen.queryByText('Motif du rejet')).not.toBeInTheDocument()
+    })
+
+    it('reveals the two KYC documents behind their signed links', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal('fetch', withVerification({ status: 'VALIDE' }))
+      renderPage()
+      await screen.findByText('Validé')
+
+      await user.click(screen.getByRole('button', { name: 'Voir mes justificatifs' }))
+
+      const rccm = screen.getByRole('link', { name: /RCCM/ })
+      expect(rccm).toHaveAttribute('href', 'https://storage.test/rccm?sig=abc')
+      // A signed storage URL must not leak through a Referer header.
+      expect(rccm).toHaveAttribute('rel', 'noreferrer')
+      expect(screen.getByRole('link', { name: /NIU/ })).toBeInTheDocument()
+    })
+
+    it('keeps the profile usable when the verification status cannot be loaded', async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockApi(defaultHandlers({ '/api/pro/verification': () => jsonResponse(500, { error: { code: 'INTERNAL_ERROR' } }) })),
+      )
+      renderPage()
+
+      expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.queryByText('Statut de vérification')).not.toBeInTheDocument()
     })
   })
 

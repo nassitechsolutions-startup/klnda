@@ -846,6 +846,35 @@
         "qrLabel": "QR de réservation",
         "qrAlt": "QR code menant à {{url}}"
       },
+      "verification": {
+        "title": "Statut de vérification",
+        "reasonLabel": "Motif du rejet",
+        "resubmit": "Renvoyer mon dossier",
+        "resubmitting": "Envoi…",
+        "documents": "Voir mes justificatifs",
+        "support": "Contacter le support",
+        "banner": "Votre dossier est en cours d'examen. Votre fiche n'est pas encore visible dans les recherches.",
+        "bannerRejected": "Votre dossier n'a pas été validé. Corrigez le point signalé puis renvoyez-le.",
+        "bannerCta": "Voir le statut",
+        "states": {
+          "valide": {
+            "label": "Validé",
+            "body": "Votre entreprise est vérifiée. Votre fiche est visible dans les recherches et accepte les réservations."
+          },
+          "attente": {
+            "label": "En attente",
+            "body": "Votre dossier est en cours d'examen. Réponse sous 48 heures ouvrées. Votre fiche reste invisible jusqu'à la validation."
+          },
+          "rejete": {
+            "label": "Rejeté",
+            "body": "Votre dossier n'a pas été validé. Corrigez le point signalé puis renvoyez-le — un nouvel examen est lancé automatiquement."
+          },
+          "suspendu": {
+            "label": "Suspendu",
+            "body": "Votre fiche a été suspendue et n'accepte plus de réservations. Contactez le support pour connaître la marche à suivre."
+          }
+        }
+      },
       "publicNotice": "Ces informations sont visibles sur votre page publique et dans les résultats de recherche.",
       "imageErrors": {
         "type": "Format non accepté : choisissez un fichier JPG ou PNG.",
@@ -861,6 +890,7 @@
       "toasts": {
         "copied": { "title": "Lien copié.", "body": "Collez-le dans votre bio Instagram ou vos messages WhatsApp." },
         "qr": { "title": "QR code téléchargé.", "body": "Format PNG, prêt pour l'impression." },
+        "resubmitted": { "title": "Dossier renvoyé — examen en cours.", "body": "Réponse sous 48 heures ouvrées." },
         "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
         "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
         "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },
