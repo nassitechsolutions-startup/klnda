@@ -875,6 +875,28 @@
           }
         }
       },
+      "calendar": {
+        "title": "Synchronisation Google Calendar",
+        "account": "Compte lié",
+        "connect": "Connecter Google Calendar",
+        "reconnect": "Reconnecter",
+        "disconnect": "Déconnecter",
+        "disconnectNotice": "À la déconnexion, les événements déjà envoyés restent dans votre agenda Google. Vos rendez-vous restent dans klnda.",
+        "states": {
+          "off": {
+            "title": "Aucun agenda connecté",
+            "body": "Synchronisez vos rendez-vous confirmés pour éviter les doubles réservations."
+          },
+          "on": {
+            "title": "Connecté",
+            "body": "Vos rendez-vous confirmés partent vers cet agenda, et les événements de cet agenda bloquent vos créneaux."
+          },
+          "error": {
+            "title": "Synchronisation interrompue — reconnectez votre compte.",
+            "body": "Vos clients peuvent toujours réserver : seule la copie vers Google est en pause."
+          }
+        }
+      },
       "publicNotice": "Ces informations sont visibles sur votre page publique et dans les résultats de recherche.",
       "imageErrors": {
         "type": "Format non accepté : choisissez un fichier JPG ou PNG.",
@@ -891,6 +913,8 @@
         "copied": { "title": "Lien copié.", "body": "Collez-le dans votre bio Instagram ou vos messages WhatsApp." },
         "qr": { "title": "QR code téléchargé.", "body": "Format PNG, prêt pour l'impression." },
         "resubmitted": { "title": "Dossier renvoyé — examen en cours.", "body": "Réponse sous 48 heures ouvrées." },
+        "calendarOn": { "title": "Google Calendar connecté.", "body": "Vos RDV confirmés y sont ajoutés automatiquement." },
+        "calendarOff": { "title": "Google Calendar déconnecté.", "body": "Vos rendez-vous restent dans klnda." },
         "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
         "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
         "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },

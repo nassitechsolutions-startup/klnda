@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
 import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
-import type { ProVerification } from './lib/proApi'
+import type { ProCalendar, ProVerification } from './lib/proApi'
 import { ProProfilePage } from './ProProfilePage'
 
 type RequestInfo_ = { method: string; body: unknown; isFormData: boolean }
@@ -60,6 +60,8 @@ const VERIFICATION: ProVerification = {
   ],
 }
 
+const CALENDAR: ProCalendar = { state: 'off', accountEmail: null, calendarName: null, lastError: null }
+
 const CATEGORIES = {
   categories: [
     { id: 1, slug: 'coiffure', nameFr: 'Coiffure', nameEn: 'Hair', icon: 'scissors' },
@@ -74,6 +76,7 @@ function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<s
     '/api/pro/profile': (info) => (info.method === 'PUT' ? jsonResponse(200, { ...PROFILE, ...(info.body as object) }) : jsonResponse(200, PROFILE)),
     '/api/pro/booking-link': () => jsonResponse(200, BOOKING_LINK),
     '/api/pro/verification': () => jsonResponse(200, VERIFICATION),
+    '/api/pro/calendar': () => jsonResponse(200, CALENDAR),
     ...overrides,
   }
 }
@@ -501,6 +504,120 @@ describe('ProProfilePage', () => {
 
       expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
       expect(screen.queryByText('Statut de vérification')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Google Calendar sync', () => {
+    function withCalendar(overrides: Partial<ProCalendar>, extra: Record<string, RouteHandler> = {}) {
+      return mockApi(
+        defaultHandlers({
+          '/api/pro/calendar': (info) =>
+            info.method === 'DELETE' ? jsonResponse(200, CALENDAR) : jsonResponse(200, { ...CALENDAR, ...overrides }),
+          ...extra,
+        }),
+      )
+    }
+
+    it('invites the business to connect when no calendar is linked', async () => {
+      vi.stubGlobal('fetch', withCalendar({ state: 'off' }))
+      renderPage()
+
+      expect(await screen.findByText('Aucun agenda connecté')).toBeInTheDocument()
+      expect(screen.getByText(/éviter les doubles réservations/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Connecter Google Calendar' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Déconnecter' })).not.toBeInTheDocument()
+    })
+
+    it('shows the linked account and the single calendar it reads', async () => {
+      vi.stubGlobal(
+        'fetch',
+        withCalendar({ state: 'on', accountEmail: 'chantal@gmail.com', calendarName: 'Agenda réservations' }),
+      )
+      renderPage()
+
+      // Once, as the badge: the state headline must not be repeated in the body.
+      expect(await screen.findByText('Connecté')).toBeInTheDocument()
+      expect(screen.getAllByText('Connecté')).toHaveLength(1)
+      expect(screen.getByText('chantal@gmail.com')).toBeInTheDocument()
+      expect(screen.getByText('Agenda réservations')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Connecter Google Calendar' })).not.toBeInTheDocument()
+    })
+
+    // §8.5 calls this non-negotiable: a sync outage is a warning, never a wall. The panel has to
+    // say that bookings continue, and must not disable anything.
+    it('warns on a broken sync while stating that bookings continue', async () => {
+      vi.stubGlobal(
+        'fetch',
+        withCalendar({ state: 'error', accountEmail: 'chantal@gmail.com', lastError: 'invalid_grant' }),
+      )
+      renderPage()
+
+      expect(await screen.findByText('Synchronisation interrompue — reconnectez votre compte.')).toBeInTheDocument()
+      expect(screen.getAllByText('Synchronisation interrompue — reconnectez votre compte.')).toHaveLength(1)
+      expect(screen.getByText(/Vos clients peuvent toujours réserver/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reconnecter' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeEnabled()
+    })
+
+    // The raw refresh failure is for support, not for the business.
+    it('never shows the raw Google error to the business', async () => {
+      vi.stubGlobal('fetch', withCalendar({ state: 'error', accountEmail: 'chantal@gmail.com', lastError: 'invalid_grant' }))
+      renderPage()
+      await screen.findByText('Synchronisation interrompue — reconnectez votre compte.')
+
+      expect(screen.queryByText('invalid_grant')).not.toBeInTheDocument()
+    })
+
+    // The server hands back the consent URL rather than redirecting, so the session cookie never
+    // rides a cross-origin redirect chain.
+    it('sends the browser to the Google consent URL the server returns', async () => {
+      const user = userEvent.setup()
+      const assign = vi.fn()
+      vi.stubGlobal('location', { ...window.location, assign })
+      vi.stubGlobal(
+        'fetch',
+        withCalendar({ state: 'off' }, {
+          '/api/pro/calendar/connect': () => jsonResponse(200, { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' }),
+        }),
+      )
+      renderPage()
+      await screen.findByText('Aucun agenda connecté')
+
+      await user.click(screen.getByRole('button', { name: 'Connecter Google Calendar' }))
+
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
+    })
+
+    it('disconnects and falls back to the unlinked state', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal('fetch', withCalendar({ state: 'on', accountEmail: 'chantal@gmail.com' }))
+      renderPage()
+      await screen.findByText('Connecté')
+
+      await user.click(screen.getByRole('button', { name: 'Déconnecter' }))
+
+      expect(await screen.findByText('Google Calendar déconnecté.')).toBeInTheDocument()
+      expect(screen.getByText('Aucun agenda connecté')).toBeInTheDocument()
+    })
+
+    // §8.5: klnda does not clean up events it already pushed, and the appointments are untouched.
+    it('states what survives a disconnection', async () => {
+      vi.stubGlobal('fetch', withCalendar({ state: 'on', accountEmail: 'chantal@gmail.com' }))
+      renderPage()
+
+      expect(await screen.findByText(/restent dans votre agenda Google/)).toBeInTheDocument()
+    })
+
+    it('keeps the profile usable when the sync state cannot be loaded', async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockApi(defaultHandlers({ '/api/pro/calendar': () => jsonResponse(500, { error: { code: 'INTERNAL_ERROR' } }) })),
+      )
+      renderPage()
+
+      expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.queryByText('Synchronisation Google Calendar')).not.toBeInTheDocument()
     })
   })
 

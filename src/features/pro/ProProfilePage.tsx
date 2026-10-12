@@ -11,12 +11,13 @@ import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
 import { BookingLinkPanel } from './components/BookingLinkPanel'
+import { CalendarSyncPanel } from './components/CalendarSyncPanel'
 import { ImageUploadField } from './components/ImageUploadField'
 import { ProToast, type ProToastContent } from './components/ProToast'
 import { VerificationPanel } from './components/VerificationPanel'
 import { BANNER_RULES, LOGO_RULES } from './lib/imageValidation'
 import * as proApi from './lib/proApi'
-import type { ProBookingLink, ProProfile, ProProfileInput, ProVerification } from './lib/proApi'
+import type { ProBookingLink, ProCalendar, ProProfile, ProProfileInput, ProVerification } from './lib/proApi'
 import { ProLayout } from './ProLayout'
 
 type FieldKey = keyof ProProfileInput
@@ -57,6 +58,7 @@ export function ProProfilePage() {
   const [categories, setCategories] = useState<BusinessCategory[]>([])
   const [bookingLink, setBookingLink] = useState<ProBookingLink | null>(null)
   const [verification, setVerification] = useState<ProVerification | null>(null)
+  const [calendar, setCalendar] = useState<ProCalendar | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -77,12 +79,14 @@ export function ProProfilePage() {
       getCategories().catch(() => ({ categories: [] })),
       proApi.getBookingLink().catch(() => null),
       proApi.getVerification().catch(() => null),
+      proApi.getCalendar().catch(() => null),
     ])
-      .then(([loadedProfile, loadedCategories, loadedLink, loadedVerification]) => {
+      .then(([loadedProfile, loadedCategories, loadedLink, loadedVerification, loadedCalendar]) => {
         setProfile(loadedProfile)
         setCategories(loadedCategories.categories)
         setBookingLink(loadedLink)
         setVerification(loadedVerification)
+        setCalendar(loadedCalendar)
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
@@ -305,6 +309,35 @@ export function ProProfilePage() {
                     'file-search',
                     t('pro.profile.toasts.resubmitted.title'),
                     t('pro.profile.toasts.resubmitted.body'),
+                  )
+                } catch (err) {
+                  reportError(err)
+                }
+              }}
+            />
+          )}
+
+          {calendar && (
+            <CalendarSyncPanel
+              calendar={calendar}
+              onConnect={async () => {
+                try {
+                  // The server hands back the Google consent URL instead of redirecting, so the
+                  // navigation happens here and the session cookie never rides a cross-origin
+                  // redirect chain.
+                  const { authorizationUrl } = await proApi.startCalendarConnect()
+                  window.location.assign(authorizationUrl)
+                } catch (err) {
+                  reportError(err)
+                }
+              }}
+              onDisconnect={async () => {
+                try {
+                  setCalendar(await proApi.disconnectCalendar())
+                  showToast(
+                    'unlink',
+                    t('pro.profile.toasts.calendarOff.title'),
+                    t('pro.profile.toasts.calendarOff.body'),
                   )
                 } catch (err) {
                   reportError(err)

@@ -869,6 +869,28 @@
           }
         }
       },
+      "calendar": {
+        "title": "Google Calendar sync",
+        "account": "Linked account",
+        "connect": "Connect Google Calendar",
+        "reconnect": "Reconnect",
+        "disconnect": "Disconnect",
+        "disconnectNotice": "On disconnecting, events already sent stay in your Google calendar. Your appointments stay in klnda.",
+        "states": {
+          "off": {
+            "title": "No calendar connected",
+            "body": "Sync your confirmed appointments to avoid double bookings."
+          },
+          "on": {
+            "title": "Connected",
+            "body": "Your confirmed appointments go to this calendar, and events in this calendar block your slots."
+          },
+          "error": {
+            "title": "Sync interrupted — reconnect your account.",
+            "body": "Your clients can still book: only the copy to Google is paused."
+          }
+        }
+      },
       "publicNotice": "This information shows on your public page and in search results.",
       "imageErrors": {
         "type": "Unsupported format: pick a JPG or PNG file.",
@@ -885,6 +907,8 @@
         "copied": { "title": "Link copied.", "body": "Paste it into your Instagram bio or your WhatsApp messages." },
         "qr": { "title": "QR code downloaded.", "body": "PNG format, ready to print." },
         "resubmitted": { "title": "File resent — review in progress.", "body": "An answer follows within 48 working hours." },
+        "calendarOn": { "title": "Google Calendar connected.", "body": "Your confirmed appointments are added to it automatically." },
+        "calendarOff": { "title": "Google Calendar disconnected.", "body": "Your appointments stay in klnda." },
         "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
         "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
         "banner": { "title": "Banner updated.", "body": "Published on your booking page." },

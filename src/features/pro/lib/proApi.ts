@@ -357,3 +357,40 @@ export function getVerification() {
 export function resubmitVerification() {
   return apiFetch<ProVerification>('/api/pro/verification/resubmit', { method: 'POST' })
 }
+
+// --- Google Calendar sync (spec §8.5, §16 /api/pro/calendar) ------------------------------------
+
+/**
+ * Three states, all shown in the UI (§8.5).
+ *
+ * `error` is a warning, never a wall: the rule that a sync outage must never block a booking is
+ * called non-negotiable in the spec, so nothing here gates availability on this value.
+ */
+export type ProCalendarState = 'off' | 'on' | 'error'
+
+export interface ProCalendar {
+  state: ProCalendarState
+  /** Google account the calendar belongs to. Null while disconnected. */
+  accountEmail: string | null
+  /** Name of the single linked calendar — one business, one calendar (§18.11). */
+  calendarName: string | null
+  /** Last refresh failure, for support. Not shown verbatim to the business. */
+  lastError: string | null
+}
+
+export function getCalendar() {
+  return apiFetch<ProCalendar>('/api/pro/calendar')
+}
+
+/**
+ * Starts the OAuth flow. The server answers with the Google consent URL to send the browser to,
+ * rather than redirecting, so the client keeps control of the navigation and the session cookie
+ * is never carried into a cross-origin redirect chain.
+ */
+export function startCalendarConnect() {
+  return apiFetch<{ authorizationUrl: string }>('/api/pro/calendar/connect')
+}
+
+export function disconnectCalendar() {
+  return apiFetch<ProCalendar>('/api/pro/calendar', { method: 'DELETE' })
+}
