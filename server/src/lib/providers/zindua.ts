@@ -14,6 +14,17 @@ import { DEFAULT_TIMEOUT_MS, MessagingError, withTimeout, type FetchLike, type L
 
 export const ZINDUA_BASE_URL = 'https://zindua.run'
 
+/**
+ * Supplied as `{{appName}}` on every send.
+ *
+ * Zindua's template editor offers `appName` as a built-in token and its stock models use it, so a
+ * template can reference it without the server knowing. Injecting it centrally means a template
+ * that uses it renders correctly instead of leaving a blank in a subject line, and the next
+ * twenty templates of §15 get it for free. Always lowercase: the brand is written `klnda` even at
+ * the start of a sentence.
+ */
+export const APP_NAME = 'klnda'
+
 export interface ZinduaClientOptions {
   apiKey: string
   baseUrl?: string
@@ -103,8 +114,9 @@ export class ZinduaClient {
       channel: request.channel,
       template: request.template,
       lang: request.locale,
+      // appName first so an explicit caller value still wins.
+      variables: { appName: APP_NAME, ...request.variables },
     }
-    if (request.variables) body.variables = request.variables
     if (request.replyTo && request.channel === 'email') body.replyTo = request.replyTo
 
     return withTimeout(this.timeoutMs, request.channel, async (signal) => {

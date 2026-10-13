@@ -41,7 +41,7 @@ export const env = {
   messaging: {
     zinduaApiKey: optional('ZINDUA_API_KEY'),
     zinduaBaseUrl: optional('ZINDUA_BASE_URL'),
-    zinduaOtpTemplate: optional('ZINDUA_OTP_TEMPLATE') ?? 'phone-otp',
+    zinduaOtpTemplate: optional('ZINDUA_OTP_TEMPLATE') ?? 'otp-verification',
     zinduaPasswordResetTemplate: optional('ZINDUA_PASSWORD_RESET_TEMPLATE') ?? 'password-reset',
     mboaSmsApiKey: optional('MBOASMS_API_KEY'),
     mboaSmsBaseUrl: optional('MBOASMS_BASE_URL'),

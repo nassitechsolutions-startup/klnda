@@ -26,7 +26,7 @@ describe('ZinduaEmailProvider', () => {
       channel: 'email',
       template: 'password-reset',
       lang: 'fr',
-      variables: { resetUrl: 'https://klnda.cm/mot-de-passe-oublie?token=abc', ttlMinutes: '30' },
+      variables: { appName: 'klnda', resetUrl: 'https://klnda.cm/mot-de-passe-oublie?token=abc', ttlMinutes: '30' },
     })
   })
 

@@ -30,8 +30,34 @@ describe('ZinduaClient', () => {
       channel: 'whatsapp',
       template: 'phone-otp',
       lang: 'fr',
-      variables: { code: '123456' },
+      variables: { appName: 'klnda', code: '123456' },
     })
+  })
+
+  // Zindua's template editor offers appName as a built-in token and its stock models use it, so
+  // a template can reference it without the server knowing. Supplying it centrally means a
+  // subject line like "Réinitialiser votre mot de passe {{appName}}" renders instead of leaving
+  // a blank.
+  it('supplies the brand as appName on every send', async () => {
+    const fetchImpl = fakeFetch([{ status: 202, body: { success: true } }])
+
+    await client(fetchImpl).send({ to: '+237655001001', channel: 'whatsapp', template: 'otp-verification', locale: 'fr' })
+
+    expect(fetchImpl.calls[0]!.body).toMatchObject({ variables: { appName: 'klnda' } })
+  })
+
+  it('lets a caller override appName', async () => {
+    const fetchImpl = fakeFetch([{ status: 202, body: { success: true } }])
+
+    await client(fetchImpl).send({
+      to: '+237655001001',
+      channel: 'whatsapp',
+      template: 'otp-verification',
+      locale: 'fr',
+      variables: { appName: 'autre' },
+    })
+
+    expect(fetchImpl.calls[0]!.body).toMatchObject({ variables: { appName: 'autre' } })
   })
 
   it('drops replyTo on the WhatsApp channel and keeps it on e-mail', async () => {
