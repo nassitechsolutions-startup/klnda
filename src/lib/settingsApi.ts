@@ -9,8 +9,10 @@ export interface PublicSettings {
     yearlyDiscountPct: number
   }
   trial: {
+    // All three values of the trial_unit enum (spec §5.1). The admin Général tab offers the three,
+    // so narrowing this to two would make a legitimately saved setting unrepresentable here.
     length: number
-    unit: 'days' | 'months'
+    unit: 'days' | 'weeks' | 'months'
   }
   contact: {
     phone: string
