@@ -77,3 +77,27 @@ out.
 `OTP_PRIMARY_CHANNEL` switches between the spec's WhatsApp-first routing and SMS-only, for an
 environment where the WhatsApp channel is not connected yet. It is a configuration change, not a
 code change.
+
+## Observed behaviour, not documented behaviour
+
+The error classification in `zindua.ts` was first written from the published docs, then corrected
+against the live API. Four things the docs did not say:
+
+| Situation | HTTP | Provider code |
+| --- | --- | --- |
+| Template slug absent from the project | 404 | `TEMPLATE_NOT_FOUND` |
+| Destination not in E.164 | 400 | `INVALID_PHONE` |
+| No e-mail provider connected to the project | 422 | `EMAIL_SERVICE_NOT_CONFIGURED` |
+
+The error body is `{ code, error, hint, context }`, not the `{ error: { code } }` shape klnda's
+own API uses, and a 404 helpfully returns `availableTemplateSlugs`.
+
+Two consequences shaped the code:
+
+1. **A known-permanent provider code beats the HTTP status.** Pinning the code as well means a
+   provider that one day answered a missing template with a 503 could not turn a
+   misconfiguration into an endless retry.
+2. **Nothing is fallback-eligible on the e-mail channel.** `EMAIL_SERVICE_NOT_CONFIGURED` arrives
+   as a 422, the same status that on WhatsApp legitimately means "fall back to SMS". There is no
+   second e-mail transport, so treating it as retryable would have the queue hammering a provider
+   that cannot deliver until a human connects one.

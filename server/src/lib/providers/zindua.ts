@@ -39,19 +39,41 @@ interface ZinduaSendResponse {
   logId?: string
   langUsed?: string
   langFallback?: boolean
+  /** Machine-readable error code on a failure, e.g. "TEMPLATE_NOT_FOUND". */
+  code?: string
+  error?: string
+  hint?: string
 }
 
 /**
- * Statuses that mean "this channel is unusable right now, try the other one":
- *   403 plan limit reached / subscription issue
- *   422 WhatsApp not connected, or the template has no WhatsApp body
- *   429 rate limited
- *   5xx provider-side failure
- * Everything else is a bug on our side — a bad key (401), an unknown slug (404), a malformed
- * body (400). Falling back on those would hide a misconfiguration behind a working SMS, which is
- * exactly the kind of silent downgrade the project's security baseline forbids.
+ * Provider codes that no retry and no other channel can fix, whatever HTTP status carries them.
+ * Observed against the live API: a missing template and a malformed number both arrive with a
+ * 4xx, but pinning the code as well means a later status change cannot silently turn a
+ * misconfiguration into an endless retry.
  */
-function isFallbackEligible(status: number): boolean {
+const PERMANENT_PROVIDER_CODES = new Set(['TEMPLATE_NOT_FOUND', 'INVALID_PHONE', 'EMAIL_SERVICE_NOT_CONFIGURED'])
+
+/**
+ * Whether the *other* channel is worth trying.
+ *
+ * Statuses that mean "this channel is unusable right now": 403 plan limit, 422 channel not
+ * connected, 429 rate limited, 5xx provider-side failure. Everything else is a bug on our side,
+ * a bad key (401), an unknown slug (404) or a malformed body (400); falling back on those would
+ * hide a misconfiguration behind a working SMS, exactly the silent downgrade the project's
+ * security baseline forbids.
+ *
+ * Two refinements, both learned by probing the live API rather than reading the docs:
+ *
+ *  - a known-permanent provider code always wins over the status, so a missing template or a
+ *    malformed number can never become a retry loop;
+ *  - on the **email** channel nothing is fallback-eligible, because there is no second e-mail
+ *    transport. `EMAIL_SERVICE_NOT_CONFIGURED` arrives as a 422, the same status that on
+ *    WhatsApp legitimately means "fall back to SMS" — treating it as retryable would have the
+ *    queue hammering a provider that cannot deliver until a human connects one.
+ */
+function isFallbackEligible(status: number, channel: 'email' | 'whatsapp', providerCode: string | undefined): boolean {
+  if (providerCode && PERMANENT_PROVIDER_CODES.has(providerCode)) return false
+  if (channel === 'email') return false
   return status === 403 || status === 422 || status === 429 || status >= 500
 }
 
@@ -105,21 +127,32 @@ export class ZinduaClient {
       }
 
       if (!response.ok) {
-        throw new MessagingError(`Zindua rejected a ${request.channel} send with HTTP ${response.status}`, {
-          channel: request.channel,
-          status: response.status,
-          fallbackEligible: isFallbackEligible(response.status),
-          retryAfterSeconds: parseRetryAfterSeconds(payload),
-        })
+        const providerCode = payload.code
+        throw new MessagingError(
+          `Zindua rejected a ${request.channel} send with HTTP ${response.status}${providerCode ? ` (${providerCode})` : ''}`,
+          {
+            channel: request.channel,
+            status: response.status,
+            providerCode,
+            fallbackEligible: isFallbackEligible(response.status, request.channel, providerCode),
+            retryAfterSeconds: parseRetryAfterSeconds(payload),
+          },
+        )
       }
 
       // A 2xx with success:false has been observed on partially-accepted sends; treating it as a
       // success would drop the message silently, which §15 point 3 explicitly forbids.
       if (payload.success === false) {
+        // The request was accepted and the message still did not go out, so the other channel is
+        // worth trying — the 2xx status itself says nothing about retryability here, which is why
+        // this does not go through isFallbackEligible's status rules. The two exceptions that do
+        // apply are a permanent provider code, and the e-mail channel having no second transport.
+        const permanent = payload.code !== undefined && PERMANENT_PROVIDER_CODES.has(payload.code)
         throw new MessagingError(`Zindua accepted the request but reported failure on ${request.channel}`, {
           channel: request.channel,
           status: response.status,
-          fallbackEligible: true,
+          providerCode: payload.code,
+          fallbackEligible: !permanent && request.channel !== 'email',
         })
       }
 
