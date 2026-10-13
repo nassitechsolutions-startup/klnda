@@ -1352,6 +1352,30 @@ Toutes les routes `/api/pro/*` vérifient : utilisateur `business_owner`, propri
 
 Multi-praticiens (table `staff`, `resource_id`) · **avis et notation clients** (Phase 2 au CDC) · **signalements clients** (table et écran) · **export de statistiques** · **expiration automatique des demandes `EN_ATTENTE`** · **annulation / modification sans compte** (liens signés anonymes) · réservation invité · **intervalles de rappel configurables** · paiement en ligne des prestations · commission sur les réservations · **multi-établissements côté UI** · tampon configurable · programme de fidélité · application mobile native (les maquettes mobiles sont du web responsive) · tout fournisseur de paiement autre que **KPay**.
 
+### 19.1 Retirés du périmètre V1 le 13 octobre 2026
+
+Trois ressources listées dans la surface API du §16 **ne sont pas implémentées en V1** :
+`GET/PUT/DELETE /api/me/favorites/:businessId`, `GET/PUT /api/me/notification-preferences`,
+et `DELETE /api/me` (suppression de compte et purge à 30 jours).
+
+**Motif de la décision.** Aucune de ces trois ressources n'a d'écran. Elles n'apparaissent dans
+aucune des seize maquettes de référence du §20 et aucune section de ce document ne décrit leur
+comportement, leurs états ni leur copie. Le §16 est qualifié d'« indicatif mais complet » : ici
+il liste des endpoints sans interface, donc les livrer aurait demandé de concevoir du produit
+plutôt que d'implémenter une spécification. La règle d'arbitrage de la révision 3 — « si ce n'est
+pas dans le CDC V1.1 signé, ce n'est pas implémenté » — tranche dans le même sens.
+
+**Conséquences à tenir.** Comme pour le reste du §19, rien ne doit en apparaître dans le code,
+l'UI ou la copie. En particulier : la table `notification_preferences` du §5.8 reste créée par les
+migrations et lue par la file de notifications, qui respecte ses valeurs par défaut, mais aucune
+interface ne permet de les modifier en V1. Le libellé `navFav` présent dans les dictionnaires de
+la maquette `Dashboard - Tech.dc.html` n'est référencé par aucun balisage de cette maquette et ne
+doit pas être porté. La suppression de compte restant non implémentée, la promesse « les données
+de compte sont supprimées sous 30 jours » du §14.2 ne peut pas être tenue par un parcours en
+libre-service : elle devra être honorée par une procédure d'administration, ou la copie publique
+devra être corrigée avant la mise en ligne.
+
+
 ---
 
 ## 20. Carte des écrans ↔ maquettes de référence
