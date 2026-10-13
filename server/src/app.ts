@@ -19,6 +19,7 @@ import { meRoutes } from './routes/me.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proSubscriptionRoutes } from './routes/proSubscription.js'
+import { adminContactRoutes, publicContactRoutes } from './routes/contactMessages.js'
 import { searchRoutes } from './routes/search.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
@@ -49,6 +50,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   // Unauthenticated: prices, trial, public contact details and the platform status (§16).
   app.register(publicSettingsRoutes, { prefix: '/api/settings', db })
   app.register(searchRoutes, { prefix: '/api/search', db })
+  app.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
   app.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
   app.register(businessRoutes, { prefix: '/api/businesses', db })
   app.register(meRoutes, { prefix: '/api/me', db })
@@ -58,6 +60,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
   app.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
+  app.register(adminContactRoutes, { prefix: '/api/admin', db, requireAdmin })
   app.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
   app.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
   app.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })

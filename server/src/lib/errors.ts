@@ -36,4 +36,6 @@ export const Errors = {
   otpRateLimited: () => new ApiError(429, 'OTP_RATE_LIMITED'),
   linkExpired: () => new ApiError(400, 'LINK_EXPIRED'),
   notFound: () => new ApiError(404, 'NOT_FOUND'),
+  /** The public contact form has a per-IP ceiling (§14.1); this is it being hit. */
+  contactRateLimited: () => new ApiError(429, 'CONTACT_RATE_LIMITED'),
 }
