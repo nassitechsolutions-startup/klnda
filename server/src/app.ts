@@ -1,5 +1,7 @@
 import cookie from '@fastify/cookie'
+import helmet from '@fastify/helmet'
 import multipart from '@fastify/multipart'
+import rateLimit from '@fastify/rate-limit'
 import cors from '@fastify/cors'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
@@ -8,6 +10,7 @@ import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import { DataUrlImageStore, type ImageStore } from './lib/imageStore.js'
+import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminAccountRoutes } from './routes/adminAccounts.js'
@@ -50,33 +53,71 @@ const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 export function buildApp({ db, otpProvider, emailProvider, imageStore = new DataUrlImageStore() }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
+  // Security headers before anything that can answer a request, so even a 404 or a thrown error
+  // carries them (ASVS L3 V3).
+  app.register(helmet, {
+    // useDefaults: false matters. Helmet's defaults are written for a site that serves documents
+    // — they add script-src 'self', style-src 'unsafe-inline', img-src and others, which would
+    // re-allow exactly what API_CSP_DIRECTIVES exists to forbid.
+    contentSecurityPolicy: { useDefaults: false, directives: { ...API_CSP_DIRECTIVES } },
+    // Consistent with frame-ancestors 'none' above: Helmet's default is SAMEORIGIN, which would
+    // say two different things about framing to two generations of browser.
+    xFrameOptions: { action: 'deny' },
+    // A year, subdomains included, deliberately without preload — see lib/security.ts.
+    strictTransportSecurity: { maxAge: HSTS_MAX_AGE_SECONDS, includeSubDomains: true, preload: false },
+    // Helmet's default is same-origin, which leaks the path to any same-origin navigation. This
+    // API has no pages to navigate between, so nothing needs a referrer at all.
+    referrerPolicy: { policy: 'no-referrer' },
+    // Irrelevant to a JSON API and noisy in a response: Helmet still sets them by default.
+    crossOriginEmbedderPolicy: false,
+    xPoweredBy: false,
+  })
+
+  // A ceiling so one client cannot exhaust the connection pool and take the API down for
+  // everyone. The real per-action limits live where they matter; see lib/security.ts.
+  app.register(rateLimit, {
+    max: GLOBAL_RATE_LIMIT.max,
+    timeWindow: GLOBAL_RATE_LIMIT.timeWindow,
+    allowList: (request) => isRateLimitExempt(request.url),
+    // Keyed on the client address rather than a session, so an unauthenticated flood counts too.
+    keyGenerator: (request) => request.ip,
+  })
+
   app.register(cors, { origin: env.corsOrigin, credentials: true })
   app.register(cookie, { secret: env.cookieSecret })
   // Business logo and banner uploads. The per-file ceiling is enforced per route from
   // IMAGE_LIMITS; this is the outer bound so a malformed stream cannot stream forever.
   app.register(multipart, { limits: { files: 1, fileSize: 8 * 1024 * 1024 } })
 
-  app.get('/health', async () => ({ status: 'ok' }))
-  // Unauthenticated: prices, trial, public contact details and the platform status (§16).
-  app.register(publicSettingsRoutes, { prefix: '/api/settings', db })
-  app.register(searchRoutes, { prefix: '/api/search', db })
-  app.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
-  app.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
-  app.register(businessRoutes, { prefix: '/api/businesses', db })
-  app.register(meRoutes, { prefix: '/api/me', db })
-  app.register(appointmentRoutes, { prefix: '/api/appointments', db })
-  app.register(proRoutes, { prefix: '/api/pro', db })
-  app.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
-  app.register(proVerificationRoutes, { prefix: '/api/pro', db })
-  app.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
-  app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
-  app.register(adminRoutes, { prefix: '/api/admin', db })
-  app.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
-  app.register(adminContactRoutes, { prefix: '/api/admin', db, requireAdmin })
-  app.register(adminTeamRoutes, { prefix: '/api/admin', db, requireAdmin })
-  app.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
-  app.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
-  app.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
+  // Routes last, and inside a plugin rather than on the root instance. @fastify/rate-limit
+  // attaches its per-route hook through an onRoute listener, which only sees routes registered
+  // after it has finished loading; a route declared directly on the root instance is registered
+  // before avvio ever runs the plugin, so it would silently carry no limit at all. Nesting them
+  // defers their registration past that point. They still inherit cors, cookie and multipart
+  // from the root scope, and the error handler below.
+  app.register(async (scope) => {
+    scope.get('/health', async () => ({ status: 'ok' }))
+    // Unauthenticated: prices, trial, public contact details and the platform status (§16).
+    scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
+    scope.register(searchRoutes, { prefix: '/api/search', db })
+    scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
+    scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
+    scope.register(businessRoutes, { prefix: '/api/businesses', db })
+    scope.register(meRoutes, { prefix: '/api/me', db })
+    scope.register(appointmentRoutes, { prefix: '/api/appointments', db })
+    scope.register(proRoutes, { prefix: '/api/pro', db })
+    scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
+    scope.register(proVerificationRoutes, { prefix: '/api/pro', db })
+    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
+    scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
+    scope.register(adminRoutes, { prefix: '/api/admin', db })
+    scope.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
+    scope.register(adminContactRoutes, { prefix: '/api/admin', db, requireAdmin })
+    scope.register(adminTeamRoutes, { prefix: '/api/admin', db, requireAdmin })
+    scope.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
+    scope.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
+    scope.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
+  })
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ApiError) {
