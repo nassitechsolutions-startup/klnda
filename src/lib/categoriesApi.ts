@@ -1,0 +1,36 @@
+// GET /api/businesses/categories — the real catalog from business_categories, active rows only,
+// in the admin's own `position` order.
+//
+// Shared rather than owned by one feature: the onboarding wizard's category picker and the search
+// filters must offer the same list, and the onboarding submit endpoint validates the chosen slug
+// against `is_active = true`. A hardcoded copy in either place would let a professional pick a
+// category the server then refuses, or hide one that was added.
+import { isIconName, type IconName } from '@/components/iconRegistry'
+import { apiFetch } from './api'
+
+export interface BusinessCategory {
+  id: number
+  slug: string
+  nameFr: string
+  nameEn: string
+  icon: string
+}
+
+export function getCategories() {
+  return apiFetch<{ categories: BusinessCategory[] }>('/api/businesses/categories')
+}
+
+/** The label for the active locale — the row carries both, the caller picks one. */
+export function categoryLabel(category: BusinessCategory, locale: 'fr' | 'en'): string {
+  return locale === 'en' ? category.nameEn : category.nameFr
+}
+
+/**
+ * The category's icon, or a neutral fallback.
+ *
+ * `icon` is a Lucide name stored in the database, so a category added there can name an icon the
+ * frontend does not import. That is a missing glyph, not a reason to crash the filter bar.
+ */
+export function categoryIcon(category: BusinessCategory): IconName {
+  return isIconName(category.icon) ? category.icon : 'layout-grid'
+}

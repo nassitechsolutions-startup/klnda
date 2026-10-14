@@ -28,13 +28,23 @@ export function ResultCard({
       )}
       style={hovered ? { transform: 'translateY(-2px)' } : undefined}
     >
-      <div className="size-26 shrink-0 overflow-hidden rounded-lg bg-surface-sunken">
-        <img src={business.image} alt={business.name} className="size-full object-cover" />
+      <div className="grid size-26 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-sunken text-ink-muted">
+        {business.image ? (
+          <img src={business.image} alt={business.name} className="size-full object-cover" />
+        ) : (
+          // A validated business need not have uploaded a banner or a logo yet. A broken <img>
+          // reads as a failure of the page; a placeholder reads as what it is.
+          <Icon name="store" size={26} />
+        )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-baseline justify-between gap-2.5">
           <span className="font-display text-h4 font-semibold text-ink-strong">{business.name}</span>
-          <span className="shrink-0 font-mono text-caption text-ink-muted">{business.distanceKm.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</span>
+          {business.distanceKm !== null && (
+            <span className="shrink-0 font-mono text-caption text-ink-muted">
+              {business.distanceKm.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+            </span>
+          )}
         </div>
         <div className="mt-1 flex items-center gap-1.5 text-body-sm text-ink-muted">
           <span className="rounded-pill border border-border-subtle px-2.5 py-0.5 text-caption font-semibold text-ink-strong">

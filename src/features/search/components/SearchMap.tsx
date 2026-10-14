@@ -75,6 +75,7 @@ export function SearchMap({
           style={{ transform: `scale(${scale})`, transformOrigin: '50% 50%' }}
         >
           {businesses.map((business) => {
+            if (business.lat === null || business.lng === null) return null
             const { xPercent, yPercent } = projectToMap(business.lat, business.lng)
             const active = hoveredId === business.id
             return (

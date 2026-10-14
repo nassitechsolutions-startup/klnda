@@ -30,14 +30,6 @@ export interface ProPoint {
   text: string
 }
 
-export interface Business {
-  name: string
-  category: string
-  city: string
-  slot: string
-  image: string
-}
-
 export interface HeroStat {
   /** Numeric target for a count-up stat, or a plain string for a static one (e.g. "2 min"). */
   target?: number
@@ -141,33 +133,6 @@ const trust: Record<Locale, TrustPoint[]> = {
   ],
 }
 
-const businesses: Record<Locale, Business[]> = {
-  fr: [
-    { name: 'Salon Éclat', category: 'Coiffure', city: 'Douala · Bonapriso', slot: 'Auj. 15:00', image: pexels(3065171) },
-    { name: 'Nkolo Beauty', category: 'Institut', city: 'Yaoundé · Bastos', slot: 'Demain 09:30', image: pexels(3985360) },
-    { name: 'Maison Douala', category: 'Tresses', city: 'Douala · Akwa', slot: 'Auj. 17:30', image: pexels(33664383) },
-    { name: 'Chez Marlyse', category: 'Ongles', city: 'Yaoundé · Mvan', slot: 'Jeu. 11:00', image: pexels(887352) },
-    { name: 'Atelier Bassa', category: 'Barbier', city: 'Douala · Bassa', slot: 'Auj. 18:00', image: pexels(1570807) },
-    { name: 'Villa Sérénité', category: 'Spa', city: 'Douala · Bonanjo', slot: 'Demain 11:00', image: pexels(6663368) },
-    { name: 'Kribi Lounge', category: 'Massage', city: 'Kribi · Centre', slot: 'Ven. 16:30', image: pexels(3757942) },
-    { name: 'Studio Regard', category: 'Cils', city: 'Yaoundé · Nlongkak', slot: 'Auj. 14:00', image: pexels(2035214) },
-    { name: 'Clinique Peau Nette', category: 'Dermo', city: 'Douala · Bonapriso', slot: 'Lun. 10:00', image: pexels(5069432) },
-    { name: 'Baobab Cosmétiques', category: 'Cosmétique', city: 'Yaoundé · Mvog-Ada', slot: 'Demain 15:30', image: pexels(6621462) },
-  ],
-  en: [
-    { name: 'Salon Éclat', category: 'Hair', city: 'Douala · Bonapriso', slot: 'Today 15:00', image: pexels(3065171) },
-    { name: 'Nkolo Beauty', category: 'Beauty', city: 'Yaoundé · Bastos', slot: 'Tmrw 09:30', image: pexels(3985360) },
-    { name: 'Maison Douala', category: 'Braids', city: 'Douala · Akwa', slot: 'Today 17:30', image: pexels(33664383) },
-    { name: 'Chez Marlyse', category: 'Nails', city: 'Yaoundé · Mvan', slot: 'Thu 11:00', image: pexels(887352) },
-    { name: 'Atelier Bassa', category: 'Barber', city: 'Douala · Bassa', slot: 'Today 18:00', image: pexels(1570807) },
-    { name: 'Villa Sérénité', category: 'Spa', city: 'Douala · Bonanjo', slot: 'Tmrw 11:00', image: pexels(6663368) },
-    { name: 'Kribi Lounge', category: 'Massage', city: 'Kribi · Centre', slot: 'Fri 16:30', image: pexels(3757942) },
-    { name: 'Studio Regard', category: 'Lashes', city: 'Yaoundé · Nlongkak', slot: 'Today 14:00', image: pexels(2035214) },
-    { name: 'Clinique Peau Nette', category: 'Skin', city: 'Douala · Bonapriso', slot: 'Mon 10:00', image: pexels(5069432) },
-    { name: 'Baobab Cosmétiques', category: 'Cosmetics', city: 'Yaoundé · Mvog-Ada', slot: 'Tmrw 15:30', image: pexels(6621462) },
-  ],
-}
-
 const heroStats: Record<Locale, HeroStat[]> = {
   fr: [
     { target: 680, suffix: '+', label: 'entreprises' },
@@ -195,7 +160,6 @@ export function getLandingData(locale: Locale) {
     kpis: dashboardKpis[locale],
     agenda: dashboardAgenda,
     trust: trust[locale],
-    businesses: businesses[locale],
     heroStats: heroStats[locale],
   }
 }

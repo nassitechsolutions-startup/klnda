@@ -140,6 +140,10 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "listTab": "List",
+      "categoryAll": "All",
+      "noSlot": "No slot soon",
+      "noSlotShort": "—",
+      "failed": "The search did not go through — please try again in a moment.",
     "mapTab": "Map",
     "availability": {
       "any": "Any time",

@@ -140,6 +140,10 @@
     "today": "Aujourd'hui",
     "tomorrow": "Demain",
     "listTab": "Liste",
+      "categoryAll": "Tout",
+      "noSlot": "Aucun créneau proche",
+      "noSlotShort": "—",
+      "failed": "La recherche n'a pas abouti — réessayez dans un instant.",
     "mapTab": "Carte",
     "availability": {
       "any": "Toutes dispos",
