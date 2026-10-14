@@ -151,8 +151,31 @@ export function getSubscription() {
   return apiFetch<ProSubscription>('/api/pro/subscription')
 }
 
-export function activateSubscription(plan: 'monthly' | 'yearly') {
-  return apiFetch<ProSubscription>('/api/pro/subscription/activate', { method: 'POST', body: JSON.stringify({ plan }) })
+/**
+ * The collection a successful activate request started (§10.5).
+ *
+ * The subscription is deliberately NOT active yet: a Mobile Money debit has to be approved on the
+ * subscriber's own handset, so the server answers 202 and the subscription changes only once the
+ * signed webhook settles the payment.
+ */
+export interface PendingPayment {
+  id: string
+  amountXaf: number
+  /** The number the request was pushed to, so the screen can say which handset to look at. */
+  msisdn: string
+  status: 'PENDING'
+}
+
+export interface ActivateSubscriptionResult {
+  subscription: ProSubscription
+  pendingPayment: PendingPayment
+}
+
+export function activateSubscription(plan: 'monthly' | 'yearly', msisdn?: string) {
+  return apiFetch<ActivateSubscriptionResult>('/api/pro/subscription/activate', {
+    method: 'POST',
+    body: JSON.stringify(msisdn ? { plan, msisdn } : { plan }),
+  })
 }
 
 export function cancelSubscription() {

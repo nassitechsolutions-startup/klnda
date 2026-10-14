@@ -11,6 +11,7 @@ import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import { DataUrlImageStore, type ImageStore } from './lib/imageStore.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
+import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminAccountRoutes } from './routes/adminAccounts.js'
@@ -52,6 +53,27 @@ export interface BuildAppOptions {
    * and this is the control standing between a stranger's POST and a free subscription.
    */
   webhookSecrets?: { kpay?: string; zindua?: string }
+  /**
+   * Mobile Money gateway (§10.5). Defaults to a real KPay client when both keys are configured,
+   * and to undefined otherwise — in which case /subscription/activate answers 503.
+   *
+   * Injectable so the subscription tests can drive the whole flow against a fake. They have to:
+   * the alternative is either hitting KPay's sandbox from the test suite or leaving the most
+   * money-sensitive endpoint in the application untested.
+   */
+  paymentGateway?: PaymentGateway
+}
+
+/**
+ * A real KPay client, or nothing.
+ *
+ * Nothing is the safe answer: a deployment without credentials must refuse to take payments, not
+ * fall back to pretending they succeeded. That fallback is exactly what this change removes.
+ */
+function defaultPaymentGateway(): PaymentGateway | undefined {
+  const { apiKey, secretKey, baseUrl } = env.kpay
+  if (!apiKey || !secretKey) return undefined
+  return new KpayClient({ apiKey, secretKey, baseUrl })
 }
 
 // Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
@@ -59,7 +81,14 @@ export interface BuildAppOptions {
 // that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
 const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 
-export function buildApp({ db, otpProvider, emailProvider, imageStore = new DataUrlImageStore(), webhookSecrets }: BuildAppOptions): FastifyInstance {
+export function buildApp({
+  db,
+  otpProvider,
+  emailProvider,
+  imageStore = new DataUrlImageStore(),
+  webhookSecrets,
+  paymentGateway = defaultPaymentGateway(),
+}: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
@@ -127,7 +156,7 @@ export function buildApp({ db, otpProvider, emailProvider, imageStore = new Data
     scope.register(proRoutes, { prefix: '/api/pro', db })
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
     scope.register(proVerificationRoutes, { prefix: '/api/pro', db })
-    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
+    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway })
     scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
     scope.register(adminRoutes, { prefix: '/api/admin', db })
     scope.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })

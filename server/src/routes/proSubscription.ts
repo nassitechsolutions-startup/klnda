@@ -5,9 +5,15 @@ import { requirePro } from '../lib/proAuth.js'
 import { ensureTrialSubscription, loadPlatformPrices, trialDaysFromUnit, type PlatformPrices } from '../lib/subscriptions.js'
 import { pgDateToKey } from '../lib/timezone.js'
 import { activateSubscriptionBodySchema } from '../lib/validation.js'
+import { periodFor, periodLabel } from '../lib/payments.js'
+import { applyPaymentFailure, loadSettleablePayment } from '../lib/paymentsStore.js'
+import { FAILURE_CODES } from '../lib/payments.js'
+import { PaymentGatewayError, type PaymentGateway } from '../lib/providers/kpay.js'
 
 interface ProSubscriptionRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  /** Absent when KPay is not configured: /subscription/activate then answers 503. */
+  paymentGateway?: PaymentGateway
 }
 
 type SubscriptionPlan = 'trial' | 'monthly' | 'yearly'
@@ -65,6 +71,21 @@ async function loadOrInitSubscription(db: Queryable, businessId: string): Promis
   return row
 }
 
+/**
+ * Accepts the shapes a Cameroonian number is actually typed in and returns E.164.
+ *
+ * The same leniency as the onboarding phone field: nine digits, the same with a leading zero, or
+ * already carrying the country code. Returns null for anything that is not a Cameroonian mobile
+ * number, so the caller refuses it with a field error rather than sending it to KPay.
+ */
+function normalizeMsisdn(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null
+  let digits = raw.replace(/\D/g, '')
+  if (digits.startsWith('237') && digits.length === 12) digits = digits.slice(3)
+  if (digits.length === 10 && digits.startsWith('0')) digits = digits.slice(1)
+  return digits.length === 9 && digits.startsWith('6') ? `+237${digits}` : null
+}
+
 function serializeSubscription(row: SubscriptionRow, prices: PlatformPrices) {
   const trialDaysLeft =
     row.status === 'ESSAI' && row.trial_ends_at ? Math.max(0, Math.ceil((row.trial_ends_at.getTime() - Date.now()) / 86_400_000)) : null
@@ -106,7 +127,7 @@ function serializePayment(row: PaymentRow) {
 }
 
 export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProSubscriptionRoutesOptions) {
-  const { db } = opts
+  const { db, paymentGateway } = opts
 
   fastify.get('/subscription', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
@@ -115,53 +136,125 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     reply.send(serializeSubscription(subscription, prices))
   })
 
-  // spec §10.5: KPay isn't wired up yet (needs real credentials/sandbox access) — this
-  // synthesizes an immediately-successful Mobile Money payment so the subscription and payment
-  // history UI are real end-to-end ahead of that integration.
+  /**
+   * §10.5: starts a real Mobile Money collection through KPay.
+   *
+   * This endpoint used to synthesize an immediately-successful payment — it inserted a PAYE row
+   * and activated the subscription without any money moving. That was a deliberate stopgap while
+   * KPay was unreachable, and in production it would have handed out free subscriptions.
+   *
+   * The real flow is asynchronous and cannot be otherwise: the subscriber has to approve the debit
+   * on their own handset. So this creates a PENDING payment, asks KPay to push the request, and
+   * returns. The subscription is *not* activated here — that happens when the signed webhook
+   * arrives (routes/webhooks.ts) or when the reconciliation job sees the result
+   * (lib/jobs/reconcilePayments.ts). Activating optimistically would be the same bug in a new
+   * place.
+   */
   fastify.post('/subscription/activate', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { business } = await requirePro(db, request)
+    const { user, business } = await requirePro(db, request)
     if (business.kyc_status === 'SUSPENDU') throw Errors.readOnly()
     const body = activateSubscriptionBodySchema.parse(request.body)
     if (body.plan !== 'monthly' && body.plan !== 'yearly') throw Errors.validation('plan', 'INVALID')
+
+    // No credentials, no payments. Refusing is the point: the alternative is granting the
+    // subscription without taking payment.
+    if (!paymentGateway) throw Errors.paymentsNotConfigured()
 
     const prices = await loadPlatformPrices(db)
     const subscription = await loadOrInitSubscription(db, business.id)
     const amountXaf = body.plan === 'yearly' ? prices.yearlyXaf : prices.monthlyXaf
 
-    const periodStart = new Date()
-    const periodEnd = new Date(periodStart)
-    if (body.plan === 'yearly') periodEnd.setUTCFullYear(periodEnd.getUTCFullYear() + 1)
-    else periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1)
-    const periodLabel =
-      body.plan === 'yearly' ? String(periodStart.getUTCFullYear()) : periodStart.toLocaleString('fr-FR', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+    // One collection at a time. A second push for the same period would ask the subscriber to
+    // approve two debits, and §10.5 counts every attempt as its own payments row.
+    const pending = await db.query<{ id: string }>(
+      "SELECT id FROM payments WHERE subscription_id = $1 AND status = 'PENDING' LIMIT 1",
+      [subscription.id],
+    )
+    if (pending.rows[0]) throw Errors.paymentAlreadyPending()
 
+    // The owner's own number, falling back to the line the business declared at onboarding
+    // (NOT NULL), unless the caller named one. Same COALESCE the scheduled jobs use to address a
+    // business: an owner who signed up with Google has no personal number on file, which is a
+    // reason to use the business line rather than to refuse the payment.
+    const ownerPhone = await db.query<{ phone: string | null }>(
+      'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone FROM users u JOIN businesses b ON b.id = $2 WHERE u.id = $1',
+      [user.id, business.id],
+    )
+    const msisdn = normalizeMsisdn(body.msisdn) ?? ownerPhone.rows[0]?.phone ?? null
+    if (!msisdn) throw Errors.validation('msisdn', 'REQUIRED')
+
+    // KPay deduces the country and currency from the provider and never guesses, so this has to
+    // be resolved before the amount is sent. Its own lookup is used rather than the number's
+    // prefix, which is wrong the moment a number has been ported between operators.
+    const provider = await paymentGateway.predictProvider(msisdn).catch(() => null)
+    if (!provider) throw Errors.validation('msisdn', 'PHONE_INVALID')
+
+    const now = new Date()
+    const { periodStart, periodEnd } = periodFor(body.plan, now)
+
+    // The row exists before the provider is called, and its id is what travels as KPay's
+    // externalId. That ordering matters: a callback can arrive before our own HTTP response does,
+    // and it has to find a row to settle.
     const paymentResult = await db.query<{ id: string }>(
-      `INSERT INTO payments (subscription_id, business_id, provider, provider_ref, amount_xaf, period_label, period_start, period_end, status, paid_at, idempotency_key)
-       VALUES ($1, $2, 'kpay', $3, $4, $5, $6, $7, 'PAYE', now(), gen_random_uuid())
+      `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label,
+                             period_start, period_end, msisdn, status, idempotency_key)
+       VALUES ($1, $2, 'kpay', $3, $4, $5, $6, $7, 'PENDING', gen_random_uuid())
        RETURNING id`,
       [
         subscription.id,
         business.id,
-        `MM-${Math.floor(1_000_000 + Math.random() * 8_999_999)}`,
         amountXaf,
-        periodLabel,
+        periodLabel(body.plan, now),
         periodStart.toISOString().slice(0, 10),
         periodEnd.toISOString().slice(0, 10),
+        msisdn,
       ],
     )
     const paymentId = paymentResult.rows[0]?.id
-    if (paymentId) await db.query('UPDATE payments SET receipt_url = $1 WHERE id = $2', [`/api/pro/payments/${paymentId}/receipt`, paymentId])
+    if (!paymentId) throw new Error('payment insert returned no row')
 
-    const updated = await db.query<SubscriptionRow>(
-      `UPDATE subscriptions SET plan = $1, status = 'ACTIF', amount_xaf = $2, current_period_start = $3, current_period_end = $4,
-              next_due_on = $5, auto_renew = true, failed_attempts = 0, past_due_since = NULL, cut_off_at = NULL,
-              cancel_requested_at = NULL, access_ends_at = NULL, updated_at = now()
-       WHERE id = $6 RETURNING *`,
-      [body.plan, amountXaf, periodStart, periodEnd, periodEnd.toISOString().slice(0, 10), subscription.id],
-    )
-    const row = updated.rows[0]
-    if (!row) throw new Error('subscription update returned no row')
-    reply.send(serializeSubscription(row, prices))
+    // The plan is recorded now so the webhook knows which period the payment buys. The status is
+    // deliberately untouched: nothing has been paid yet.
+    await db.query('UPDATE subscriptions SET plan = $1, amount_xaf = $2, updated_at = now() WHERE id = $3', [
+      body.plan,
+      amountXaf,
+      subscription.id,
+    ])
+
+    try {
+      const collection = await paymentGateway.initiateCollection({
+        externalId: paymentId,
+        amountXaf,
+        msisdn,
+        provider,
+        description: `klnda — abonnement ${body.plan === 'yearly' ? 'annuel' : 'mensuel'}`,
+      })
+
+      if (collection.providerRef) {
+        await db.query('UPDATE payments SET provider_ref = $1 WHERE id = $2', [collection.providerRef, paymentId])
+      }
+    } catch (err) {
+      // The attempt is recorded as a failure rather than left PENDING: it will never settle, and
+      // §10.5 counts attempts — two failures make the subscription IMPAYE. Silently discarding
+      // the row would make a provider outage invisible in the payment history.
+      const settleable = await loadSettleablePayment(db, paymentId, null)
+      if (settleable) {
+        await applyPaymentFailure(db, settleable, {
+          code: FAILURE_CODES.PROVIDER_ERROR,
+          message: err instanceof PaymentGatewayError ? err.message : 'The payment provider could not be reached',
+        })
+      }
+      request.log.error({ paymentId, error: err instanceof Error ? err.message : String(err) }, 'Could not start a Mobile Money collection')
+      throw Errors.paymentInitFailed()
+    }
+
+    const updated = await loadOrInitSubscription(db, business.id)
+    // 202, not 200: the request was accepted and is awaiting the subscriber's approval. The
+    // pending payment is returned so the screen can say which number to approve it on.
+    reply.code(202).send({
+      subscription: serializeSubscription(updated, prices),
+      pendingPayment: { id: paymentId, amountXaf, msisdn, status: 'PENDING' as const },
+    })
   })
 
   // spec §10.6: only a currently-ACTIF subscription can be self-cancelled (IMPAYE/COUPE go

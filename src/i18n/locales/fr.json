@@ -998,6 +998,17 @@
       "lateDays_one": "{{count}} jour",
       "lateDays_other": "{{count}} jours",
       "payMobileMoney": "Payer par Mobile Money",
+      "payment": {
+        "pendingTitle": "Validez le paiement sur votre téléphone",
+        "pendingBody": "Une demande Mobile Money a été envoyée au {{msisdn}}. Approuvez-la pour activer votre abonnement.",
+        "waiting": "En attente de validation…",
+        "failed": "Le paiement n'a pas abouti. Aucun montant n'a été prélevé — vous pouvez réessayer.",
+        "stillPending": "La demande est toujours en attente sur votre téléphone. Rechargez la page pour voir où elle en est.",
+        "notConfigured": "Le paiement Mobile Money n'est pas disponible pour le moment.",
+        "initFailed": "Impossible de joindre l'opérateur Mobile Money. Réessayez dans un instant.",
+        "alreadyPending": "Une demande de paiement attend déjà votre validation sur votre téléphone.",
+        "phoneInvalid": "Ce numéro n'est pas reconnu comme un numéro Mobile Money."
+      },
       "reactivate": "Réactiver l'abonnement",
       "cancelCta": "Résilier mon abonnement",
       "details": "Détails",

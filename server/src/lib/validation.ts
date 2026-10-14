@@ -108,6 +108,15 @@ export type UpsertClosureBody = z.infer<typeof upsertClosureBodySchema>
 // never chosen by the caller).
 export const activateSubscriptionBodySchema = z.object({
   plan: z.string().default(''),
+  /**
+   * The Mobile Money number to debit (§10.5).
+   *
+   * Optional: absent, the collection goes to the owner's own number, falling back to the line the
+   * business declared at onboarding. Paying from a different number than the account's is common
+   * enough — a manager's handset, a shared business line — that refusing it would be the wrong
+   * default, but it is never required.
+   */
+  msisdn: z.string().max(32).optional(),
 })
 export type ActivateSubscriptionBody = z.infer<typeof activateSubscriptionBodySchema>
 

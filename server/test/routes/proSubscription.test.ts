@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createOwnerSession, createTestBusiness } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
-import { buildTestApp } from '../helpers/testApp.js'
+import { createHmac } from 'node:crypto'
+import { buildTestApp, buildTestAppWithoutPayments, TEST_KPAY_WEBHOOK_SECRET } from '../helpers/testApp.js'
 
 describe('GET /api/pro/subscription', () => {
   it('lazily starts a trial when the business has no subscription row yet (spec §10.2)', async () => {
@@ -30,26 +31,154 @@ describe('GET /api/pro/subscription', () => {
 })
 
 describe('POST /api/pro/subscription/activate', () => {
-  it('activates a plan and records a synthetic paid payment (spec §10.5 stub)', async () => {
-    const { app } = buildTestApp()
+  // §10.5: the collection is asynchronous — the subscriber approves the debit on their handset.
+  // This endpoint starts it and records a PENDING payment; it must NOT activate the subscription.
+  // It used to synthesize a PAYE row and activate immediately, which in production would have
+  // handed out free subscriptions.
+  it('starts a real collection and leaves the subscription unchanged until it settles', async () => {
+    const { app, paymentGateway } = buildTestApp()
     const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
     const { cookie } = await createOwnerSession(app, ownerEmail)
 
     const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
-    expect(response.statusCode).toBe(200)
+
+    // 202: accepted and awaiting the subscriber's approval, not done.
+    expect(response.statusCode).toBe(202)
     const body = response.json()
-    expect(body.status).toBe('ACTIF')
-    expect(body.plan).toBe('monthly')
-    expect(body.amountXaf).toBeGreaterThan(0)
-    expect(body.nextDueOn).toBeTruthy()
+    expect(body.pendingPayment).toMatchObject({ status: 'PENDING' })
+    // Still on trial. Nothing has been paid.
+    expect(body.subscription.status).toBe('ESSAI')
 
     const payments = await app.inject({ method: 'GET', url: '/api/pro/payments', headers: { cookie } })
     expect(payments.json().payments).toEqual([
-      expect.objectContaining({ status: 'PAYE', amountXaf: body.amountXaf, hasReceipt: true }),
+      // §17.15: a payment that has not succeeded has no receipt.
+      expect.objectContaining({ status: 'PENDING', hasReceipt: false }),
     ])
 
-    const row = (await testDb().query<{ amount_xaf: number }>('SELECT amount_xaf FROM subscriptions WHERE business_id = $1', [businessId])).rows[0]
-    expect(row?.amount_xaf).toBe(body.amountXaf)
+    // The plan and the amount are recorded now, so the webhook knows which period the payment buys.
+    const row = (
+      await testDb().query<{ amount_xaf: number; plan: string; status: string }>(
+        'SELECT amount_xaf, plan, status FROM subscriptions WHERE business_id = $1',
+        [businessId],
+      )
+    ).rows[0]
+    expect(row?.plan).toBe('monthly')
+    expect(row?.amount_xaf).toBeGreaterThan(0)
+    expect(row?.status).toBe('ESSAI')
+
+    // Our own payments.id travels as KPay's externalId: that is what the callback uses to find
+    // the row again, and what makes a retried init idempotent on KPay's side.
+    expect(paymentGateway.lastCollection().externalId).toBe(body.pendingPayment.id)
+    expect(paymentGateway.lastCollection().amountXaf).toBe(row?.amount_xaf)
+    expect(paymentGateway.lastCollection().provider).toBe('MTN_MOMO_CMR')
+  })
+
+  // The row has to exist before the provider is called: a callback can arrive before our own HTTP
+  // response does, and it needs a row to settle.
+  it('records the payment before asking the provider', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    const paymentId = response.json().pendingPayment.id
+    const stored = await testDb().query('SELECT 1 FROM payments WHERE id = $1', [paymentId])
+    expect(stored.rows).toHaveLength(1)
+    expect(paymentGateway.lastCollection().externalId).toBe(paymentId)
+  })
+
+  // A deployment with no KPay credentials must refuse, not grant the subscription for free.
+  it('refuses when Mobile Money is not configured', async () => {
+    const { app } = buildTestAppWithoutPayments()
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toEqual({ error: { code: 'PAYMENTS_NOT_CONFIGURED' } })
+    const row = (await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE business_id = $1', [businessId])).rows[0]
+    expect(row?.status).toBe('ESSAI')
+    const payments = await testDb().query('SELECT 1 FROM payments WHERE business_id = $1', [businessId])
+    expect(payments.rows).toHaveLength(0)
+  })
+
+  // Asking the subscriber to approve two debits for the same period would be the wrong fix for an
+  // impatient second click.
+  it('refuses a second collection while one is awaiting approval', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+    const second = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(second.statusCode).toBe(409)
+    expect(second.json()).toEqual({ error: { code: 'PAYMENT_ALREADY_PENDING' } })
+  })
+
+  it('debits the number the caller named rather than the account default', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/pro/subscription/activate',
+      headers: { cookie },
+      payload: { plan: 'monthly', msisdn: '655 00 11 22' },
+    })
+
+    // Normalized to E.164 whatever shape it was typed in.
+    expect(paymentGateway.lastCollection().msisdn).toBe('+237655001122')
+  })
+
+  // KPay deduces the country and the currency from the provider and never guesses, so a number it
+  // cannot route is a field error rather than a payment sent down the wrong rail.
+  it('refuses a number the provider cannot route', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    paymentGateway.provider = null
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'PHONE_INVALID', field: 'msisdn' } })
+    // Nothing recorded: the collection was never started.
+    const payments = await testDb().query('SELECT 1 FROM payments WHERE business_id = $1', [businessId])
+    expect(payments.rows).toHaveLength(0)
+  })
+
+  // The attempt is recorded as a failure rather than left PENDING: it will never settle, and
+  // §10.5 counts attempts. Discarding the row would make a provider outage invisible in the
+  // payment history.
+  it('records a failed attempt when the provider cannot be reached', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    paymentGateway.failInitiation = new Error('KPay is unreachable')
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(response.statusCode).toBe(502)
+    expect(response.json()).toEqual({ error: { code: 'PAYMENT_INIT_FAILED' } })
+
+    const payment = (
+      await testDb().query<{ status: string; failure_code: string | null; receipt_url: string | null }>(
+        'SELECT status, failure_code, receipt_url FROM payments WHERE business_id = $1',
+        [businessId],
+      )
+    ).rows[0]
+    expect(payment?.status).toBe('ECHEC')
+    expect(payment?.failure_code).toBe('PROVIDER_ERROR')
+    expect(payment?.receipt_url).toBeNull()
+
+    const subscription = (
+      await testDb().query<{ failed_attempts: number }>('SELECT failed_attempts FROM subscriptions WHERE business_id = $1', [businessId])
+    ).rows[0]
+    expect(subscription?.failed_attempts).toBe(1)
   })
 
   it('rejects a plan other than monthly/yearly', async () => {
@@ -133,18 +262,93 @@ describe('POST /api/pro/subscription/reactivate', () => {
 })
 
 describe('GET /api/pro/payments/:id/receipt', () => {
-  it('serves a receipt for a paid payment and 404s otherwise (spec §10.5)', async () => {
+  /** Settles a payment the way KPay really does: a signed callback on the webhook. */
+  function settle(app: ReturnType<typeof buildTestApp>['app'], paymentId: string, status: 'COMPLETED' | 'FAILED') {
+    const body = JSON.stringify({
+      event: status === 'COMPLETED' ? 'payment.completed' : 'payment.failed',
+      paymentId: 'pay_test_1',
+      reference: 'KPAY-TEST-1',
+      status,
+      amount: 5000,
+      phoneNumber: '237653456789',
+      externalId: paymentId,
+      failureReason: status === 'FAILED' ? 'PAYER_LIMIT_REACHED' : null,
+    })
+    return app.inject({
+      method: 'POST',
+      url: '/api/webhooks/mobile-money',
+      payload: body,
+      headers: {
+        'content-type': 'application/json',
+        'x-kpay-signature': createHmac('sha256', TEST_KPAY_WEBHOOK_SECRET).update(body, 'utf8').digest('hex'),
+      },
+    })
+  }
+
+  async function aCollection() {
     const { app } = buildTestApp()
     const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
     const { cookie } = await createOwnerSession(app, ownerEmail)
-    await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
-    const paymentId = (await app.inject({ method: 'GET', url: '/api/pro/payments', headers: { cookie } })).json().payments[0].id
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/pro/subscription/activate',
+      headers: { cookie },
+      payload: { plan: 'monthly' },
+    })
+    return { app, cookie, paymentId: started.json().pendingPayment.id as string }
+  }
+
+  it('serves a receipt once the payment has settled (spec §10.5)', async () => {
+    const { app, cookie, paymentId } = await aCollection()
+    await settle(app, paymentId, 'COMPLETED')
 
     const receipt = await app.inject({ method: 'GET', url: `/api/pro/payments/${paymentId}/receipt`, headers: { cookie } })
+
     expect(receipt.statusCode).toBe(200)
     expect(receipt.body).toContain('klnda')
+  })
 
-    const missing = await app.inject({ method: 'GET', url: '/api/pro/payments/00000000-0000-0000-0000-000000000000/receipt', headers: { cookie } })
+  // §17.15: "un paiement en échec n'a pas de reçu".
+  it('refuses a receipt for a failed payment', async () => {
+    const { app, cookie, paymentId } = await aCollection()
+    await settle(app, paymentId, 'FAILED')
+
+    const receipt = await app.inject({ method: 'GET', url: `/api/pro/payments/${paymentId}/receipt`, headers: { cookie } })
+
+    expect(receipt.statusCode).toBe(404)
+  })
+
+  // Nothing has been paid yet, so there is nothing to receipt.
+  it('refuses a receipt while the payment is still pending', async () => {
+    const { app, cookie, paymentId } = await aCollection()
+
+    const receipt = await app.inject({ method: 'GET', url: `/api/pro/payments/${paymentId}/receipt`, headers: { cookie } })
+
+    expect(receipt.statusCode).toBe(404)
+  })
+
+  it('404s for a payment that does not exist', async () => {
+    const { app, cookie } = await aCollection()
+
+    const missing = await app.inject({
+      method: 'GET',
+      url: '/api/pro/payments/00000000-0000-0000-0000-000000000000/receipt',
+      headers: { cookie },
+    })
+
     expect(missing.statusCode).toBe(404)
+  })
+
+  // The end-to-end path this release is about: a collection the subscriber approves activates the
+  // subscription, and only then.
+  it('activates the subscription when the collection settles', async () => {
+    const { app, cookie, paymentId } = await aCollection()
+    expect((await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })).json().status).toBe('ESSAI')
+
+    await settle(app, paymentId, 'COMPLETED')
+
+    const subscription = (await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })).json()
+    expect(subscription.status).toBe('ACTIF')
+    expect(subscription.nextDueOn).toBeTruthy()
   })
 })
