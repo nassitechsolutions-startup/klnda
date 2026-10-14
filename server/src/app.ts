@@ -22,6 +22,7 @@ import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proProfileRoutes } from './routes/proProfile.js'
 import { proSubscriptionRoutes } from './routes/proSubscription.js'
+import { proVerificationRoutes } from './routes/proVerification.js'
 import { adminContactRoutes, publicContactRoutes } from './routes/contactMessages.js'
 import { searchRoutes } from './routes/search.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
@@ -65,6 +66,7 @@ export function buildApp({ db, otpProvider, emailProvider, imageStore = new Data
   app.register(appointmentRoutes, { prefix: '/api/appointments', db })
   app.register(proRoutes, { prefix: '/api/pro', db })
   app.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
+  app.register(proVerificationRoutes, { prefix: '/api/pro', db })
   app.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
   app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
