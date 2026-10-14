@@ -36,10 +36,19 @@ export class RecordingEmailProvider implements EmailProvider {
   }
 }
 
+/** Known secrets so a test can produce a genuinely valid webhook signature. */
+export const TEST_KPAY_WEBHOOK_SECRET = 'test-kpay-webhook-secret'
+export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
+
 export function buildTestApp() {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
-  const app = buildApp({ db: testDb(), otpProvider, emailProvider })
+  const app = buildApp({
+    db: testDb(),
+    otpProvider,
+    emailProvider,
+    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+  })
   return { app, otpProvider, emailProvider }
 }
 
