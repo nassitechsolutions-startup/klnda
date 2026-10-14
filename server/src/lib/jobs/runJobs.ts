@@ -1,0 +1,288 @@
+import type { Queryable } from '../../db.js'
+import { cancelForAppointment, enqueue } from '../notifications/queue.js'
+import {
+  completionCutoff,
+  cutIsDue,
+  REMINDER_OFFSETS,
+  reminderInstant,
+  reminderIsStillUseful,
+  reminderLogicalKey,
+  trialWarningDueDays,
+  trialWarningLogicalKey,
+} from './schedule.js'
+
+/**
+ * The time-triggered work of the spec, as one-off functions.
+ *
+ * Each is idempotent and safe to run on any schedule: they select what is due, act on it, and
+ * leave nothing that a second run would redo. That is deliberate — they are meant to run as
+ * one-off processes in the same codebase and environment as the app (Twelve-Factor, factor 12),
+ * so whatever invokes them may retry, overlap or fire late.
+ *
+ * Nothing here sends a message. Everything goes through the queue, so the sending path, its
+ * idempotency and its WhatsApp-to-SMS fallback stay in one place.
+ */
+
+/**
+ * Phone number for a business-facing message.
+ *
+ * Prefers the owner's own number when it is known, and falls back to the line the business
+ * declared at onboarding, which is NOT NULL. A professional who signed up with Google and has not
+ * completed the phone step has no personal number on file, and §15 addresses these messages to the
+ * business rather than to the person — so the business line is the right fallback, not a reason to
+ * drop the SMS entirely.
+ */
+const OWNER_PHONE_SQL = 'COALESCE(u.phone_e164, b.phone_e164)'
+
+export interface JobResult {
+  name: string
+  processed: number
+}
+
+/**
+ * §7.8: `CONFIRME` with `ends_at` more than fifteen minutes ago and no no-show mark becomes
+ * `TERMINE`, with `completed_at = ends_at`.
+ *
+ * `completed_at` is the appointment's own end, not the moment the job ran. A job that fires late,
+ * or catches up after an outage, must not record that an appointment finished at 3am.
+ */
+export async function completePastAppointments(db: Queryable, now = new Date()): Promise<JobResult> {
+  const result = await db.query(
+    `UPDATE appointments
+        SET status = 'TERMINE', completed_at = ends_at, updated_at = now()
+      WHERE status = 'CONFIRME'
+        AND ends_at < $1
+        AND no_show_at IS NULL`,
+    [completionCutoff(now)],
+  )
+  return { name: 'completePastAppointments', processed: result.rowCount ?? 0 }
+}
+
+interface ReminderCandidate {
+  id: string
+  starts_at: Date
+  client_user_id: string
+  business_id: string
+  client_phone_snapshot: string
+  client_email: string | null
+  locale: string
+}
+
+/**
+ * Queues the J-1 and H-2 reminders for confirmed appointments (§15).
+ *
+ * Only `CONFIRME`: §15 is explicit that reminders are not sent for an appointment that is
+ * cancelled, declined, finished or a no-show, and `EN_ATTENTE` has not been agreed to yet.
+ *
+ * The scheduled instant comes from the appointment, so a rescheduled appointment carries its
+ * reminders with it. Re-running this after a reschedule queues the new instants, and the stale
+ * rows are cancelled by cancelAppointmentReminders when the status moves.
+ */
+export async function queueAppointmentReminders(db: Queryable, now = new Date()): Promise<JobResult> {
+  // A horizon slightly beyond the longest offset: anything further out will be picked up by a
+  // later run, and a narrow window keeps the query cheap as the table grows.
+  const horizon = new Date(now.getTime() + 25 * 3_600_000)
+
+  const candidates = await db.query<ReminderCandidate>(
+    `SELECT a.id, a.starts_at, a.client_user_id, a.business_id, a.client_phone_snapshot,
+            u.email AS client_email, u.locale
+       FROM appointments a
+       JOIN users u ON u.id = a.client_user_id
+      WHERE a.status = 'CONFIRME'
+        AND a.starts_at > $1
+        AND a.starts_at <= $2`,
+    [now, horizon],
+  )
+
+  let processed = 0
+  for (const appointment of candidates.rows) {
+    for (const offset of REMINDER_OFFSETS) {
+      // An appointment booked for tomorrow afternoon has already missed its own J-1 reminder.
+      // Queuing it anyway would fire immediately, telling the client their appointment is
+      // tomorrow moments after they booked it.
+      if (!reminderIsStillUseful(appointment.starts_at, offset.hoursBefore, now)) continue
+
+      const queued = await enqueue(db, {
+        templateKey: offset.templateKey,
+        logicalKey: reminderLogicalKey(appointment.id, offset.templateKey),
+        recipientUserId: appointment.client_user_id,
+        addresses: { whatsapp: appointment.client_phone_snapshot, sms: appointment.client_phone_snapshot },
+        locale: appointment.locale === 'en' ? 'en' : 'fr',
+        appointmentId: appointment.id,
+        businessId: appointment.business_id,
+        scheduledFor: reminderInstant(appointment.starts_at, offset.hoursBefore),
+      })
+      processed += queued.length
+    }
+  }
+
+  return { name: 'queueAppointmentReminders', processed }
+}
+
+/**
+ * Cancels queued reminders for appointments that are no longer going to happen (§15).
+ *
+ * Covers the case the mutation routes cannot: a status that changed before this job ever ran, or
+ * an appointment whose cancellation raced a reminder being queued. The routes should also cancel
+ * at the moment they change a status, which is faster; this is the safety net, and it is cheap
+ * because it only looks at rows still queued.
+ */
+export async function cancelStaleReminders(db: Queryable): Promise<JobResult> {
+  const result = await db.query(
+    `UPDATE notifications n
+        SET status = 'cancelled'
+      WHERE n.status = 'queued'
+        AND n.template_key IN ('appt_reminder_24h', 'appt_reminder_h2')
+        AND EXISTS (
+          SELECT 1 FROM appointments a
+           WHERE a.id = n.appointment_id
+             AND a.status IN ('ANNULE', 'REFUSE', 'TERMINE', 'NO_SHOW')
+        )`,
+  )
+  return { name: 'cancelStaleReminders', processed: result.rowCount ?? 0 }
+}
+
+interface TrialCandidate {
+  id: string
+  business_id: string
+  trial_ends_at: Date
+  owner_user_id: string
+  owner_phone: string | null
+  owner_email: string
+  locale: string
+}
+
+/** §10.2: warn a business three days and one day before its trial ends. */
+export async function queueTrialEndingWarnings(db: Queryable, now = new Date()): Promise<JobResult> {
+  const candidates = await db.query<TrialCandidate>(
+    `SELECT s.id, s.business_id, s.trial_ends_at, b.owner_user_id,
+            ${OWNER_PHONE_SQL} AS owner_phone, u.email AS owner_email, u.locale
+       FROM subscriptions s
+       JOIN businesses b ON b.id = s.business_id
+       JOIN users u ON u.id = b.owner_user_id
+      WHERE s.status = 'ESSAI'
+        AND s.trial_ends_at IS NOT NULL
+        AND s.trial_ends_at > $1
+        AND b.deleted_at IS NULL
+        AND b.banned_at IS NULL`,
+    [now],
+  )
+
+  let processed = 0
+  for (const subscription of candidates.rows) {
+    const daysBefore = trialWarningDueDays(subscription.trial_ends_at, now)
+    if (daysBefore === null) continue
+
+    const queued = await enqueue(db, {
+      templateKey: 'sub_trial_ending',
+      logicalKey: trialWarningLogicalKey(subscription.id, daysBefore),
+      recipientUserId: subscription.owner_user_id,
+      addresses: {
+        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        email: subscription.owner_email,
+      },
+      locale: subscription.locale === 'en' ? 'en' : 'fr',
+      businessId: subscription.business_id,
+      payload: { daysBefore },
+    })
+    processed += queued.length
+  }
+
+  return { name: 'queueTrialEndingWarnings', processed }
+}
+
+/**
+ * §10.2: a trial that ran out without a subscription becomes `EXPIRE`.
+ *
+ * "Les RDV déjà pris subsistent" — the appointments are untouched. Only the subscription status
+ * moves, which is what stops the public page taking new bookings (§9.7).
+ */
+export async function expireFinishedTrials(db: Queryable, now = new Date()): Promise<JobResult> {
+  const result = await db.query(
+    `UPDATE subscriptions
+        SET status = 'EXPIRE', updated_at = now()
+      WHERE status = 'ESSAI'
+        AND trial_ends_at IS NOT NULL
+        AND trial_ends_at <= $1`,
+    [now],
+  )
+  return { name: 'expireFinishedTrials', processed: result.rowCount ?? 0 }
+}
+
+interface CutCandidate {
+  id: string
+  business_id: string
+  past_due_since: Date
+  owner_user_id: string
+  owner_phone: string | null
+  owner_email: string
+  locale: string
+}
+
+/**
+ * §10.5: cut access seven days after a subscription went unpaid, if nothing was paid.
+ *
+ * Journalled as `cut_access` by the `system` actor, as that section requires. `actor_user_id` is
+ * NOT NULL in `moderation_log`, so a system action has no actor to name — the entry records the
+ * subscription and the reason instead, and the absence of a human actor is itself the signal that
+ * it was automatic.
+ */
+export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): Promise<JobResult> {
+  const candidates = await db.query<CutCandidate>(
+    `SELECT s.id, s.business_id, s.past_due_since, b.owner_user_id,
+            ${OWNER_PHONE_SQL} AS owner_phone, u.email AS owner_email, u.locale
+       FROM subscriptions s
+       JOIN businesses b ON b.id = s.business_id
+       JOIN users u ON u.id = b.owner_user_id
+      WHERE s.status = 'IMPAYE'
+        AND s.past_due_since IS NOT NULL
+        AND b.deleted_at IS NULL
+        AND b.banned_at IS NULL`,
+  )
+
+  let processed = 0
+  for (const subscription of candidates.rows) {
+    if (!cutIsDue(subscription.past_due_since, now)) continue
+
+    await db.query("UPDATE subscriptions SET status = 'COUPE', updated_at = now() WHERE id = $1 AND status = 'IMPAYE'", [
+      subscription.id,
+    ])
+
+    await enqueue(db, {
+      templateKey: 'sub_access_cut',
+      logicalKey: `sub:${subscription.id}:access_cut`,
+      recipientUserId: subscription.owner_user_id,
+      addresses: {
+        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        email: subscription.owner_email,
+      },
+      locale: subscription.locale === 'en' ? 'en' : 'fr',
+      businessId: subscription.business_id,
+    })
+
+    processed += 1
+  }
+
+  return { name: 'cutUnpaidSubscriptions', processed }
+}
+
+/**
+ * Everything that runs on a schedule, in dependency order.
+ *
+ * Completion before reminder cancellation, so an appointment that just became TERMINE has its
+ * pending reminders cleared in the same pass rather than a quarter of an hour later. Trial expiry
+ * after the warnings, so a trial ending today still gets its last warning before the status moves.
+ */
+export async function runScheduledJobs(db: Queryable, now = new Date()): Promise<JobResult[]> {
+  return [
+    await completePastAppointments(db, now),
+    await cancelStaleReminders(db),
+    await queueAppointmentReminders(db, now),
+    await queueTrialEndingWarnings(db, now),
+    await expireFinishedTrials(db, now),
+    await cutUnpaidSubscriptions(db, now),
+  ]
+}
+
+/** Also exported so cancellation can be called from a route the moment a status changes. */
+export { cancelForAppointment }

@@ -1,0 +1,342 @@
+import { describe, expect, it } from 'vitest'
+import {
+  cancelStaleReminders,
+  completePastAppointments,
+  cutUnpaidSubscriptions,
+  expireFinishedTrials,
+  queueAppointmentReminders,
+  queueTrialEndingWarnings,
+  runScheduledJobs,
+} from '../../../src/lib/jobs/runJobs.js'
+import { createTestBusiness, createVerifiedClientSession, unique } from '../../helpers/fixtures.js'
+import { buildTestApp } from '../../helpers/testApp.js'
+import { testDb } from '../../helpers/testDb.js'
+
+async function anAppointment(params: { status?: string; startsInHours?: number; endsInHours?: number } = {}) {
+  const { app } = buildTestApp()
+  const business = await createTestBusiness({ kycStatus: 'VALIDE' })
+  const client = await createVerifiedClientSession(app)
+  const startsAt = new Date(Date.now() + (params.startsInHours ?? 48) * 3_600_000)
+  const endsAt = new Date(startsAt.getTime() + (params.endsInHours === undefined ? 0.5 : params.endsInHours) * 3_600_000)
+
+  const result = await testDb().query<{ id: string }>(
+    `INSERT INTO appointments (
+       public_ref, business_id, client_user_id, service_id, service_name_snapshot,
+       duration_minutes, price_xaf, buffer_minutes, client_name_snapshot, client_phone_snapshot,
+       status, starts_at, ends_at
+     )
+     VALUES ($1, $2, $3, $4, 'Coupe', 30, 5000, 10, 'Client Test', '+237655001001', $5, $6, $7)
+     RETURNING id`,
+    [`KLN-${unique()}`, business.businessId, client.id, business.serviceId, params.status ?? 'CONFIRME', startsAt, endsAt],
+  )
+  return { appointmentId: result.rows[0]!.id, businessId: business.businessId, clientId: client.id }
+}
+
+async function statusOf(appointmentId: string) {
+  const row = await testDb().query<{ status: string; completed_at: Date | null; ends_at: Date }>(
+    'SELECT status, completed_at, ends_at FROM appointments WHERE id = $1',
+    [appointmentId],
+  )
+  return row.rows[0]!
+}
+
+async function notificationsFor(appointmentId: string) {
+  return (
+    await testDb().query<{ template_key: string; channel: string; status: string; scheduled_for: Date }>(
+      'SELECT template_key, channel, status, scheduled_for FROM notifications WHERE appointment_id = $1 ORDER BY template_key',
+      [appointmentId],
+    )
+  ).rows
+}
+
+describe('completePastAppointments (§7.8)', () => {
+  it('finishes a confirmed appointment that ended more than the grace period ago', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: -3, endsInHours: 0.5 })
+
+    const result = await completePastAppointments(testDb())
+
+    expect(result.processed).toBeGreaterThanOrEqual(1)
+    const after = await statusOf(appointmentId)
+    expect(after.status).toBe('TERMINE')
+    // completed_at is the appointment's own end, not the moment the job ran: a job that catches
+    // up after an outage must not record that an appointment finished at 3am.
+    expect(after.completed_at?.getTime()).toBe(after.ends_at.getTime())
+  })
+
+  // The grace period of §7.8: an appointment ending at 17:00 must not flip at 17:00:01, while
+  // the business may still be finishing up and could still mark a no-show.
+  it('leaves one that only just ended', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: -0.2, endsInHours: 0.1 })
+
+    await completePastAppointments(testDb())
+
+    expect((await statusOf(appointmentId)).status).toBe('CONFIRME')
+  })
+
+  it('leaves a no-show alone', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: -5, endsInHours: 0.5 })
+    await testDb().query('UPDATE appointments SET no_show_at = now() WHERE id = $1', [appointmentId])
+
+    await completePastAppointments(testDb())
+
+    expect((await statusOf(appointmentId)).status).toBe('CONFIRME')
+  })
+
+  it.each(['EN_ATTENTE', 'ANNULE', 'REFUSE'])('leaves a %s appointment alone', async (status) => {
+    const { appointmentId } = await anAppointment({ status, startsInHours: -5, endsInHours: 0.5 })
+
+    await completePastAppointments(testDb())
+
+    expect((await statusOf(appointmentId)).status).toBe(status)
+  })
+})
+
+describe('queueAppointmentReminders (§15)', () => {
+  it('queues both reminders for a confirmed appointment far enough ahead', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+
+    await queueAppointmentReminders(testDb())
+
+    const queued = await notificationsFor(appointmentId)
+    expect(queued.map((n) => n.template_key)).toEqual(['appt_reminder_24h', 'appt_reminder_h2'])
+    // WhatsApp only: the SMS counterpart is the worker's job on failure (§15 point 3).
+    expect(queued.every((n) => n.channel === 'whatsapp')).toBe(true)
+  })
+
+  it('schedules each reminder at its own offset before the appointment', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+    await queueAppointmentReminders(testDb())
+
+    const queued = await notificationsFor(appointmentId)
+    const starts = (await statusOf(appointmentId)).ends_at.getTime() - 1_800_000
+    const h24 = queued.find((n) => n.template_key === 'appt_reminder_24h')!
+    const h2 = queued.find((n) => n.template_key === 'appt_reminder_h2')!
+
+    expect(Math.round((starts - h24.scheduled_for.getTime()) / 3_600_000)).toBe(24)
+    expect(Math.round((starts - h2.scheduled_for.getTime()) / 3_600_000)).toBe(2)
+  })
+
+  // An appointment booked for tomorrow morning has already missed its own J-1 reminder, and
+  // queuing it would fire immediately.
+  it('queues only the reminder whose moment is still ahead', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 6 })
+
+    await queueAppointmentReminders(testDb())
+
+    expect((await notificationsFor(appointmentId)).map((n) => n.template_key)).toEqual(['appt_reminder_h2'])
+  })
+
+  // §15: reminders are not sent for an appointment that is cancelled, declined, finished or a
+  // no-show, and EN_ATTENTE has not been agreed to yet.
+  it.each(['EN_ATTENTE', 'MODIFIE', 'ANNULE', 'REFUSE'])('queues nothing for a %s appointment', async (status) => {
+    const { appointmentId } = await anAppointment({ status, startsInHours: 24.5 })
+
+    await queueAppointmentReminders(testDb())
+
+    expect(await notificationsFor(appointmentId)).toHaveLength(0)
+  })
+
+  // §15: "jamais deux envois pour le même idempotency_key". The job is safe to run on any
+  // schedule, including overlapping runs.
+  it('queues nothing extra on a second run', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+
+    await queueAppointmentReminders(testDb())
+    const second = await queueAppointmentReminders(testDb())
+
+    expect(second.processed).toBe(0)
+    expect(await notificationsFor(appointmentId)).toHaveLength(2)
+  })
+})
+
+describe('cancelStaleReminders (§15)', () => {
+  it.each(['ANNULE', 'REFUSE', 'TERMINE', 'NO_SHOW'])('cancels the reminders of a %s appointment', async (status) => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+    await queueAppointmentReminders(testDb())
+    await testDb().query('UPDATE appointments SET status = $2::appointment_status WHERE id = $1', [appointmentId, status])
+
+    await cancelStaleReminders(testDb())
+
+    expect((await notificationsFor(appointmentId)).every((n) => n.status === 'cancelled')).toBe(true)
+  })
+
+  it('leaves the reminders of a still-confirmed appointment queued', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+    await queueAppointmentReminders(testDb())
+
+    await cancelStaleReminders(testDb())
+
+    expect((await notificationsFor(appointmentId)).every((n) => n.status === 'queued')).toBe(true)
+  })
+})
+
+describe('trial jobs (§10.2)', () => {
+  async function aTrial(endsInDays: number) {
+    const business = await createTestBusiness({ kycStatus: 'VALIDE', subscriptionStatus: 'ESSAI' })
+    const endsAt = new Date(Date.now() + endsInDays * 86_400_000 + 3_600_000)
+    await testDb().query('UPDATE subscriptions SET trial_ends_at = $2 WHERE business_id = $1', [business.businessId, endsAt])
+    const row = await testDb().query<{ id: string }>('SELECT id FROM subscriptions WHERE business_id = $1', [business.businessId])
+    return { ...business, subscriptionId: row.rows[0]!.id }
+  }
+
+  async function warningsFor(businessId: string) {
+    return (
+      await testDb().query<{ template_key: string; channel: string }>(
+        "SELECT template_key, channel FROM notifications WHERE business_id = $1 AND template_key = 'sub_trial_ending'",
+        [businessId],
+      )
+    ).rows
+  }
+
+  it.each([3, 1])('warns %i days before the trial ends, by SMS and e-mail', async (days) => {
+    const trial = await aTrial(days)
+
+    await queueTrialEndingWarnings(testDb())
+
+    expect((await warningsFor(trial.businessId)).map((n) => n.channel).sort()).toEqual(['email', 'sms'])
+  })
+
+  it.each([5, 2])('warns nothing %i days before the end', async (days) => {
+    const trial = await aTrial(days)
+
+    await queueTrialEndingWarnings(testDb())
+
+    expect(await warningsFor(trial.businessId)).toHaveLength(0)
+  })
+
+  it('does not warn twice on repeated runs', async () => {
+    const trial = await aTrial(3)
+
+    await queueTrialEndingWarnings(testDb())
+    await queueTrialEndingWarnings(testDb())
+
+    expect(await warningsFor(trial.businessId)).toHaveLength(2)
+  })
+
+  it('expires a trial that has run out', async () => {
+    const trial = await aTrial(-1)
+
+    await expireFinishedTrials(testDb())
+
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE id = $1', [trial.subscriptionId])
+    expect(row.rows[0]?.status).toBe('EXPIRE')
+  })
+
+  // §10.2: "Les RDV déjà pris subsistent." Only the subscription status moves.
+  it('leaves existing appointments untouched when a trial expires', async () => {
+    const trial = await aTrial(-1)
+    const { app } = buildTestApp()
+    const client = await createVerifiedClientSession(app)
+    const startsAt = new Date(Date.now() + 48 * 3_600_000)
+    const appointment = await testDb().query<{ id: string }>(
+      `INSERT INTO appointments (
+         public_ref, business_id, client_user_id, service_id, service_name_snapshot,
+         duration_minutes, price_xaf, buffer_minutes, client_name_snapshot, client_phone_snapshot,
+         status, starts_at, ends_at
+       )
+       VALUES ($1, $2, $3, $4, 'Coupe', 30, 5000, 10, 'C', '+237655001001', 'CONFIRME', $5, $6)
+       RETURNING id`,
+      [`KLN-${unique()}`, trial.businessId, client.id, trial.serviceId, startsAt, new Date(startsAt.getTime() + 1_800_000)],
+    )
+
+    await expireFinishedTrials(testDb())
+
+    expect((await statusOf(appointment.rows[0]!.id)).status).toBe('CONFIRME')
+  })
+
+  it('leaves a trial that still has time', async () => {
+    const trial = await aTrial(5)
+
+    await expireFinishedTrials(testDb())
+
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE id = $1', [trial.subscriptionId])
+    expect(row.rows[0]?.status).toBe('ESSAI')
+  })
+})
+
+describe('cutUnpaidSubscriptions (§10.5)', () => {
+  async function anUnpaidSubscription(unpaidForDays: number) {
+    const business = await createTestBusiness({ kycStatus: 'VALIDE', subscriptionStatus: 'IMPAYE' })
+    await testDb().query('UPDATE subscriptions SET past_due_since = $2 WHERE business_id = $1', [
+      business.businessId,
+      new Date(Date.now() - unpaidForDays * 86_400_000),
+    ])
+    const row = await testDb().query<{ id: string }>('SELECT id FROM subscriptions WHERE business_id = $1', [business.businessId])
+    return { ...business, subscriptionId: row.rows[0]!.id }
+  }
+
+  async function statusOfSubscription(id: string) {
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE id = $1', [id])
+    return row.rows[0]?.status
+  }
+
+  it('cuts access after seven days and notifies the business', async () => {
+    const subscription = await anUnpaidSubscription(7)
+
+    const result = await cutUnpaidSubscriptions(testDb())
+
+    expect(result.processed).toBeGreaterThanOrEqual(1)
+    expect(await statusOfSubscription(subscription.subscriptionId)).toBe('COUPE')
+
+    const notified = await testDb().query<{ channel: string }>(
+      "SELECT channel FROM notifications WHERE business_id = $1 AND template_key = 'sub_access_cut'",
+      [subscription.businessId],
+    )
+    expect(notified.rows.map((n) => n.channel).sort()).toEqual(['email', 'sms'])
+  })
+
+  it('leaves a subscription unpaid for less than seven days', async () => {
+    const subscription = await anUnpaidSubscription(6)
+
+    await cutUnpaidSubscriptions(testDb())
+
+    expect(await statusOfSubscription(subscription.subscriptionId)).toBe('IMPAYE')
+  })
+
+  it('does not cut twice or notify twice', async () => {
+    const subscription = await anUnpaidSubscription(10)
+
+    await cutUnpaidSubscriptions(testDb())
+    const second = await cutUnpaidSubscriptions(testDb())
+
+    expect(second.processed).toBe(0)
+    const notified = await testDb().query<{ n: string }>(
+      "SELECT count(*)::int AS n FROM notifications WHERE business_id = $1 AND template_key = 'sub_access_cut'",
+      [subscription.businessId],
+    )
+    expect(Number(notified.rows[0]?.n)).toBe(2)
+  })
+})
+
+describe('runScheduledJobs', () => {
+  it('runs every job and reports what each processed', async () => {
+    const results = await runScheduledJobs(testDb())
+
+    expect(results.map((r) => r.name)).toEqual([
+      'completePastAppointments',
+      'cancelStaleReminders',
+      'queueAppointmentReminders',
+      'queueTrialEndingWarnings',
+      'expireFinishedTrials',
+      'cutUnpaidSubscriptions',
+    ])
+    for (const result of results) {
+      expect(result.processed).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  // Completion runs before cancellation, so an appointment that just finished has its pending
+  // reminders cleared in the same pass rather than a quarter of an hour later.
+  it('clears the reminders of an appointment it finishes in the same pass', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+    await queueAppointmentReminders(testDb())
+    await testDb().query("UPDATE appointments SET starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' WHERE id = $1", [
+      appointmentId,
+    ])
+
+    await runScheduledJobs(testDb())
+
+    expect((await statusOf(appointmentId)).status).toBe('TERMINE')
+    expect((await notificationsFor(appointmentId)).every((n) => n.status === 'cancelled')).toBe(true)
+  })
+})

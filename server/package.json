@@ -3,14 +3,15 @@
   "private": true,
   "type": "module",
   "version": "0.0.0",
-  "description": "klnda backend: Fastify API + Neon/Postgres migrations and seed data (docs/klnda-spec.md §5, §6, §16).",
+  "description": "klnda backend: Fastify API + Neon/Postgres migrations and seed data (docs/klnda-spec.md \u00a75, \u00a76, \u00a716).",
   "scripts": {
     "dev": "dotenv -e .env -- tsx watch src/server.ts",
     "migrate": "dotenv -e .env -- tsx scripts/migrate.ts",
     "seed": "dotenv -e .env -- tsx seed/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "dotenv -e .env -- vitest run",
-    "test:watch": "dotenv -e .env -- vitest"
+    "test:watch": "dotenv -e .env -- vitest",
+    "jobs": "dotenv -e .env -- tsx scripts/jobs.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
