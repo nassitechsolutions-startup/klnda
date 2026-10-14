@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import {
+  allowedChannels,
+  DEFAULT_PREFERENCES,
+  fallbackAllowed,
+  idempotencyKey,
+  isTemplateKey,
+  NOTIFICATION_MATRIX,
+  routeFor,
+  type TemplateKey,
+} from '../../../src/lib/notifications/matrix.js'
+
+/** Every template_key the §15 table names. Transcribed from the spec, not from the matrix. */
+const SPEC_TEMPLATE_KEYS = [
+  'appt_requested_business',
+  'appt_requested_client',
+  'appt_confirmed_client',
+  'appt_proposed_client',
+  'appt_declined_client',
+  'appt_cancelled_business',
+  'appt_cancelled_client',
+  'appt_reschedule_requested',
+  'appt_reminder_24h',
+  'appt_reminder_h2',
+  'phone_otp',
+  'gcal_sync_error',
+  'kyc_submitted',
+  'kyc_approved',
+  'kyc_rejected',
+  'biz_suspended',
+  'biz_banned',
+  'sub_trial_ending',
+  'sub_payment_failed',
+  'sub_past_due_reminder',
+  'sub_access_cut',
+  'sub_receipt',
+  'admin_invite',
+  'password_reset',
+]
+
+describe('NOTIFICATION_MATRIX', () => {
+  // The whole point of holding the matrix as data: the spec's table and the code can be compared
+  // mechanically rather than by eye.
+  it('covers every template_key of §15 and adds none', () => {
+    expect(Object.keys(NOTIFICATION_MATRIX).sort()).toEqual([...SPEC_TEMPLATE_KEYS].sort())
+  })
+
+  it('gives every template at least one channel', () => {
+    for (const key of Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]) {
+      expect(routeFor(key).channels.length).toBeGreaterThan(0)
+    }
+  })
+
+  // §15's routing rule, and the reason a client never gets the same message twice: the SMS
+  // counterpart is created by the worker on failure, never queued alongside the WhatsApp one.
+  it('never queues SMS alongside WhatsApp', () => {
+    for (const key of Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]) {
+      const route = routeFor(key)
+      if (route.channels.includes('whatsapp')) {
+        expect(route.channels).not.toContain('sms')
+        expect(route.smsFallback).toBe(true)
+      }
+    }
+  })
+
+  it('offers a fallback only where WhatsApp is used', () => {
+    for (const key of Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]) {
+      const route = routeFor(key)
+      if (route.smsFallback) expect(route.channels).toContain('whatsapp')
+    }
+  })
+
+  // §15: WhatsApp covers the OTP, the confirmation, the change, the refusal and the two
+  // reminders. These are the client-facing appointment messages, and they are the ones a
+  // Cameroonian client actually reads.
+  it.each([
+    'appt_requested_client',
+    'appt_confirmed_client',
+    'appt_proposed_client',
+    'appt_declined_client',
+    'appt_cancelled_client',
+    'appt_reminder_24h',
+    'appt_reminder_h2',
+    'phone_otp',
+  ] as TemplateKey[])('routes %s WhatsApp-first with an SMS fallback', (key) => {
+    expect(routeFor(key)).toMatchObject({ recipient: expect.stringMatching(/client/), channels: ['whatsapp'], smsFallback: true })
+  })
+
+  // §15 point 6: account, KYC and subscription subjects stay e-mail.
+  it.each([
+    'kyc_submitted',
+    'kyc_approved',
+    'kyc_rejected',
+    'biz_suspended',
+    'biz_banned',
+    'gcal_sync_error',
+    'sub_receipt',
+    'admin_invite',
+    'password_reset',
+  ] as TemplateKey[])('routes %s by e-mail only', (key) => {
+    expect(routeFor(key).channels).toEqual(['email'])
+  })
+
+  // These have to arrive even if an inbox is never opened, because the consequence is losing
+  // access.
+  it.each(['sub_trial_ending', 'sub_payment_failed', 'sub_past_due_reminder', 'sub_access_cut'] as TemplateKey[])(
+    'routes %s by both SMS and e-mail',
+    (key) => {
+      expect(routeFor(key).channels).toEqual(['sms', 'email'])
+    },
+  )
+
+  // `notif_channel` has no in-app value: those badges are derived live from the data they count,
+  // so a queued row would be a second source of truth that could disagree.
+  it('marks in-app only on business appointment news, and never as a channel', () => {
+    const inApp = (Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]).filter((key) => routeFor(key).inApp)
+
+    expect(inApp).toEqual(['appt_requested_business', 'appt_cancelled_business', 'appt_reschedule_requested'])
+    for (const key of inApp) {
+      expect(routeFor(key).channels).not.toContain('in_app')
+    }
+  })
+})
+
+describe('isTemplateKey', () => {
+  it('accepts a known key and rejects anything else', () => {
+    expect(isTemplateKey('appt_reminder_h2')).toBe(true)
+    expect(isTemplateKey('appt_reminder_1h')).toBe(false)
+    expect(isTemplateKey('')).toBe(false)
+  })
+})
+
+describe('allowedChannels', () => {
+  it('keeps everything when both preferences are on', () => {
+    expect(allowedChannels(routeFor('sub_trial_ending'), DEFAULT_PREFERENCES)).toEqual(['sms', 'email'])
+  })
+
+  // §15 point 4: there is deliberately no separate WhatsApp setting, so sms_enabled governs the
+  // pair and turning it off silences both.
+  it('silences WhatsApp as well as SMS when sms is off', () => {
+    const preferences = { smsEnabled: false, emailEnabled: true }
+
+    expect(allowedChannels(routeFor('appt_confirmed_client'), preferences)).toEqual([])
+    expect(allowedChannels(routeFor('sub_trial_ending'), preferences)).toEqual(['email'])
+  })
+
+  it('drops e-mail when email is off', () => {
+    expect(allowedChannels(routeFor('sub_trial_ending'), { smsEnabled: true, emailEnabled: false })).toEqual(['sms'])
+    expect(allowedChannels(routeFor('kyc_approved'), { smsEnabled: true, emailEnabled: false })).toEqual([])
+  })
+})
+
+describe('fallbackAllowed', () => {
+  it('allows the fallback by default where the route has one', () => {
+    expect(fallbackAllowed(routeFor('appt_confirmed_client'), DEFAULT_PREFERENCES)).toBe(true)
+    expect(fallbackAllowed(routeFor('kyc_approved'), DEFAULT_PREFERENCES)).toBe(false)
+  })
+
+  // A fallback that ignored the preference would be a way around it.
+  it('refuses the fallback when the recipient turned SMS off', () => {
+    expect(fallbackAllowed(routeFor('appt_confirmed_client'), { smsEnabled: false, emailEnabled: true })).toBe(false)
+  })
+})
+
+describe('idempotencyKey', () => {
+  // §5.8's own example, verbatim.
+  it('suffixes the logical key with the channel', () => {
+    expect(idempotencyKey('appt:abc:reminder_h2', 'whatsapp')).toBe('appt:abc:reminder_h2:whatsapp')
+    expect(idempotencyKey('appt:abc:reminder_h2', 'sms')).toBe('appt:abc:reminder_h2:sms')
+  })
+
+  // The suffix is what lets a WhatsApp attempt and its fallback both exist without either being
+  // a duplicate of the other.
+  it('gives a WhatsApp send and its fallback distinct keys', () => {
+    expect(idempotencyKey('k', 'whatsapp')).not.toBe(idempotencyKey('k', 'sms'))
+  })
+})
