@@ -297,8 +297,53 @@ describe('KpayClient', () => {
     }
   })
 
+  // Measured against the sandbox: a 400 from /payments/init is a refusal, not a meaningful answer.
+  // Swallowing it produced a CollectionResult with an empty reference and a PENDING payment row
+  // nothing could ever settle.
+  it('throws on a refused collection instead of reporting it pending', async () => {
+    const { client, restore } = clientWith(async () =>
+      jsonResponse(400, {
+        statusCode: 400,
+        code: 'BAD_REQUEST',
+        message: 'Le montant minimum autorise pour un paiement est de 100 XAF',
+      }),
+    )
+    try {
+      await expect(
+        client.initiateCollection({
+          externalId: 'ext-1',
+          amountXaf: 5000,
+          msisdn: '+237653456789',
+          provider: 'MTN_MOMO_CMR',
+          description: 'klnda',
+        }),
+      ).rejects.toThrow(PaymentGatewayError)
+    } finally {
+      restore()
+    }
+  })
+
+  // A 2xx that names no transaction leaves nothing to reconcile against, so it is a failure rather
+  // than a PENDING row that can never settle.
+  it('throws when an accepted collection carries no reference', async () => {
+    const { client, restore } = clientWith(async () => jsonResponse(201, { status: 'PENDING' }))
+    try {
+      await expect(
+        client.initiateCollection({
+          externalId: 'ext-1',
+          amountXaf: 5000,
+          msisdn: '+237653456789',
+          provider: 'MTN_MOMO_CMR',
+          description: 'klnda',
+        }),
+      ).rejects.toThrow(/without returning a reference/)
+    } finally {
+      restore()
+    }
+  })
+
   // Caught before the request: KPay answers 400, which would leave a PENDING row with no
-  // counterpart at the provider.
+  // counterpart at the provider. The minimum is 100 XAF, measured — its reference says 50.
   it('refuses an amount below the Mobile Money minimum without calling out', async () => {
     const { client, calls, restore } = clientWith(async () => jsonResponse(201, {}))
     try {

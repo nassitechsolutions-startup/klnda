@@ -129,6 +129,29 @@ export function fallbackAllowed(route: TemplateRoute, preferences: NotificationP
  * either being a duplicate. The column is UNIQUE, so an enqueue that collides is a no-op rather
  * than a second send.
  */
+/**
+ * Templates whose payload is a credential, and must not outlive its delivery.
+ *
+ * `admin_invite` carries a working back-office password and `password_reset` a reset token.
+ * Each has to be in the payload to be rendered into a message, and neither has any reason to
+ * still be readable in a queue row afterwards, so the worker clears it once the message is sent
+ * (ASVS L3 V14 — keep sensitive data no longer than needed).
+ *
+ * Both are EMAIL_ONLY, and that is a condition rather than a coincidence. The SMS fallback of
+ * §15 copies the original payload into the new row, so clearing the payload of a template that
+ * can fall back would send an SMS with nothing in it — an OTP without its code. The invariant is
+ * asserted in the tests, so adding a credential-bearing template with a fallback fails there
+ * rather than silently sending empty messages.
+ *
+ * Clearing it does not weaken the queue: a sent row is never re-rendered, and it is the
+ * idempotency key, not the payload, that prevents a duplicate.
+ */
+export const SENSITIVE_PAYLOAD_TEMPLATES: readonly TemplateKey[] = ['admin_invite', 'password_reset']
+
+export function hasSensitivePayload(templateKey: string): boolean {
+  return (SENSITIVE_PAYLOAD_TEMPLATES as readonly string[]).includes(templateKey)
+}
+
 export function idempotencyKey(logicalKey: string, channel: NotificationChannel): string {
   return `${logicalKey}:${channel}`
 }

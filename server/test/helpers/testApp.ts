@@ -104,7 +104,7 @@ export function buildTestAppWithoutPayments() {
     db: testDb(),
     otpProvider: new RecordingOtpProvider(),
     emailProvider: new RecordingEmailProvider(),
-    paymentGateway: undefined,
+    paymentGateway: null,
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
   })
   return { app }

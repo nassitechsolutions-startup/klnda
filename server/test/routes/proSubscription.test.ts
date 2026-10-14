@@ -305,6 +305,13 @@ describe('GET /api/pro/payments/:id/receipt', () => {
     const receipt = await app.inject({ method: 'GET', url: `/api/pro/payments/${paymentId}/receipt`, headers: { cookie } })
 
     expect(receipt.statusCode).toBe(200)
+    // §10.5 asks for a PDF, not a text file.
+    expect(receipt.headers['content-type']).toBe('application/pdf')
+    expect(receipt.body.startsWith('%PDF-')).toBe(true)
+    expect(receipt.headers['content-disposition']).toMatch(/attachment; filename="recu-klnda-.*\.pdf"/)
+    // A receipt names a business and the number that was debited, so it must not be cached by a
+    // proxy on the way (ASVS L3 V14).
+    expect(receipt.headers['cache-control']).toBe('private, no-store')
     expect(receipt.body).toContain('klnda')
   })
 

@@ -108,6 +108,91 @@ This document sets the code-level target. Some ASVS L3 requirements are organiza
 formal pen tests) rather than something a single code change can satisfy — those get flagged to
 the user rather than silently marked done.
 
+## Security is the priority, not a later pass
+
+The ASVS L3 baseline above says *which standard* applies. This section says *how to work*, and it
+outranks velocity, scope and elegance. When a security control and a deadline, a simpler design, or
+a nicer flow are in conflict, the control wins — or the conflict gets raised with the user. It is
+never resolved silently in favour of shipping.
+
+**Think about the attack while writing the feature, not afterwards.** For every piece of code that
+touches data or money, answer these before it is written, not after:
+
+- Who is allowed to do this, and where is that enforced *server-side*?
+- What does an attacker who already has a valid session, or a stolen one, get out of this?
+- What happens if this is called a thousand times a second, out of order, or twice at once?
+- What does the failure path grant? A control that fails open is not a control.
+
+### Rules that came from real defects in this codebase
+
+These are not hypotheticals. Each one was found here, after the code looked finished and reviewed.
+Treat them as a checklist with teeth.
+
+- **A schema table is not an implementation.** `auth_throttle` existed in the schema for months
+  while nothing used it, so there was no brute-force protection at all on the password login. If
+  the spec or the schema implies a control, grep for its *use* before believing it exists.
+- **A global rate limit is not an authentication control.** 300 requests a minute is a ceiling
+  against pool exhaustion; it still allows 18,000 password guesses an hour against one account.
+  Authentication needs its own per-identity throttle with a lockout.
+- **Client-side expiry is not expiry.** A cookie `maxAge` is an instruction to a browser. If the
+  server does not check an absolute and an idle deadline on every lookup, an exfiltrated session
+  token is valid forever. Expiry belongs in the query, not in the cookie.
+- **Changing a password must end every other session.** Otherwise the attacker who caused the
+  change keeps their access. Apply it to *every* credential change, not just the reset flow.
+- **Equal answers are not enough; equal timing matters too.** Returning the same generic error for
+  an unknown account and a wrong password still leaks the account's existence if one path skips the
+  hash comparison. Do the work either way.
+- **A plugin that is registered is not a plugin that runs.** `@fastify/rate-limit` attaches
+  per-route; every route had been registered before it loaded, so the configuration read correctly
+  and applied to nothing. Assert the effect — a header, a 429 — never the configuration.
+- **Library defaults are written for someone else's application.** Helmet's default CSP re-added
+  `script-src 'self'` and `style-src 'unsafe-inline'` on top of `default-src 'none'`. Read what a
+  default expands to before trusting it.
+
+### Money and provider callbacks
+
+Anything that moves money, or that decides someone has paid, follows these without exception:
+
+- **Never record a payment as settled on anything but the provider's own confirmation.** No
+  optimistic activation, no "it will almost certainly succeed", no synchronous stub that pretends.
+  A stub that grants paid access is a production incident waiting for a deploy, not a placeholder.
+- **A deployment without payment credentials refuses to take payments** (503), and never falls
+  back to granting the thing that was supposed to be paid for.
+- **Webhooks authenticate by signature over the exact bytes received**, compared in constant time,
+  and fail closed — including when the secret is unconfigured. An unconfigured secret must never
+  mean an open endpoint.
+- **Idempotency is enforced in the database**, by a unique key or a conditional `UPDATE ... WHERE
+  status = ...`, never by reading first and writing after. Every provider redelivers, and two
+  settlers will race.
+- **An unrecognised provider status is treated as the state that grants nothing.** Guessing "paid"
+  on a status nobody understood hands out the product.
+- **Test and live environments share endpoints.** If a provider flags test traffic, production must
+  refuse it: a simulated payment must not credit a real account.
+
+### Secrets and personal data
+
+- **A secret lives only as long as it is needed.** A credential that has to pass through the
+  database to be delivered is cleared once it has been — in the same statement that marks it sent,
+  so a crash cannot leave it behind.
+- **Logs and error messages never carry the payload.** Provider responses contain phone numbers;
+  exception messages reach the logs. Log an identifier, not the body.
+- **Nothing sensitive is returned "for convenience".** A working credential in an HTTP response is
+  in the browser's network log and in every proxy on the way.
+- **Data kept indefinitely is a liability.** Anything holding identity documents or personal data
+  gets a retention limit and a job that enforces it, in the same change that creates it.
+
+### How the AI assistant must apply this
+
+- Security-relevant code ships with tests that exercise the control being *defeated*, not only the
+  happy path: the wrong signature, the expired session, the second settler, the missing secret.
+  A control with no failing-case test is an untested control.
+- Before reporting a security-relevant task finished, audit what was written against this section
+  and the ASVS chapters above, and report what was found — including nothing.
+- When a control is deliberately absent or weakened, say so explicitly in the response and in the
+  code comment, with the reason. Silence reads as "handled".
+- Ask the user rather than guessing whenever a trade-off is real. "When in doubt, ask" from the
+  Security baseline above applies with full force here.
+
 ## Code quality & scalability baseline: Twelve-Factor App + Google Engineering Practices
 
 Beyond the ASVS security bar above, the codebase and architecture must follow two internationally
