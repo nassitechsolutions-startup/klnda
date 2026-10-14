@@ -1,13 +1,16 @@
 import { buildApp } from '../../src/app.js'
-import type { EmailProvider } from '../../src/lib/email.js'
-import type { OtpProvider } from '../../src/lib/otp.js'
+import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
+import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
 
 export class RecordingOtpProvider implements OtpProvider {
-  sent: { phoneE164: string; code: string }[] = []
+  sent: OtpSendRequest[] = []
+  /** Channel the fake reports back, so a test can exercise the SMS-fallback bookkeeping. */
+  channel: OtpSendResult['channel'] = 'whatsapp'
 
-  async sendCode(phoneE164: string, code: string): Promise<void> {
-    this.sent.push({ phoneE164, code })
+  async sendCode(request: OtpSendRequest): Promise<OtpSendResult> {
+    this.sent.push(request)
+    return { channel: this.channel }
   }
 
   lastCode(): string {
@@ -18,10 +21,10 @@ export class RecordingOtpProvider implements OtpProvider {
 }
 
 export class RecordingEmailProvider implements EmailProvider {
-  sent: { to: string; resetUrl: string }[] = []
+  sent: PasswordResetEmail[] = []
 
-  async sendPasswordResetEmail(to: string, resetUrl: string): Promise<void> {
-    this.sent.push({ to, resetUrl })
+  async sendPasswordResetEmail(message: PasswordResetEmail): Promise<void> {
+    this.sent.push(message)
   }
 
   lastResetToken(): string {
