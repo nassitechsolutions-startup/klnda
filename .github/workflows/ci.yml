@@ -61,10 +61,22 @@ jobs:
             echo "::notice::DATABASE_URL is not set, so the server tests are skipped. Add it as a repository secret, pointing at a dedicated Neon branch, to turn them on."
           fi
 
+      # `npm install`, not `npm ci`, and the reason is a real gap rather than a CI quirk.
+      #
+      # server/package-lock.json records `rolldown` (pulled in by vitest 5) but none of its
+      # `@rolldown/binding-*` platform packages — the npm optional-dependency bug the failure
+      # itself cites, npm/cli#4828. Locally that goes unnoticed because the server resolves up the
+      # tree and borrows the root install's Windows binary; a CI job that installs only `server/`
+      # has nothing to borrow, so vitest cannot start.
+      #
+      # `npm ci` installs strictly from the lockfile and therefore reproduces the gap. `npm install`
+      # re-resolves and fetches the binding for the runner's platform. The cost is that a patch
+      # version may differ from the lockfile, which is acceptable for a test job and would not be
+      # for a deploy.
       - name: Install dependencies
         if: steps.database.outputs.configured == 'true'
         working-directory: server
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       # Every npm script in server/ goes through dotenv-cli and expects a .env file, so one is
       # written here rather than changing six scripts. It exists only on the runner.
