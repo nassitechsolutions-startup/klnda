@@ -31,3 +31,80 @@ jobs:
 
       - name: Test
         run: npm run test
+
+  server-tests:
+    name: Server tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # Secrets cannot be read in a job-level `if`, so the check becomes a step output that the
+      # rest of the job conditions on. Without this the whole job would fail on a fork or before
+      # the secret exists, which is noise rather than a signal.
+      - name: Look for a test database
+        id: database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DATABASE_URL is not set, so the server tests are skipped. Add it as a repository secret, pointing at a dedicated Neon branch, to turn them on."
+          fi
+
+      - name: Install dependencies
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm ci
+
+      # Every npm script in server/ goes through dotenv-cli and expects a .env file, so one is
+      # written here rather than changing six scripts. It exists only on the runner.
+      #
+      # COOKIE_SECRET is generated rather than stored: it signs session cookies that live for the
+      # length of one test run, so there is nothing to protect and one less secret to rotate.
+      - name: Write the test environment
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "COOKIE_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+            echo "NODE_ENV=test"
+            echo "MESSAGING_DELIVERY=console"
+          } > .env
+
+      - name: Typecheck
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm run typecheck
+
+      # The schema first, then the singleton rows the suite reads: platform_settings is created by
+      # the seed, and the settings and admin-team routes fail loudly without it.
+      - name: Apply migrations
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm run migrate
+
+      - name: Seed the singleton rows
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm run seed
+
+      # Serial on purpose. Each test file holds its own connection for the length of the file, and
+      # a Neon branch has a finite connection limit — running 33 files at once would exhaust it
+      # long before it saved any time. Relax this once the limit is known to be comfortable.
+      - name: Test
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npx vitest run --no-file-parallelism
