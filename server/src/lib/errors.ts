@@ -36,4 +36,6 @@ export const Errors = {
   otpRateLimited: () => new ApiError(429, 'OTP_RATE_LIMITED'),
   linkExpired: () => new ApiError(400, 'LINK_EXPIRED'),
   notFound: () => new ApiError(404, 'NOT_FOUND'),
+  /** The Mobile Money integration is not available in this environment (§10.5). */
+  paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }
