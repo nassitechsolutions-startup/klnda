@@ -101,12 +101,20 @@ jobs:
         working-directory: server
         run: npm run seed
 
-      # Serial on purpose. Each test file holds its own connection for the length of the file, and
-      # a Neon branch has a finite connection limit — running 33 files at once would exhaust it
-      # long before it saved any time. Relax this once the limit is known to be comfortable.
+      # Parallel across files. Each file holds one connection for its duration, and vitest's fork
+      # pool caps concurrency at the runner's CPU count, so this is a handful of connections
+      # against Neon's pooled endpoint rather than all 17 at once.
+      #
+      # Isolation holds because every file wraps its work in a transaction that is rolled back:
+      # uncommitted rows are invisible to the other connections. Only the seed's committed rows
+      # are shared, which was already true.
+      #
+      # Serial took 21 minutes, dominated by one file at 6. The suite will roughly double as the
+      # open branches merge, so this is worth doing before it becomes the reason nobody waits for
+      # the check.
       - name: Test
         if: steps.database.outputs.configured == 'true'
         working-directory: server
         # Through dotenv-cli, exactly as `npm test` does: vitest itself does not read .env, and
         # the suite's env is what the migrate and seed steps above already rely on.
-        run: npx dotenv -e .env -- npx vitest run --no-file-parallelism
+        run: npx dotenv -e .env -- npx vitest run
