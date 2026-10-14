@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { type DashboardAgendaRow, type DashboardKpi } from '@/data/dashboardDemo'
 import { useReveal } from '@/hooks/useReveal'
 import { type HeroStat } from '../../landing/data'
-import { PRICING } from '../data'
+import { usePublicSettings } from '@/hooks/usePublicSettings'
+import { formatTrialDuration } from '@/lib/trial'
 
 export function BusinessHero({
   heroStats,
@@ -18,6 +19,7 @@ export function BusinessHero({
   agenda: DashboardAgendaRow[]
 }) {
   const { t } = useTranslation()
+  const { settings } = usePublicSettings()
   const textReveal = useReveal<HTMLDivElement>()
   const cardReveal = useReveal<HTMLDivElement>()
 
@@ -26,10 +28,12 @@ export function BusinessHero({
       <FluidHeroBackground />
       <div className="relative mx-auto grid max-w-(--container-max) items-center gap-14 px-6 py-18 sm:py-22 lg:grid-cols-[1.05fr_.95fr]">
         <div ref={textReveal.ref} className={textReveal.className}>
-          <div className="inline-flex items-center gap-2 rounded-pill border border-border-subtle bg-surface-card px-3.5 py-1.5 font-mono text-caption text-ink-muted">
-            <span className="size-1.5 rounded-full bg-rose-500" />
-            {t('businesses.trialBadge', { days: PRICING.trialDays })}
-          </div>
+          {settings && (
+            <div className="inline-flex items-center gap-2 rounded-pill border border-border-subtle bg-surface-card px-3.5 py-1.5 font-mono text-caption text-ink-muted">
+              <span className="size-1.5 rounded-full bg-rose-500" />
+              {t('businesses.trialBadge', { duration: formatTrialDuration(t, settings.trial.length, settings.trial.unit) })}
+            </div>
+          )}
           <h1 className="mt-5.5 max-w-[15ch] font-display text-display-lg leading-tight font-semibold tracking-tight text-ink-strong">
             {t('businesses.h1a')}{' '}
             <span className="animate-gradient bg-gradient-brand bg-clip-text text-transparent">

@@ -1,4 +1,12 @@
 {
+  "trial": {
+    "day_one": "{{count}} jour",
+    "day_other": "{{count}} jours",
+    "week_one": "{{count}} semaine",
+    "week_other": "{{count}} semaines",
+    "month_one": "{{count}} mois",
+    "month_other": "{{count}} mois"
+  },
   "nav": {
     "howItWorks": "Comment ça marche",
     "forBusinesses": "Pour les entreprises",
@@ -69,6 +77,10 @@
       "sentTitle": "Message envoyé.",
       "sentBody": "Nous répondons à l'adresse indiquée sous 24 heures ouvrées.",
       "sendAnother": "Écrire un autre message",
+      "errorEmail": "Format d'e-mail invalide — exemple : contact@exemple.cm",
+      "errorRateLimited": "Trop de messages envoyés depuis cette connexion. Réessayez plus tard.",
+      "errorGeneric": "L'envoi a échoué. Réessayez dans un instant.",
+      "loadFailed": "Coordonnées indisponibles pour le moment.",
       "adminNote": "Ces coordonnées sont modifiables depuis Admin › Paramètres › Infos de contact publiques."
     },
     "faq": {
@@ -92,7 +104,7 @@
     }
   },
   "businesses": {
-    "trialBadge": "{{days}} jours d'essai gratuit",
+    "trialBadge": "{{duration}} d'essai gratuit",
     "h1a": "Votre planning,",
     "h1b": "en pilote automatique.",
     "sub": "klnda remplit votre agenda, rappelle vos clients et vous rend visible auprès des personnes qui cherchent votre service près de chez elles.",
@@ -101,6 +113,7 @@
     "argOverline": "Pourquoi klnda",
     "argTitle": "Trois problèmes réglés dès la première semaine.",
     "priceOverline": "Tarifs",
+      "priceUnavailable": "Tarifs indisponibles pour le moment — rechargez la page.",
     "priceTitle": "Un prix, toutes les fonctionnalités.",
     "priceSub": "Pas de commission sur vos réservations. Le prix ne bouge pas avec le volume.",
     "monthly": "Mensuel",
@@ -109,7 +122,7 @@
     "perYear": "/ an",
     "noCommit": "Sans engagement · résiliable à tout moment",
     "savingLine": "Soit {{amount}} économisés",
-    "trialTitle": "Essai gratuit de {{days}} jours",
+    "trialTitle": "Essai gratuit de {{duration}}",
     "trialBody": "Toutes les fonctionnalités, aucun moyen de paiement demandé à l'inscription.",
     "payNote": "Paiement par Mobile Money · facture disponible dans l'espace pro",
     "endTitle": "Prêt à ne plus gérer le téléphone ?",

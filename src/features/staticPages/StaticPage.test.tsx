@@ -1,24 +1,28 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
+import { PublicSettingsProvider } from '../../providers/PublicSettingsProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
+import { DEFAULT_PUBLIC_SETTINGS, jsonResponse, mockApi } from '../../test/apiMock'
 import { StaticPage } from './StaticPage'
 
 function renderRoute(path: string) {
   return render(
     <ThemeProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/contact" element={<StaticPage page="contact" />} />
-          <Route path="/faq" element={<StaticPage page="faq" />} />
-          <Route path="/aide-entreprises" element={<StaticPage page="help" />} />
-          <Route path="/cgu" element={<StaticPage page="cgu" />} />
-          <Route path="/confidentialite" element={<StaticPage page="privacy" />} />
-          <Route path="/cookies" element={<StaticPage page="cookies" />} />
-        </Routes>
-      </MemoryRouter>
+      <PublicSettingsProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/contact" element={<StaticPage page="contact" />} />
+            <Route path="/faq" element={<StaticPage page="faq" />} />
+            <Route path="/aide-entreprises" element={<StaticPage page="help" />} />
+            <Route path="/cgu" element={<StaticPage page="cgu" />} />
+            <Route path="/confidentialite" element={<StaticPage page="privacy" />} />
+            <Route path="/cookies" element={<StaticPage page="cookies" />} />
+          </Routes>
+        </MemoryRouter>
+      </PublicSettingsProvider>
     </ThemeProvider>,
   )
 }
@@ -28,23 +32,110 @@ describe('StaticPage — contact', () => {
     localStorage.clear()
   })
 
-  it('disables send until all fields are filled, then shows the sent confirmation', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function fillForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Nom'), 'Marie Ekwalla')
+    await user.type(screen.getByLabelText('E-mail'), 'marie@exemple.cm')
+    await user.type(screen.getByLabelText('Message'), 'Une question sur ma réservation.')
+  }
+
+  it('posts the message and shows the sent confirmation', async () => {
+    const fetchMock = mockApi({
+      '/api/settings/public': () => jsonResponse(200, DEFAULT_PUBLIC_SETTINGS),
+      '/api/contact-messages': () => jsonResponse(201, { id: 'msg-1' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderRoute('/contact')
 
     const sendButton = screen.getByRole('button', { name: 'Envoyer le message' })
     expect(sendButton).toBeDisabled()
 
-    await user.type(screen.getByLabelText('Nom'), 'Marie Ekwalla')
-    await user.type(screen.getByLabelText('E-mail'), 'marie@exemple.cm')
-    await user.type(screen.getByLabelText('Message'), 'Une question sur ma réservation.')
+    await fillForm(user)
     expect(sendButton).toBeEnabled()
 
     await user.click(sendButton)
-    await waitFor(() => expect(screen.getByText('Message envoyé.')).toBeInTheDocument(), { timeout: 2000 })
+    await waitFor(() => expect(screen.getByText('Message envoyé.')).toBeInTheDocument())
+
+    // Trimmed, and carrying the three fields the server's own schema requires — nothing else.
+    const posted = fetchMock.mock.calls.find((call) => String(call[0]).includes('/api/contact-messages'))
+    expect(posted).toBeDefined()
+    expect(JSON.parse(String((posted![1] as RequestInit).body))).toEqual({
+      name: 'Marie Ekwalla',
+      email: 'marie@exemple.cm',
+      body: 'Une question sur ma réservation.',
+    })
 
     await user.click(screen.getByRole('button', { name: 'Écrire un autre message' }))
     expect(screen.getByRole('button', { name: 'Envoyer le message' })).toBeDisabled()
+  })
+
+  // §10.4/§13.3: the phone, e-mail and address are admin-editable settings, so the page must read
+  // them rather than ship a copy that goes stale the moment an admin changes one.
+  it('shows the contact details from the settings row', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/settings/public': () =>
+          jsonResponse(200, {
+            ...DEFAULT_PUBLIC_SETTINGS,
+            contact: { phone: '+237 6 00 00 00 00', email: 'nouveau@klnda.cm', address: 'Avenue de l\'Indépendance, Yaoundé' },
+          }),
+      }),
+    )
+    renderRoute('/contact')
+
+    expect(await screen.findByText('+237 6 00 00 00 00')).toBeInTheDocument()
+    expect(screen.getByText('nouveau@klnda.cm')).toBeInTheDocument()
+  })
+
+  // The per-IP ceiling is a real answer from the server (429 CONTACT_RATE_LIMITED), not a
+  // hypothetical: it is the one write anyone on the internet can perform.
+  it('explains a refused send and keeps what was typed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/settings/public': () => jsonResponse(200, DEFAULT_PUBLIC_SETTINGS),
+        '/api/contact-messages': () => jsonResponse(429, { error: { code: 'CONTACT_RATE_LIMITED' } }),
+      }),
+    )
+    const user = userEvent.setup()
+    renderRoute('/contact')
+
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Envoyer le message' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Trop de messages envoyés depuis cette connexion.')
+    // Retyping a message you just wrote because the server said "later" would be the worse bug.
+    expect(screen.getByLabelText('Message')).toHaveValue('Une question sur ma réservation.')
+  })
+
+  it('reports an invalid address the server rejected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/settings/public': () => jsonResponse(200, DEFAULT_PUBLIC_SETTINGS),
+        '/api/contact-messages': () => jsonResponse(400, { error: { code: 'EMAIL_INVALID', field: 'email' } }),
+      }),
+    )
+    const user = userEvent.setup()
+    renderRoute('/contact')
+
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Envoyer le message' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Format d'e-mail invalide")
+  })
+
+  // A failed settings read must not be mistaken for "no contact details exist".
+  it('says so when the settings read fails', async () => {
+    vi.stubGlobal('fetch', mockApi({ '/api/settings/public': () => jsonResponse(500, { error: { code: 'INTERNAL_ERROR' } }) }))
+    renderRoute('/contact')
+
+    expect(await screen.findAllByText('Coordonnées indisponibles pour le moment.')).toHaveLength(3)
   })
 })
 

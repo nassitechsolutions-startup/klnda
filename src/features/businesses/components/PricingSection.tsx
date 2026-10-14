@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useReveal } from '@/hooks/useReveal'
-import { PRICING } from '../data'
+import { usePublicSettings } from '@/hooks/usePublicSettings'
+import { formatTrialDuration } from '@/lib/trial'
 
 function PlanCard({
   title,
@@ -92,9 +93,18 @@ export function PricingSection({
   featuresYearly: string[]
 }) {
   const { t } = useTranslation()
+  const { settings } = usePublicSettings()
   const [plan, setPlan] = useState<'monthly' | 'yearly'>('yearly')
   const reveal = useReveal<HTMLDivElement>()
-  const saved = PRICING.monthlyFcfa * 12 - PRICING.yearlyFcfa
+
+  // §10.4: prices, the discount badge and the trial length all come from the one platform_settings
+  // row an admin edits, and saving there applies to the public side immediately. Nothing here may
+  // carry its own copy — a stale price on the page a professional decides from is worse than no
+  // price, so an unread setting shows a dash and says why rather than a plausible wrong number.
+  const pricing = settings?.pricing
+  const saved = pricing ? pricing.monthlyXaf * 12 - pricing.yearlyXaf : null
+  const unavailable = t('businesses.priceUnavailable')
+  const trialDuration = settings ? formatTrialDuration(t, settings.trial.length, settings.trial.unit) : null
 
   return (
     <section id="tarifs" className="relative overflow-hidden">
@@ -111,7 +121,7 @@ export function PricingSection({
         <div ref={reveal.ref} className={`${reveal.className} mx-auto mt-9 grid max-w-220 gap-5 sm:grid-cols-2`}>
           <PlanCard
             title={t('businesses.monthly')}
-            price={formatFcfa(PRICING.monthlyFcfa)}
+            price={pricing ? formatFcfa(pricing.monthlyXaf) : '—'}
             priceUnit={t('businesses.perMonth')}
             note={t('businesses.noCommit')}
             features={featuresMonthly}
@@ -120,14 +130,14 @@ export function PricingSection({
           />
           <PlanCard
             title={t('businesses.yearly')}
-            price={formatFcfa(PRICING.yearlyFcfa)}
+            price={pricing ? formatFcfa(pricing.yearlyXaf) : '—'}
             priceUnit={t('businesses.perYear')}
-            note={t('businesses.savingLine', { amount: formatFcfa(saved) })}
+            note={saved === null ? unavailable : t('businesses.savingLine', { amount: formatFcfa(saved) })}
             noteClassName="text-rose-500"
             features={featuresYearly}
             selected={plan === 'yearly'}
             onSelect={() => setPlan('yearly')}
-            badge={`−${PRICING.discountPercent}%`}
+            badge={pricing ? `−${pricing.yearlyDiscountPct}%` : undefined}
           />
         </div>
 
@@ -136,7 +146,9 @@ export function PricingSection({
             <Icon name="sparkles" size={20} />
           </span>
           <div className="flex-1 text-center sm:text-left">
-            <div className="font-semibold text-ink-strong">{t('businesses.trialTitle', { days: PRICING.trialDays })}</div>
+            <div className="font-semibold text-ink-strong">
+              {trialDuration === null ? unavailable : t('businesses.trialTitle', { duration: trialDuration })}
+            </div>
             <div className="text-body-sm text-ink-muted">{t('businesses.trialBody')}</div>
           </div>
           <Button asChild className="shrink-0">

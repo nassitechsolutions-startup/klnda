@@ -7,12 +7,6 @@ type Locale = 'fr' | 'en'
 
 // Public contact details come from platform_settings (Admin › Paramètres) once the backend
 // exists — hardcoded to the mockup's own defaults until then.
-export const CONTACT_INFO = {
-  phone: '+237 6 55 41 20 08',
-  email: 'bonjour@klnda.cm',
-  address: 'Rue Njo-Njo, Bonapriso, Douala',
-}
-
 export interface FaqItem {
   question: string
   answer: string

@@ -1,4 +1,12 @@
 {
+  "trial": {
+    "day_one": "{{count}} day",
+    "day_other": "{{count}} days",
+    "week_one": "{{count}} week",
+    "week_other": "{{count}} weeks",
+    "month_one": "{{count}} month",
+    "month_other": "{{count}} months"
+  },
   "nav": {
     "howItWorks": "How it works",
     "forBusinesses": "For businesses",
@@ -69,6 +77,10 @@
       "sentTitle": "Message sent.",
       "sentBody": "We reply to the address you gave within 24 working hours.",
       "sendAnother": "Write another message",
+      "errorEmail": "Invalid email format — example: contact@example.cm",
+      "errorRateLimited": "Too many messages sent from this connection. Please try again later.",
+      "errorGeneric": "Sending failed. Please try again in a moment.",
+      "loadFailed": "Contact details are unavailable right now.",
       "adminNote": "These details are editable from Admin › Settings › Public contact info."
     },
     "faq": {
@@ -92,7 +104,7 @@
     }
   },
   "businesses": {
-    "trialBadge": "{{days}}-day free trial",
+    "trialBadge": "Free trial — {{duration}}",
     "h1a": "Your calendar,",
     "h1b": "on autopilot.",
     "sub": "klnda fills your agenda, reminds your clients and puts you in front of the people searching for your service nearby.",
@@ -101,6 +113,7 @@
     "argOverline": "Why klnda",
     "argTitle": "Three problems solved in the first week.",
     "priceOverline": "Pricing",
+      "priceUnavailable": "Pricing is unavailable right now — please reload the page.",
     "priceTitle": "One price, every feature.",
     "priceSub": "No commission on your bookings. The price does not move with volume.",
     "monthly": "Monthly",
@@ -109,7 +122,7 @@
     "perYear": "/ year",
     "noCommit": "No commitment · cancel any time",
     "savingLine": "That is {{amount}} saved",
-    "trialTitle": "{{days}}-day free trial",
+    "trialTitle": "Free trial — {{duration}}",
     "trialBody": "Every feature, no payment method asked at sign-up.",
     "payNote": "Paid by Mobile Money · invoice available in the pro workspace",
     "endTitle": "Done with the phone?",
