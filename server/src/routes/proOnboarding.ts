@@ -3,7 +3,8 @@ import type { Queryable } from '../db.js'
 import { loadOwnedBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { requireSessionUser } from '../lib/sessions.js'
-import { onboardingSubmitBodySchema, validateEmailField } from '../lib/validation.js'
+import { onboardingDraftBodySchema, onboardingSubmitBodySchema, validateEmailField } from '../lib/validation.js'
+import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles.js'
 
 interface ProOnboardingRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -19,35 +20,20 @@ function normalizeCmPhone(raw: string): string | null {
   return digits.length === 9 && digits.startsWith('6') ? digits : null
 }
 
-const MAX_DOC_BYTES = 5 * 1024 * 1024
-const ALLOWED_DOC_MIME_TYPES = new Set(['application/pdf', 'image/jpeg'])
-const ALLOWED_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png'])
-const DATA_URL_RE = /^data:([^;]+);base64,(.+)$/
-
-interface ParsedDataUrl {
-  mimeType: string
-  bytes: Buffer
+interface DraftRow {
+  step1: Record<string, string>
+  rccm_data_url: string | null
+  rccm_mime_type: string | null
+  rccm_size_bytes: number | null
+  niu_data_url: string | null
+  niu_mime_type: string | null
+  niu_size_bytes: number | null
+  logo_data_url: string | null
+  updated_at: Date
 }
 
-function parseDataUrl(dataUrl: string): ParsedDataUrl | null {
-  const match = DATA_URL_RE.exec(dataUrl)
-  if (!match) return null
-  const [, mimeType, base64] = match
-  if (!mimeType || !base64) return null
-  try {
-    return { mimeType, bytes: Buffer.from(base64, 'base64') }
-  } catch {
-    return null
-  }
-}
-
-function validateKycFile(file: { dataUrl: string; mimeType: string } | null, field: string): ParsedDataUrl {
-  if (!file || !file.dataUrl) throw Errors.validation(field, 'REQUIRED')
-  const parsed = parseDataUrl(file.dataUrl)
-  if (!parsed) throw Errors.validation(field, 'INVALID')
-  if (!ALLOWED_DOC_MIME_TYPES.has(parsed.mimeType)) throw Errors.validation(field, 'INVALID_TYPE')
-  if (parsed.bytes.length > MAX_DOC_BYTES) throw Errors.validation(field, 'TOO_LARGE')
-  return parsed
+function fileOf(dataUrl: string | null, mimeType: string | null, sizeBytes: number | null) {
+  return dataUrl ? { dataUrl, mimeType, sizeBytes } : null
 }
 
 function slugify(name: string): string {
@@ -73,6 +59,102 @@ async function generateUniqueSlug(db: Queryable, name: string): Promise<string> 
 
 export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnboardingRoutesOptions) {
   const { db } = opts
+
+  // spec §9.0/§16: "POST /api/pro/onboarding -- brouillon des étapes 1 et 2".
+  //
+  // The wizard allows free backward navigation across three steps, so the owner's work has to
+  // survive a closed tab. One draft per owner, overwritten on every save: a draft is a resumable
+  // position, not a history.
+  fastify.post('/', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    if (user.role !== 'business_owner') throw Errors.forbidden()
+    // Nothing left to draft once the dossier exists (§17 #31: one business per owner). Accepting
+    // a save here would imply the submitted dossier can still be edited through this endpoint;
+    // §9.3's resubmit flow is the real way back in.
+    const existing = await loadOwnedBusiness(db, user.id)
+    if (existing) throw Errors.invalidTransition()
+
+    const body = onboardingDraftBodySchema.parse(request.body)
+
+    // Files are checked as strictly as at submit time. Being lenient here would only move the
+    // rejection later while storing the oversized document in the meantime - the opposite of
+    // what the limit is for.
+    const rccm = validateDocument(body.rccm, 'rccm')
+    const niu = validateDocument(body.niu, 'niu')
+    validateLogo(body.logo)
+
+    // Built field by field rather than from the parsed body, so the stored jsonb holds exactly
+    // step 1's own fields and nothing a caller invented.
+    const step1 = {
+      name: body.name ?? '',
+      categorySlug: body.categorySlug ?? '',
+      phone: body.phone ?? '',
+      address: body.address ?? '',
+      area: body.area ?? '',
+      city: body.city ?? '',
+      email: body.email ?? '',
+      rccmNumber: body.rccmNumber ?? '',
+      niuNumber: body.niuNumber ?? '',
+    }
+
+    await db.query(
+      `INSERT INTO onboarding_drafts (
+         owner_user_id, step1, rccm_data_url, rccm_mime_type, rccm_size_bytes,
+         niu_data_url, niu_mime_type, niu_size_bytes, logo_data_url
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (owner_user_id) DO UPDATE SET
+         step1 = EXCLUDED.step1,
+         rccm_data_url = EXCLUDED.rccm_data_url,
+         rccm_mime_type = EXCLUDED.rccm_mime_type,
+         rccm_size_bytes = EXCLUDED.rccm_size_bytes,
+         niu_data_url = EXCLUDED.niu_data_url,
+         niu_mime_type = EXCLUDED.niu_mime_type,
+         niu_size_bytes = EXCLUDED.niu_size_bytes,
+         logo_data_url = EXCLUDED.logo_data_url,
+         updated_at = now()`,
+      [
+        user.id,
+        JSON.stringify(step1),
+        body.rccm?.dataUrl ?? null,
+        rccm?.mimeType ?? null,
+        rccm?.bytes.length ?? null,
+        body.niu?.dataUrl ?? null,
+        niu?.mimeType ?? null,
+        niu?.bytes.length ?? null,
+        body.logo?.dataUrl ?? null,
+      ],
+    )
+
+    reply.code(204).send()
+  })
+
+  // Not in §16's list, but a draft that cannot be read back is not a draft: the wizard has to
+  // restore the owner's own values, including the two uploads, because /submit requires both
+  // files and would otherwise ask for them again - which is exactly what the draft exists to
+  // avoid. Scoped to the session owner's own row, so the data URLs it returns are the caller's
+  // own documents.
+  fastify.get('/', async (request: FastifyRequest) => {
+    const user = await requireSessionUser(db, request)
+    if (user.role !== 'business_owner') throw Errors.forbidden()
+
+    const result = await db.query<DraftRow>(
+      `SELECT step1, rccm_data_url, rccm_mime_type, rccm_size_bytes,
+              niu_data_url, niu_mime_type, niu_size_bytes, logo_data_url, updated_at
+         FROM onboarding_drafts WHERE owner_user_id = $1`,
+      [user.id],
+    )
+    const row = result.rows[0]
+    if (!row) throw Errors.notFound()
+
+    return {
+      step1: row.step1,
+      rccm: fileOf(row.rccm_data_url, row.rccm_mime_type, row.rccm_size_bytes),
+      niu: fileOf(row.niu_data_url, row.niu_mime_type, row.niu_size_bytes),
+      logo: row.logo_data_url ? { dataUrl: row.logo_data_url } : null,
+      updatedAt: row.updated_at,
+    }
+  })
 
   // spec §9.0: creates the businesses row (kyc_status = ATTENTE) and its two KYC documents in one
   // go — the wizard's own steps are a frontend-only concern, this is the single submission at the
@@ -100,19 +182,14 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     const emailError = validateEmailField(body.email)
     if (emailError) throw Errors.validation('email', emailError)
 
-    const rccm = validateKycFile(body.rccm, 'rccm')
-    const niu = validateKycFile(body.niu, 'niu')
+    const rccm = requireDocument(body.rccm, 'rccm')
+    const niu = requireDocument(body.niu, 'niu')
     const rccmDataUrl = body.rccm?.dataUrl ?? ''
     const niuDataUrl = body.niu?.dataUrl ?? ''
     if (!body.rccmNumber.trim()) throw Errors.validation('rccmNumber', 'REQUIRED')
     if (!body.niuNumber.trim()) throw Errors.validation('niuNumber', 'REQUIRED')
 
-    let logoDataUrl: string | null = null
-    if (body.logo?.dataUrl) {
-      const logo = parseDataUrl(body.logo.dataUrl)
-      if (!logo || !ALLOWED_LOGO_MIME_TYPES.has(logo.mimeType)) throw Errors.validation('logo', 'INVALID')
-      logoDataUrl = body.logo.dataUrl
-    }
+    const logoDataUrl = validateLogo(body.logo) ? (body.logo?.dataUrl ?? null) : null
 
     const slug = await generateUniqueSlug(db, body.name.trim())
     const refResult = await db.query<{ n: string }>("SELECT nextval('businesses_public_ref_seq') AS n")
@@ -166,6 +243,10 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
         isClosed ? null : '19:00',
       ])
     }
+
+    // The draft has served its purpose. Leaving it would keep a second copy of both KYC
+    // documents for a dossier already under review, and the owner can no longer reach it anyway.
+    await db.query('DELETE FROM onboarding_drafts WHERE owner_user_id = $1', [user.id])
 
     reply.code(201).send({ id: businessId, slug, publicRef })
   })

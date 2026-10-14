@@ -5,10 +5,12 @@ import {
   cutUnpaidSubscriptions,
   expireFinishedTrials,
   queueAppointmentReminders,
+  purgeStaleOnboardingDrafts,
   queueTrialEndingWarnings,
   runScheduledJobs,
 } from '../../../src/lib/jobs/runJobs.js'
-import { createTestBusiness, createVerifiedClientSession, unique } from '../../helpers/fixtures.js'
+import { ONBOARDING_DRAFT_TTL_DAYS } from '../../../src/lib/jobs/schedule.js'
+import { createBusinessOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../../helpers/fixtures.js'
 import { buildTestApp } from '../../helpers/testApp.js'
 import { testDb } from '../../helpers/testDb.js'
 
@@ -308,6 +310,67 @@ describe('cutUnpaidSubscriptions (§10.5)', () => {
   })
 })
 
+describe('purgeStaleOnboardingDrafts', () => {
+  async function aDraftUpdatedDaysAgo(days: number): Promise<string> {
+    const { app } = buildTestApp()
+    const owner = await createBusinessOwnerSession(app)
+    const saved = await app.inject({
+      method: 'POST',
+      url: '/api/pro/onboarding',
+      headers: { cookie: owner.cookie },
+      payload: { name: `Salon ${unique()}` },
+    })
+    expect(saved.statusCode).toBe(204)
+
+    const row = await testDb().query<{ owner_user_id: string }>(
+      `UPDATE onboarding_drafts SET updated_at = now() - ($1 || ' days')::interval
+         WHERE owner_user_id = (SELECT id FROM users WHERE email = $2)
+       RETURNING owner_user_id`,
+      [String(days), owner.email],
+    )
+    const id = row.rows[0]?.owner_user_id
+    if (!id) throw new Error('draft was not stored')
+    return id
+  }
+
+  async function draftExists(ownerUserId: string): Promise<boolean> {
+    const found = await testDb().query('SELECT 1 FROM onboarding_drafts WHERE owner_user_id = $1', [ownerUserId])
+    return found.rows.length > 0
+  }
+
+  // A draft holds both KYC documents inline, so an abandoned signup keeps about 14 MB of someone's
+  // legal paperwork. Nothing else ever removes it: /submit clears the draft it used, but a signup
+  // that stops at step 2 leaves the row behind forever (ASVS L3 V14).
+  it('deletes a draft untouched past the TTL', async () => {
+    const ownerUserId = await aDraftUpdatedDaysAgo(ONBOARDING_DRAFT_TTL_DAYS + 1)
+
+    const result = await purgeStaleOnboardingDrafts(testDb())
+
+    expect(result.processed).toBeGreaterThanOrEqual(1)
+    expect(await draftExists(ownerUserId)).toBe(false)
+  })
+
+  // The owner of a draft saved yesterday is mid-signup. Deleting it would throw away work they
+  // are about to come back to, which is worse than keeping the row a while longer.
+  it('leaves a recently touched draft alone', async () => {
+    const ownerUserId = await aDraftUpdatedDaysAgo(1)
+
+    await purgeStaleOnboardingDrafts(testDb())
+
+    expect(await draftExists(ownerUserId)).toBe(true)
+  })
+
+  // The cutoff comes from the `now` argument rather than a SQL interval, so a test can move time
+  // instead of waiting a month - and so a job firing late purges against the right instant.
+  it('measures the cutoff from the instant it is given', async () => {
+    const ownerUserId = await aDraftUpdatedDaysAgo(1)
+
+    await purgeStaleOnboardingDrafts(testDb(), new Date(Date.now() + (ONBOARDING_DRAFT_TTL_DAYS + 2) * 86_400_000))
+
+    expect(await draftExists(ownerUserId)).toBe(false)
+  })
+})
+
 describe('runScheduledJobs', () => {
   it('runs every job and reports what each processed', async () => {
     const results = await runScheduledJobs(testDb())
@@ -319,6 +382,7 @@ describe('runScheduledJobs', () => {
       'queueTrialEndingWarnings',
       'expireFinishedTrials',
       'cutUnpaidSubscriptions',
+      'purgeStaleOnboardingDrafts',
     ])
     for (const result of results) {
       expect(result.processed).toBeGreaterThanOrEqual(0)

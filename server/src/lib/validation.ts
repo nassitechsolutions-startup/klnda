@@ -140,6 +140,34 @@ export const onboardingSubmitBodySchema = z.object({
 })
 export type OnboardingSubmitBody = z.infer<typeof onboardingSubmitBodySchema>
 
+// spec §9.0/§16: the wizard's draft ("brouillon des étapes 1 et 2").
+//
+// Every field is optional and nothing is cross-checked: a draft is explicitly allowed to be
+// incomplete - that is what makes it a draft rather than a submission. The only thing enforced
+// here is an upper bound per field, so a draft cannot be used to push unbounded text into the
+// database. The lengths are generous against any plausible human entry; /submit still applies
+// the real rules.
+//
+// Unknown keys are dropped (zod's default), so only these fields ever reach the stored jsonb.
+// Echoing the body back into it would let any caller grow the row at will.
+const draftText = (max: number) => z.string().max(max).optional()
+
+export const onboardingDraftBodySchema = z.object({
+  name: draftText(160),
+  categorySlug: draftText(80),
+  phone: draftText(32),
+  address: draftText(240),
+  area: draftText(120),
+  city: draftText(120),
+  email: draftText(254),
+  rccmNumber: draftText(64),
+  niuNumber: draftText(64),
+  logo: kycFileSchema.nullable().optional(),
+  rccm: kycFileSchema.nullable().optional(),
+  niu: kycFileSchema.nullable().optional(),
+})
+export type OnboardingDraftBody = z.infer<typeof onboardingDraftBodySchema>
+
 // spec §9.4: motif obligatoire for both reject and suspend, transmitted to the business.
 export const rejectBusinessBodySchema = z.object({
   reason: z.string().default(''),
