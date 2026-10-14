@@ -107,4 +107,6 @@ jobs:
       - name: Test
         if: steps.database.outputs.configured == 'true'
         working-directory: server
-        run: npx vitest run --no-file-parallelism
+        # Through dotenv-cli, exactly as `npm test` does: vitest itself does not read .env, and
+        # the suite's env is what the migrate and seed steps above already rely on.
+        run: npx dotenv -e .env -- npx vitest run --no-file-parallelism
