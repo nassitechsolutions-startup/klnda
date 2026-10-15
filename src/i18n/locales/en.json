@@ -588,8 +588,55 @@
     "navBiz": "Businesses",
     "navSubs": "Subscriptions",
     "navMod": "Moderation",
+    "navSet": "Settings",
     "changePwd": "Change my password",
     "logout": "Log out",
+    "settings": {
+      "title": "Settings",
+      "save": "Save settings",
+      "saving": "Saving…",
+      "reset": "Discard changes",
+      "unsaved": "Unsaved changes.",
+      "tabs": { "general": "General", "team": "Admin team", "messages": "Contact messages" },
+      "pricing": {
+        "title": "Pricing",
+        "hint": "Applied to the public site and the business area",
+        "comparison": "Yearly saves {{saved}} over twelve months, i.e. {{realPct}}% — the displayed discount is {{shownPct}}%.",
+        "fields": {
+          "priceMonthlyXaf": { "label": "Monthly price", "hint": "Billed every month, no commitment" },
+          "priceYearlyXaf": { "label": "Yearly price", "hint": "Billed once a year" },
+          "yearlyDiscountPct": { "label": "Yearly discount", "hint": "Shown as a badge on the yearly card" }
+        }
+      },
+      "trial": {
+        "title": "Trial period",
+        "length": "Length",
+        "unit": "Unit",
+        "units": { "days": "Days", "weeks": "Weeks", "months": "Months" },
+        "preview": "New businesses get {{length}} {{unit}} of free trial from the moment their file is approved."
+      },
+      "contact": {
+        "title": "Public contact details",
+        "hint": "Shown on the Contact page",
+        "fields": { "contactPhone": "Phone", "contactEmail": "Email", "contactAddress": "Address" }
+      },
+      "status": {
+        "title": "Platform status",
+        "modes": { "normal": "Normal", "maintenance": "Maintenance" },
+        "badgeNormal": "Site online",
+        "badgeMaintenance": "Site in maintenance",
+        "messageLabel": "Message shown to visitors",
+        "messagePlaceholder": "Explain the reason and the expected return time.",
+        "messageHint": "Visible to every visitor, clients and professionals alike, during maintenance.",
+        "etaLabel": "Back around",
+        "etaPlaceholder": "today 22:00",
+        "previewLabel": "Public page preview"
+      },
+      "toasts": {
+        "saveFailed": { "title": "Could not save.", "body": "The settings were not saved. Try again." },
+        "saved": { "title": "Settings saved.", "body": "The new values are live on the public side." }
+      }
+    },
     "unauthorized": "This page is for administrator accounts only.",
     "errors": { "generic": "Something went wrong. Please try again." },
     "businesses": {
