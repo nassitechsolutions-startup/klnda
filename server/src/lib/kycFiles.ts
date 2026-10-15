@@ -1,0 +1,68 @@
+/**
+ * Parsing and validation of the KYC files carried as data URLs (spec §9.0 step 2).
+ *
+ * Extracted from routes/proOnboarding.ts because the draft endpoint and the submit endpoint must
+ * agree on what an acceptable file is. They differ only in what they do with an incomplete form:
+ * a draft tolerates a missing document, a submission does not. Letting each one carry its own
+ * copy of the limits is how the two quietly drift apart.
+ */
+import { Errors } from './errors.js'
+
+/** §9.0: "PDF ou JPG, 5 Mo maximum par pièce". */
+export const MAX_DOC_BYTES = 5 * 1024 * 1024
+export const ALLOWED_DOC_MIME_TYPES = new Set(['application/pdf', 'image/jpeg'])
+/** §9.1: the logo is JPG/PNG, max 2 MB. */
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024
+export const ALLOWED_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png'])
+
+const DATA_URL_RE = /^data:([^;]+);base64,(.+)$/
+
+export interface ParsedDataUrl {
+  mimeType: string
+  bytes: Buffer
+}
+
+export function parseDataUrl(dataUrl: string): ParsedDataUrl | null {
+  const match = DATA_URL_RE.exec(dataUrl)
+  if (!match) return null
+  const [, mimeType, base64] = match
+  if (!mimeType || !base64) return null
+  try {
+    return { mimeType, bytes: Buffer.from(base64, 'base64') }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Validates a document that is present. Returns null when the file is absent, leaving the caller
+ * to decide whether that is an error — which is the one thing the draft and the submit disagree
+ * about.
+ *
+ * The declared mimeType on the envelope is ignored: only the one inside the data URL is trusted,
+ * because the envelope's is a client-supplied label over bytes the client also supplied.
+ */
+export function validateDocument(file: { dataUrl: string } | null | undefined, field: string): ParsedDataUrl | null {
+  if (!file || !file.dataUrl) return null
+  const parsed = parseDataUrl(file.dataUrl)
+  if (!parsed) throw Errors.validation(field, 'INVALID')
+  if (!ALLOWED_DOC_MIME_TYPES.has(parsed.mimeType)) throw Errors.validation(field, 'INVALID_TYPE')
+  if (parsed.bytes.length > MAX_DOC_BYTES) throw Errors.validation(field, 'TOO_LARGE')
+  return parsed
+}
+
+/** Same, for step 1's optional logo. */
+export function validateLogo(file: { dataUrl: string } | null | undefined): ParsedDataUrl | null {
+  if (!file || !file.dataUrl) return null
+  const parsed = parseDataUrl(file.dataUrl)
+  if (!parsed || !ALLOWED_LOGO_MIME_TYPES.has(parsed.mimeType)) throw Errors.validation('logo', 'INVALID')
+  if (parsed.bytes.length > MAX_LOGO_BYTES) throw Errors.validation('logo', 'TOO_LARGE')
+  return parsed
+}
+
+/** Required variant, for /submit: §9.0 makes both documents mandatory to send the dossier. */
+export function requireDocument(file: { dataUrl: string } | null | undefined, field: string): ParsedDataUrl {
+  const parsed = validateDocument(file, field)
+  if (!parsed) throw Errors.validation(field, 'REQUIRED')
+  return parsed
+}

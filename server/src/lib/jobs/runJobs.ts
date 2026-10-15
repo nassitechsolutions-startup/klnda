@@ -3,6 +3,7 @@ import { cancelForAppointment, enqueue } from '../notifications/queue.js'
 import {
   completionCutoff,
   cutIsDue,
+  ONBOARDING_DRAFT_TTL_DAYS,
   REMINDER_OFFSETS,
   reminderInstant,
   reminderIsStillUseful,
@@ -267,6 +268,22 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
 }
 
 /**
+ * Deletes onboarding drafts untouched for ONBOARDING_DRAFT_TTL_DAYS.
+ *
+ * A draft carries the two KYC documents inline (§9.0 step 2), so an abandoned signup holds about
+ * 14 MB of someone's legal paperwork. Nothing else ever removes it: /submit clears the draft it
+ * used, but a signup that stops at step 2 leaves the row behind forever.
+ *
+ * The cutoff is computed from `now` rather than written as an interval in SQL, so a test can move
+ * time instead of waiting a month.
+ */
+export async function purgeStaleOnboardingDrafts(db: Queryable, now = new Date()): Promise<JobResult> {
+  const cutoff = new Date(now.getTime() - ONBOARDING_DRAFT_TTL_DAYS * 86_400_000)
+  const result = await db.query('DELETE FROM onboarding_drafts WHERE updated_at < $1', [cutoff.toISOString()])
+  return { name: 'purgeStaleOnboardingDrafts', processed: result.rowCount ?? 0 }
+}
+
+/**
  * Everything that runs on a schedule, in dependency order.
  *
  * Completion before reminder cancellation, so an appointment that just became TERMINE has its
@@ -281,6 +298,7 @@ export async function runScheduledJobs(db: Queryable, now = new Date()): Promise
     await queueTrialEndingWarnings(db, now),
     await expireFinishedTrials(db, now),
     await cutUnpaidSubscriptions(db, now),
+    await purgeStaleOnboardingDrafts(db, now),
   ]
 }
 

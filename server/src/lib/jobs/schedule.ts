@@ -17,6 +17,17 @@ export const TRIAL_WARNING_DAYS_BEFORE = [3, 1] as const
 export const CUT_AFTER_UNPAID_DAYS = 7
 
 /**
+ * How long an untouched onboarding draft is kept.
+ *
+ * Not a rule from the spec, which only asks for the draft to exist (§9.0/§16). It is here because
+ * of what a draft holds: step 2 is the RCCM and the NIU, up to 5 MB each, so an abandoned signup
+ * would keep about 14 MB of someone's legal documents indefinitely. Thirty days is long enough
+ * that nobody loses work they would still come back to, and keeping the documents past that
+ * serves no one (ASVS L3 V14: keep personal data no longer than it is needed).
+ */
+export const ONBOARDING_DRAFT_TTL_DAYS = 30
+
+/**
  * When a reminder should leave for an appointment starting at `startsAt`.
  *
  * Computed from the appointment rather than from "now" so rescheduling an appointment moves its
