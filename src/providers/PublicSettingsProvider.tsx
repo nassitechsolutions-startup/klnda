@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { fetchPublicSettings, type PublicSettings } from '@/lib/settingsApi'
+import { getPublicSettings, type PublicSettings } from '@/lib/settingsApi'
 import { PublicSettingsContext } from './PublicSettingsContext'
 
 /**
@@ -22,7 +22,7 @@ export function PublicSettingsProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      setSettings(await fetchPublicSettings())
+      setSettings(await getPublicSettings())
       setFailed(false)
     } catch {
       // Deliberately keeps whatever was read before: a transient failure on a later reload should
