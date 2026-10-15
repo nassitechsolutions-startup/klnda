@@ -1,0 +1,344 @@
+import { describe, expect, it, vi } from 'vitest'
+import { drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
+import type { DueNotification } from '../../../src/lib/notifications/queue.js'
+import { MessagingError } from '../../../src/lib/providers/types.js'
+
+/**
+ * A notification row as claimDue would hand it over. Built here rather than read from the
+ * database so the delivery decisions can be exercised without a round trip, and so a failure
+ * mode that is hard to provoke for real — a stale template key, a 422 from WhatsApp — is a
+ * one-line setup.
+ */
+function aNotification(overrides: Partial<DueNotification> = {}): DueNotification {
+  return {
+    id: 'n1',
+    channel: 'whatsapp',
+    template_key: 'appt_reminder_h2',
+    to_address: '+237655001001',
+    locale: 'fr',
+    payload: { code: '123456', smsText: 'klnda : rappel.' },
+    idempotency_key: 'appt:a1:reminder_h2:whatsapp',
+    recipient_user_id: 'u1',
+    appointment_id: 'a1',
+    business_id: 'b1',
+    ...overrides
+  }
+}
+
+interface Recorded {
+  zinduaSends: unknown[]
+  smsSends: unknown[]
+  queries: { text: string; params?: unknown[] }[]
+}
+
+/**
+ * Builds the worker's dependencies with fakes.
+ *
+ * The database fake answers the handful of statements the worker issues: claimDue returns the
+ * rows under test, loadPreferences returns everything-on, and the writes are recorded so a test
+ * can assert what was marked sent or failed.
+ */
+function buildDeps(
+  due: DueNotification[],
+  options: {
+    zinduaError?: unknown
+    smsError?: unknown
+    preferences?: { sms_enabled: boolean; email_enabled: boolean }
+    fallbackInsertReturns?: string | null
+  } = {},
+): { deps: WorkerDeps; recorded: Recorded } {
+  const recorded: Recorded = { zinduaSends: [], smsSends: [], queries: [] }
+
+  const db = {
+    async query(text: string, params?: unknown[]) {
+      recorded.queries.push({ text, params })
+      if (text.includes('FROM notifications') && text.includes('FOR UPDATE SKIP LOCKED')) {
+        return { rows: due, rowCount: due.length }
+      }
+      if (text.includes('FROM notification_preferences')) {
+        return { rows: options.preferences ? [options.preferences] : [], rowCount: options.preferences ? 1 : 0 }
+      }
+      if (text.includes('INSERT INTO notifications')) {
+        const id = options.fallbackInsertReturns === undefined ? 'fallback-1' : options.fallbackInsertReturns
+        return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0 }
+      }
+      return { rows: [], rowCount: 0 }
+    },
+  } as unknown as WorkerDeps['db']
+
+  const zindua = {
+    async send(request: unknown) {
+      recorded.zinduaSends.push(request)
+      if (options.zinduaError) throw options.zinduaError
+      return { logId: 'zindua-log-1' }
+    },
+  } as unknown as WorkerDeps['zindua']
+
+  const sms = {
+    async send(request: unknown) {
+      recorded.smsSends.push(request)
+      if (options.smsError) throw options.smsError
+      return { requestId: 'mboa-req-1' }
+    },
+  } as unknown as WorkerDeps['sms']
+
+  const email = { async sendPasswordResetEmail() {} } as unknown as WorkerDeps['email']
+
+  // Pacing off: it is asserted separately with fake timers rather than paid for in every test.
+  return { deps: { db, zindua, sms, email, pacingMs: 0 }, recorded }
+}
+
+function writesTo(recorded: Recorded, fragment: string) {
+  return recorded.queries.filter((q) => q.text.includes(fragment))
+}
+
+describe('drainQueue — delivery', () => {
+  it('sends a WhatsApp notification through its template and records the provider reference', async () => {
+    const { deps, recorded } = buildDeps([aNotification()])
+
+    const result = await drainQueue(deps)
+
+    expect(result).toMatchObject({ claimed: 1, sent: 1, failed: 0 })
+    expect(recorded.zinduaSends[0]).toMatchObject({
+      to: '+237655001001',
+      channel: 'whatsapp',
+      template: 'appt_reminder_h2',
+      locale: 'fr',
+    })
+    expect(writesTo(recorded, "status = 'sent'")[0]?.params).toContain('zindua-log-1')
+  })
+
+  it('sends an e-mail notification on the e-mail channel', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ channel: 'email', template_key: 'kyc_approved', to_address: 'pro@x.cm' })])
+
+    await drainQueue(deps)
+
+    expect(recorded.zinduaSends[0]).toMatchObject({ to: 'pro@x.cm', channel: 'email', template: 'kyc_approved' })
+    expect(recorded.smsSends).toHaveLength(0)
+  })
+
+  // The row's own idempotency key goes upstream, so a retry of this exact row cannot double-send
+  // at the provider either.
+  it('sends an SMS with the row idempotency key', async () => {
+    const { deps, recorded } = buildDeps([
+      aNotification({ channel: 'sms', idempotency_key: 'appt:a1:reminder_h2:sms' }),
+    ])
+
+    await drainQueue(deps)
+
+    expect(recorded.smsSends[0]).toMatchObject({
+      phoneNumbers: ['+237655001001'],
+      idempotencyKey: 'appt:a1:reminder_h2:sms',
+    })
+  })
+
+  // The provider substitutes textually, and a number left as a number has been observed to render
+  // as an empty placeholder.
+  it('stringifies every template variable', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ payload: { daysBefore: 3, active: true } })])
+
+    await drainQueue(deps)
+
+    expect((recorded.zinduaSends[0] as { variables: Record<string, unknown> }).variables).toEqual({
+      daysBefore: '3',
+      active: 'true',
+    })
+  })
+
+  it('reports an empty queue without touching a provider', async () => {
+    const { deps, recorded } = buildDeps([])
+
+    const result = await drainQueue(deps)
+
+    expect(result).toEqual({ claimed: 0, sent: 0, failed: 0, fellBackToSms: 0 })
+    expect(recorded.zinduaSends).toHaveLength(0)
+  })
+})
+
+describe('drainQueue — the SMS fallback of §15', () => {
+  const fallbackEligible = new MessagingError('WhatsApp not connected', {
+    channel: 'whatsapp',
+    status: 422,
+    providerCode: 'WHATSAPP_NOT_CONNECTED',
+    fallbackEligible: true,
+  })
+
+  it('marks the WhatsApp row failed and queues the SMS counterpart', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], { zinduaError: fallbackEligible })
+
+    const result = await drainQueue(deps)
+
+    expect(result).toMatchObject({ sent: 0, failed: 1, fellBackToSms: 1 })
+    expect(writesTo(recorded, "status = 'failed'")).toHaveLength(1)
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(1)
+  })
+
+  // Queued rather than sent inline: sending here would mean two provider calls in one iteration,
+  // ignoring the pacing that keeps the WhatsApp line alive, and a crash between the two would
+  // lose the fallback entirely.
+  it('does not send the fallback inline', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], { zinduaError: fallbackEligible })
+
+    await drainQueue(deps)
+
+    expect(recorded.smsSends).toHaveLength(0)
+  })
+
+  // A misconfiguration must surface rather than hide behind a working SMS.
+  it('does not fall back when the failure is not eligible', async () => {
+    const notEligible = new MessagingError('unknown template', {
+      channel: 'whatsapp',
+      status: 404,
+      providerCode: 'TEMPLATE_NOT_FOUND',
+      fallbackEligible: false,
+    })
+    const { deps, recorded } = buildDeps([aNotification()], { zinduaError: notEligible })
+
+    const result = await drainQueue(deps)
+
+    expect(result.fellBackToSms).toBe(0)
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(0)
+  })
+
+  it('does not fall back from a channel that has no fallback', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ channel: 'email', template_key: 'kyc_approved' })], {
+      zinduaError: new MessagingError('boom', { channel: 'email', fallbackEligible: false }),
+    })
+
+    const result = await drainQueue(deps)
+
+    expect(result.fellBackToSms).toBe(0)
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(0)
+  })
+
+  // §15 point 4: turning SMS off silences the pair, so it must also disable the fallback.
+  it('does not fall back when the recipient turned SMS off', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], {
+      zinduaError: fallbackEligible,
+      preferences: { sms_enabled: false, email_enabled: true },
+    })
+
+    const result = await drainQueue(deps)
+
+    expect(result.fellBackToSms).toBe(0)
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(0)
+  })
+
+  // A row queued under a template that has since been removed from the matrix. Without the guard
+  // the route lookup would read undefined and the worker would crash on one stale row, taking the
+  // rest of the batch with it.
+  it('survives a row whose template left the matrix', async () => {
+    const { deps } = buildDeps([aNotification({ template_key: 'appt_reminder_1h' })], { zinduaError: fallbackEligible })
+
+    const result = await drainQueue(deps)
+
+    expect(result).toMatchObject({ failed: 1, fellBackToSms: 0 })
+  })
+
+  it('counts no fallback when the row already existed', async () => {
+    const { deps } = buildDeps([aNotification()], { zinduaError: fallbackEligible, fallbackInsertReturns: null })
+
+    const result = await drainQueue(deps)
+
+    expect(result.fellBackToSms).toBe(0)
+  })
+})
+
+describe('drainQueue — resilience', () => {
+  // The others are unrelated people waiting for unrelated messages.
+  it('keeps going after one notification fails', async () => {
+    const { deps, recorded } = buildDeps([
+      aNotification({ id: 'n1', channel: 'sms' }),
+      aNotification({ id: 'n2', channel: 'sms' }),
+      aNotification({ id: 'n3', channel: 'sms' }),
+    ])
+    let call = 0
+    deps.sms = {
+      async send(request: unknown) {
+        recorded.smsSends.push(request)
+        call += 1
+        if (call === 2) throw new Error('transient')
+        return { requestId: 'r' }
+      },
+    } as unknown as WorkerDeps['sms']
+
+    const result = await drainQueue(deps)
+
+    expect(result).toMatchObject({ claimed: 3, sent: 2, failed: 1 })
+    expect(recorded.smsSends).toHaveLength(3)
+  })
+
+  it('records a non-MessagingError failure without crashing', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], { zinduaError: new TypeError('undefined is not a function') })
+
+    const result = await drainQueue(deps)
+
+    expect(result.failed).toBe(1)
+    expect(writesTo(recorded, "status = 'failed'")[0]?.params?.[1]).toContain('undefined is not a function')
+  })
+
+  // The payload can carry a verification code, so it must never reach the log stream.
+  it('never logs the payload on a failure', async () => {
+    const warn = vi.fn()
+    const { deps } = buildDeps([aNotification()], {
+      zinduaError: new MessagingError('nope', { channel: 'whatsapp', status: 422, fallbackEligible: true }),
+    })
+    deps.logger = { info: vi.fn(), warn, error: vi.fn() }
+
+    await drainQueue(deps)
+
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('123456')
+  })
+})
+
+describe('drainQueue — pacing', () => {
+  // Zindua's dashboard marks an anti-ban Guardian as required and says bursts are blocked. A
+  // queue draining as fast as it could looks exactly like a burst, and the penalty is the
+  // WhatsApp line being suspended — which costs far more than a slow drain.
+  it('waits between sends but not before the first', async () => {
+    vi.useFakeTimers()
+    try {
+      const { deps, recorded } = buildDeps([
+        aNotification({ id: 'n1' }),
+        aNotification({ id: 'n2' }),
+        aNotification({ id: 'n3' }),
+      ])
+      deps.pacingMs = 1000
+
+      const run = drainQueue(deps)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(recorded.zinduaSends).toHaveLength(1)
+
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(recorded.zinduaSends).toHaveLength(2)
+
+      await vi.advanceTimersByTimeAsync(1000)
+      await run
+      expect(recorded.zinduaSends).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('honours the batch ceiling it is given', async () => {
+    const { deps, recorded } = buildDeps([aNotification()])
+    deps.batchSize = 7
+
+    await drainQueue(deps)
+
+    const claim = writesTo(recorded, 'FOR UPDATE SKIP LOCKED')[0]
+    expect(claim?.params).toEqual([7])
+  })
+})
+
+describe('smsBody', () => {
+  it('uses the text composed where the notification was queued', () => {
+    expect(smsBody(aNotification(), { smsText: 'klnda : votre code est 123456.' })).toBe('klnda : votre code est 123456.')
+  })
+
+  // Ugly on purpose: an SMS that arrives saying `appt_reminder_h2` is a visible bug, where a
+  // silently empty message is not.
+  it.each([{}, { smsText: '' }, { smsText: '   ' }])('falls back to the template key for %o', (variables) => {
+    expect(smsBody(aNotification(), variables as Record<string, string>)).toBe('appt_reminder_h2')
+  })
+})

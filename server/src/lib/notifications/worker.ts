@@ -1,0 +1,222 @@
+import type { Queryable } from '../../db.js'
+import type { EmailProvider } from '../email.js'
+import type { MboaSmsClient } from '../providers/mboaSms.js'
+import { MessagingError } from '../providers/types.js'
+import type { ZinduaClient } from '../providers/zindua.js'
+import { fallbackAllowed, isTemplateKey, routeFor } from './matrix.js'
+import {
+  claimDue,
+  enqueueFallback,
+  loadPreferences,
+  markFailed,
+  markSent,
+  type DueNotification,
+} from './queue.js'
+
+/**
+ * Drains the notification queue (spec §15).
+ *
+ * The queue decides *what* to send and guarantees it is sent once; this decides *how* and records
+ * the outcome. Keeping the two apart is what lets the matrix be tested without a network and the
+ * delivery be tested without a database.
+ */
+
+export interface WorkerLogger {
+  info(details: Record<string, unknown>, message: string): void
+  warn(details: Record<string, unknown>, message: string): void
+  error(details: Record<string, unknown>, message: string): void
+}
+
+export interface WorkerDeps {
+  db: Queryable
+  zindua: ZinduaClient
+  sms: MboaSmsClient
+  email: EmailProvider
+  logger?: WorkerLogger
+  /**
+   * Pause between sends, in milliseconds.
+   *
+   * Zindua's dashboard marks an anti-ban Guardian as required and states that bursts are blocked.
+   * A queue that drained as fast as it could would look exactly like a burst, and the penalty is
+   * the WhatsApp line being suspended — which costs far more than a slow drain. Spacing is
+   * therefore a correctness requirement here, not a politeness.
+   */
+  pacingMs?: number
+  /** Ceiling per run, so one invocation cannot run unboundedly long. */
+  batchSize?: number
+}
+
+export const DEFAULT_PACING_MS = 1200
+export const DEFAULT_BATCH_SIZE = 50
+
+export interface WorkerResult {
+  claimed: number
+  sent: number
+  failed: number
+  fellBackToSms: number
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Sends one notification on its own channel.
+ *
+ * Returns the provider reference when there is one, so the row records what the provider called
+ * this send and a support question can be answered later.
+ */
+async function deliver(deps: WorkerDeps, notification: DueNotification): Promise<string | null> {
+  const locale = notification.locale === 'en' ? 'en' : 'fr'
+  const payload = notification.payload ?? {}
+  // Every value a template interpolates arrives as a string: the provider's substitution is
+  // textual, and a number left as a number has been observed to render as an empty placeholder.
+  const variables = Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)]))
+
+  switch (notification.channel) {
+    case 'whatsapp': {
+      const { logId } = await deps.zindua.send({
+        to: notification.to_address,
+        channel: 'whatsapp',
+        template: notification.template_key,
+        locale,
+        variables,
+      })
+      return logId ?? null
+    }
+    case 'email': {
+      const { logId } = await deps.zindua.send({
+        to: notification.to_address,
+        channel: 'email',
+        template: notification.template_key,
+        locale,
+        variables,
+      })
+      return logId ?? null
+    }
+    case 'sms': {
+      const { requestId } = await deps.sms.send({
+        phoneNumbers: [notification.to_address],
+        message: smsBody(notification, variables),
+        // The row's own key, so a retry of this exact row cannot double-send upstream.
+        idempotencyKey: notification.idempotency_key,
+      })
+      return requestId ?? null
+    }
+  }
+}
+
+/**
+ * SMS copy.
+ *
+ * MboaSMS has no template concept, so the body is sent inline. The payload is expected to carry a
+ * ready-made `smsText`, composed wherever the notification was queued: putting the wording here
+ * would scatter user-facing copy across the delivery layer, and §15 keeps copy in templates.
+ *
+ * Falling back to the template key is deliberate and ugly on purpose — an SMS that arrives saying
+ * `appt_reminder_h2` is a visible bug, where a silently empty message is not.
+ */
+export function smsBody(notification: DueNotification, variables: Record<string, string>): string {
+  const text = variables.smsText
+  return text && text.trim().length > 0 ? text : notification.template_key
+}
+
+/**
+ * Processes everything currently due.
+ *
+ * A failure on one notification never stops the run: the others are unrelated people waiting for
+ * unrelated messages. Each outcome is recorded on its own row, and the run reports totals.
+ */
+export async function drainQueue(deps: WorkerDeps): Promise<WorkerResult> {
+  const { db, logger } = deps
+  const pacingMs = deps.pacingMs ?? DEFAULT_PACING_MS
+  const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE
+
+  const due = await claimDue(db, batchSize)
+  const result: WorkerResult = { claimed: due.length, sent: 0, failed: 0, fellBackToSms: 0 }
+
+  for (const [index, notification] of due.entries()) {
+    // Between sends, never before the first: an empty or single-item queue should not wait.
+    if (index > 0 && pacingMs > 0) await sleep(pacingMs)
+
+    try {
+      const providerRef = await deliver(deps, notification)
+      await markSent(db, notification.id, providerRef)
+      result.sent += 1
+    } catch (err) {
+      const handled = await handleFailure(deps, notification, err)
+      if (handled.fellBack) result.fellBackToSms += 1
+      result.failed += 1
+    }
+  }
+
+  logger?.info({ ...result }, 'notification queue drained')
+  return result
+}
+
+/**
+ * Records a failure and, where §15 allows it, queues the SMS fallback.
+ *
+ * The fallback is queued rather than sent inline. Sending it here would mean two provider calls
+ * in one iteration, ignoring the pacing that exists to keep the WhatsApp line alive, and a crash
+ * between the two would lose the fallback entirely. Queued, it is a row the next run picks up —
+ * and §15 point 3's guarantee is that the client eventually gets one message, not that it arrives
+ * in the same second.
+ */
+async function handleFailure(
+  deps: WorkerDeps,
+  notification: DueNotification,
+  err: unknown,
+): Promise<{ fellBack: boolean }> {
+  const { db, logger } = deps
+  const messagingError = err instanceof MessagingError ? err : undefined
+  const reason = err instanceof Error ? err.message : String(err)
+
+  await markFailed(db, notification.id, reason)
+
+  // Only a WhatsApp failure can fall back, and only when the template and the recipient both
+  // allow it. isTemplateKey guards a row whose template was removed from the matrix since it was
+  // queued: without it, routeFor would read undefined and the worker would crash on a stale row.
+  if (notification.channel !== 'whatsapp' || !messagingError?.fallbackEligible) {
+    logger?.warn(
+      { id: notification.id, channel: notification.channel, providerCode: messagingError?.providerCode, reason },
+      'notification failed with no fallback',
+    )
+    return { fellBack: false }
+  }
+
+  if (!isTemplateKey(notification.template_key)) {
+    logger?.error({ id: notification.id, templateKey: notification.template_key }, 'queued template is no longer in the matrix')
+    return { fellBack: false }
+  }
+
+  const route = routeFor(notification.template_key)
+  const preferences = await loadPreferences(db, notification.recipient_user_id)
+  if (!fallbackAllowed(route, preferences)) return { fellBack: false }
+
+  const fallbackId = await enqueueFallback(
+    db,
+    {
+      id: notification.id,
+      idempotency_key: notification.idempotency_key,
+      template_key: notification.template_key,
+      locale: notification.locale,
+      payload: notification.payload ?? {},
+    },
+    {
+      // Same MSISDN: the WhatsApp row already holds the recipient's number, and §15's fallback is
+      // the same message to the same person by another route.
+      toAddress: notification.to_address,
+      recipientUserId: notification.recipient_user_id,
+      appointmentId: notification.appointment_id,
+      businessId: notification.business_id,
+    },
+  )
+
+  // Never surfaced to a user: §15 point 3 requires a WhatsApp failure to produce no visible
+  // error. Logged without the payload, which can carry a verification code.
+  logger?.warn(
+    { id: notification.id, fallbackId, providerCode: messagingError.providerCode },
+    'WhatsApp delivery failed, SMS fallback queued',
+  )
+
+  return { fellBack: fallbackId !== null }
+}
