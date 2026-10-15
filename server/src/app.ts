@@ -7,6 +7,7 @@ import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import type { OtpProvider } from './lib/otp.js'
+import { requireAdmin } from './lib/adminAuth.js'
 import { adminAccountRoutes } from './routes/adminAccounts.js'
 import { adminRoutes } from './routes/admin.js'
 import { adminBusinessRoutes } from './routes/adminBusinesses.js'
@@ -18,6 +19,7 @@ import { meRoutes } from './routes/me.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proSubscriptionRoutes } from './routes/proSubscription.js'
+import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
   if (typeof err !== 'object' || err === null || !('statusCode' in err)) return false
@@ -43,6 +45,8 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(cookie, { secret: env.cookieSecret })
 
   app.get('/health', async () => ({ status: 'ok' }))
+  // Unauthenticated: prices, trial, public contact details and the platform status (§16).
+  app.register(publicSettingsRoutes, { prefix: '/api/settings', db })
   app.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
   app.register(businessRoutes, { prefix: '/api/businesses', db })
   app.register(meRoutes, { prefix: '/api/me', db })
@@ -51,6 +55,7 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
   app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
+  app.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
   app.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
   app.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
   app.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
