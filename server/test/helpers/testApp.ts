@@ -1,4 +1,5 @@
 import { buildApp } from '../../src/app.js'
+import type { CollectionRequest, CollectionResult, KpayProvider, PaymentGateway, PaymentSnapshot } from '../../src/lib/providers/kpay.js'
 import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
@@ -36,6 +37,44 @@ export class RecordingEmailProvider implements EmailProvider {
   }
 }
 
+/**
+ * A Mobile Money gateway that records instead of charging.
+ *
+ * Collections answer 'pending', because that is what a real one does: the subscriber still has to
+ * approve the debit on their handset. A fake that answered 'paid' synchronously would let a test
+ * pass over the exact bug this replaced — a subscription granted without money moving.
+ */
+export class RecordingPaymentGateway implements PaymentGateway {
+  collections: CollectionRequest[] = []
+  /** Set to null to simulate a number KPay cannot route. */
+  provider: KpayProvider | null = 'MTN_MOMO_CMR'
+  /** Set to make initiateCollection throw, for the provider-unreachable path. */
+  failInitiation: Error | null = null
+  /** What getPayment answers, for the reconciliation path. */
+  snapshot: PaymentSnapshot | null = null
+  nextProviderRef = 'KPAY-TEST-1'
+
+  async initiateCollection(request: CollectionRequest): Promise<CollectionResult> {
+    if (this.failInitiation) throw this.failInitiation
+    this.collections.push(request)
+    return { providerRef: this.nextProviderRef, kpayId: 'pay_test_1', status: 'pending', alreadyExists: false }
+  }
+
+  async getPayment(): Promise<PaymentSnapshot | null> {
+    return this.snapshot
+  }
+
+  async predictProvider(): Promise<KpayProvider | null> {
+    return this.provider
+  }
+
+  lastCollection(): CollectionRequest {
+    const last = this.collections.at(-1)
+    if (!last) throw new Error('No collection was initiated')
+    return last
+  }
+}
+
 /** Known secrets so a test can produce a genuinely valid webhook signature. */
 export const TEST_KPAY_WEBHOOK_SECRET = 'test-kpay-webhook-secret'
 export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
@@ -43,13 +82,32 @@ export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
 export function buildTestApp() {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
+  const paymentGateway = new RecordingPaymentGateway()
   const app = buildApp({
     db: testDb(),
     otpProvider,
     emailProvider,
+    paymentGateway,
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
   })
-  return { app, otpProvider, emailProvider }
+  return { app, otpProvider, emailProvider, paymentGateway }
+}
+
+/**
+ * The same app with no Mobile Money gateway, as a deployment without KPay credentials is.
+ *
+ * Its own test: a missing gateway must make the endpoint refuse, not fall back to granting the
+ * subscription.
+ */
+export function buildTestAppWithoutPayments() {
+  const app = buildApp({
+    db: testDb(),
+    otpProvider: new RecordingOtpProvider(),
+    emailProvider: new RecordingEmailProvider(),
+    paymentGateway: undefined,
+    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+  })
+  return { app }
 }
 
 // light-my-request's inject() exposes parsed Set-Cookie values via response.cookies, but only

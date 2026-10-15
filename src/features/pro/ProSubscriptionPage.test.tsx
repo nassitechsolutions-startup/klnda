@@ -133,9 +133,17 @@ describe('ProSubscriptionPage', () => {
     expect(screen.getByText('Payé')).toBeInTheDocument()
   })
 
-  it('activates the selected plan and shows a confirmation toast', async () => {
+  // §10.5: starting a collection is not paying for it. The server pushes a Mobile Money request to
+  // the subscriber's handset and answers 202; the subscription becomes ACTIF only once KPay's
+  // signed webhook settles the payment. The screen must say that rather than claim success.
+  it('asks the professional to approve the request on their phone', async () => {
     const user = userEvent.setup()
-    const activateSpy = vi.fn(() => jsonResponse(200, SUB_ACTIF))
+    const activateSpy = vi.fn(() =>
+      jsonResponse(202, {
+        subscription: SUB_ESSAI,
+        pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237655001122', status: 'PENDING' },
+      }),
+    )
     renderPage({
       '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
       '/api/pro/subscription/activate': (info) => (info.body ? activateSpy() : jsonResponse(200, SUB_ESSAI)),
@@ -145,7 +153,108 @@ describe('ProSubscriptionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
 
     await waitFor(() => expect(activateSpy).toHaveBeenCalled())
-    expect(await screen.findByText('Abonnement activé.')).toBeInTheDocument()
+    expect(await screen.findByText('Validez le paiement sur votre téléphone')).toBeInTheDocument()
+    // Naming the number is the point: it tells the professional which handset to look at.
+    expect(screen.getByText(/\+237655001122/)).toBeInTheDocument()
+    // No success claimed while nothing has been paid.
+    expect(screen.queryByText('Abonnement activé.')).not.toBeInTheDocument()
+  })
+
+  // A second push would ask the subscriber to approve two debits for the same period.
+  it('does not offer a second payment while one is awaiting approval', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': () =>
+        jsonResponse(202, {
+          subscription: SUB_ESSAI,
+          pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237655001122', status: 'PENDING' },
+        }),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByRole('button', { name: /En attente de validation/ })).toBeDisabled()
+  })
+
+  // The payment settles, the subscription activates, and only then is there something to confirm.
+  it('confirms once the payment has settled', async () => {
+    const user = userEvent.setup()
+    let settled = false
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, settled ? SUB_ACTIF : SUB_ESSAI),
+      '/api/pro/subscription/activate': () => {
+        settled = true
+        return jsonResponse(202, {
+          subscription: SUB_ESSAI,
+          pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237655001122', status: 'PENDING' },
+        })
+      },
+      '/api/pro/payments': () => jsonResponse(200, { payments: settled ? [{ ...PAYMENT_PAID, id: 'pay-1' }] : [] }),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    // Polls on KPay's own recommended five-second interval, so this genuinely waits for one tick.
+    expect(await screen.findByText('Abonnement activé.', undefined, { timeout: 15_000 })).toBeInTheDocument()
+  })
+
+  // "Ce règlement a échoué : aucun montant n'a été prélevé." (§10.5) — the professional has to know
+  // they can try again, which is the opposite of a silent failure.
+  it('says so when the payment does not go through', async () => {
+    const user = userEvent.setup()
+    let settled = false
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': () => {
+        settled = true
+        return jsonResponse(202, {
+          subscription: SUB_ESSAI,
+          pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237655001122', status: 'PENDING' },
+        })
+      },
+      '/api/pro/payments': () =>
+        jsonResponse(200, {
+          payments: settled
+            ? [{ ...PAYMENT_PAID, id: 'pay-1', status: 'ECHEC', paidAt: null, hasReceipt: false, failureCode: 'INSUFFICIENT_FUNDS' }]
+            : [],
+        }),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByRole('alert', undefined, { timeout: 15_000 })).toHaveTextContent("Le paiement n'a pas abouti")
+  })
+
+  // A deployment without KPay credentials refuses rather than granting the subscription. The screen
+  // has to explain that instead of showing a generic error.
+  it('explains that Mobile Money is unavailable', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': () => jsonResponse(503, { error: { code: 'PAYMENTS_NOT_CONFIGURED' } }),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Le paiement Mobile Money n'est pas disponible")
+  })
+
+  it('explains that the operator could not be reached', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': () => jsonResponse(502, { error: { code: 'PAYMENT_INIT_FAILED' } }),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Impossible de joindre l'opérateur Mobile Money")
   })
 
   it('cancels through the two-step confirmation modal (spec §10.6)', async () => {

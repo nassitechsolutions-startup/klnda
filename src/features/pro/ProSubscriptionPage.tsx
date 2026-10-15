@@ -18,6 +18,10 @@ function daysBetween(fromKey: string, toKey: string): number {
   return Math.round((new Date(`${toKey}T00:00:00Z`).getTime() - new Date(`${fromKey}T00:00:00Z`).getTime()) / 86_400_000)
 }
 
+/** KPay's own recommended polling interval, and a ceiling of about four minutes. */
+const PAYMENT_POLL_INTERVAL_MS = 5_000
+const PAYMENT_POLL_ATTEMPTS = 48
+
 export function ProSubscriptionPage() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
@@ -29,6 +33,8 @@ export function ProSubscriptionPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [activating, setActivating] = useState(false)
+  const [pendingPayment, setPendingPayment] = useState<proApi.PendingPayment | null>(null)
+  const [paymentError, setPaymentError] = useState<string | null>(null)
   const [reactivating, setReactivating] = useState(false)
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [cancelSubmitting, setCancelSubmitting] = useState(false)
@@ -61,18 +67,98 @@ export function ProSubscriptionPage() {
     showToast('alert-circle', t('pro.errors.generic'), err instanceof ApiRequestError && err.code === 'READ_ONLY' ? t('pro.readOnlyNotice') : t('pro.errors.generic'))
   }
 
+  /**
+   * §10.5: starting a collection is not paying for it.
+   *
+   * The server pushes a Mobile Money request to the subscriber's handset and answers 202. The
+   * subscription becomes ACTIF only when KPay's signed webhook settles the payment, so this waits
+   * for that rather than showing success the moment the request was accepted — which is what the
+   * screen did while the backend synthesised an instant payment.
+   */
   async function handleActivate() {
     setActivating(true)
+    setPaymentError(null)
     try {
-      const updated = await proApi.activateSubscription(selectedPlan)
-      setSubscription(updated)
+      const started = await proApi.activateSubscription(selectedPlan)
+      setSubscription(started.subscription)
+      setPendingPayment(started.pendingPayment)
       proApi.getPayments().then((p) => setPayments(p.payments))
-      showToast('smartphone', t('pro.subscription.toasts.activated.title'), t('pro.subscription.toasts.activated.body'))
+      void waitForPayment(started.pendingPayment.id)
     } catch (err) {
-      showErrorToast(err)
+      setPaymentError(describePaymentError(err))
     } finally {
       setActivating(false)
     }
+  }
+
+  /**
+   * Polls until the payment settles.
+   *
+   * Five seconds is KPay's own recommended interval, and it tracks the provider for ninety seconds
+   * after init; the ceiling here is generous enough to cover a subscriber who takes a while to find
+   * their phone. Giving up only stops the polling — the payment itself is still settled by the
+   * webhook or by the reconciliation job, so the next page load shows the truth either way.
+   */
+  async function waitForPayment(paymentId: string) {
+    for (let attempt = 0; attempt < PAYMENT_POLL_ATTEMPTS; attempt++) {
+      await new Promise((resolve) => window.setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS))
+
+      let payments: proApi.ProPayment[]
+      let subscriptionNow: proApi.ProSubscription
+      try {
+        ;[subscriptionNow, payments] = await Promise.all([
+          proApi.getSubscription(),
+          proApi.getPayments().then((p) => p.payments),
+        ])
+      } catch {
+        // A failed poll is not a failed payment. Try again on the next tick.
+        continue
+      }
+
+      setSubscription(subscriptionNow)
+      setPayments(payments)
+
+      const payment = payments.find((candidate) => candidate.id === paymentId)
+      if (!payment || payment.status === 'PENDING') continue
+
+      setPendingPayment(null)
+      if (payment.status === 'PAYE') {
+        showToast('smartphone', t('pro.subscription.toasts.activated.title'), t('pro.subscription.toasts.activated.body'))
+      } else {
+        setPaymentError(t('pro.subscription.payment.failed'))
+      }
+      return
+    }
+
+    // Still pending after the ceiling. The request may yet be approved, so this says "we stopped
+    // watching", not "it failed".
+    setPendingPayment(null)
+    setPaymentError(t('pro.subscription.payment.stillPending'))
+  }
+
+  /**
+   * The payment-specific answers the server can give, each of which the professional can act on.
+   *
+   * Anything else falls through to the generic message rather than surfacing a code.
+   */
+  function describePaymentError(err: unknown): string {
+    if (err instanceof ApiRequestError) {
+      switch (err.code) {
+        case 'PAYMENTS_NOT_CONFIGURED':
+          return t('pro.subscription.payment.notConfigured')
+        case 'PAYMENT_INIT_FAILED':
+          return t('pro.subscription.payment.initFailed')
+        case 'PAYMENT_ALREADY_PENDING':
+          return t('pro.subscription.payment.alreadyPending')
+        case 'PHONE_INVALID':
+          return t('pro.subscription.payment.phoneInvalid')
+        case 'READ_ONLY':
+          return t('pro.readOnlyNotice')
+        default:
+          return t('pro.errors.generic')
+      }
+    }
+    return t('pro.errors.generic')
   }
 
   async function handleReactivate() {
@@ -249,6 +335,30 @@ export function ProSubscriptionPage() {
                 </div>
               )}
 
+              {/* §10.5: the request has been pushed to a handset and is waiting to be approved.
+                  Saying so — and naming the number — is the difference between a screen that looks
+                  stuck and one that tells the professional what to do next. */}
+              {pendingPayment && (
+                <div
+                  role="status"
+                  className="mt-5 flex items-start gap-3 rounded-lg border border-rose-300 bg-surface-brand-soft px-4 py-3.5"
+                >
+                  <Icon name="smartphone" size={18} className="mt-0.5 shrink-0 text-rose-500" />
+                  <div>
+                    <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.pendingTitle')}</div>
+                    <div className="mt-0.5 text-body-sm text-ink-muted">
+                      {t('pro.subscription.payment.pendingBody', { msisdn: pendingPayment.msisdn })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {paymentError && (
+                <div role="alert" className="mt-5 rounded-lg border border-rose-300 bg-surface-brand-soft px-4 py-3.5 text-body-sm text-rose-600">
+                  {paymentError}
+                </div>
+              )}
+
               <div className="mt-5 flex flex-wrap gap-2.5">
                 {sub.status === 'RESILIE' && (
                   <Button onClick={handleReactivate} disabled={reactivating} className="bg-status-success-fg shadow-none">
@@ -257,9 +367,13 @@ export function ProSubscriptionPage() {
                   </Button>
                 )}
                 {sub.status !== 'RESILIE' && (
-                  <Button onClick={handleActivate} disabled={activating}>
-                    {activating ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : <Icon name="smartphone" size={16} />}
-                    {t('pro.subscription.payMobileMoney')}
+                  <Button onClick={handleActivate} disabled={activating || pendingPayment !== null}>
+                    {activating || pendingPayment ? (
+                      <Icon name="rotate-cw" size={16} className="animate-spin-slow" />
+                    ) : (
+                      <Icon name="smartphone" size={16} />
+                    )}
+                    {pendingPayment ? t('pro.subscription.payment.waiting') : t('pro.subscription.payMobileMoney')}
                   </Button>
                 )}
                 {sub.status === 'ACTIF' && (

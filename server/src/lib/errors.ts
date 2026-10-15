@@ -41,6 +41,27 @@ export const Errors = {
   /** An upload exceeded its per-asset ceiling (§9.1). 413 rather than 400: the request was
    *  well-formed, it was simply too big. */
   fileTooLarge: () => new ApiError(413, 'FILE_TOO_LARGE', { field: 'file' }),
+  /**
+   * Mobile Money is not configured on this deployment (§10.5).
+   *
+   * 503 rather than 500: the request was valid and the service is simply unavailable. Refusing
+   * outright is deliberate — the alternative would be to grant the subscription without taking
+   * payment, which is the bug this replaces.
+   */
+  paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
+  /**
+   * The provider refused or could not be reached while starting a collection.
+   *
+   * 502: nothing is wrong with the caller's request, the upstream failed. The attempt is still
+   * recorded as a failed payment, so §10.5's attempt count stays honest.
+   */
+  paymentInitFailed: () => new ApiError(502, 'PAYMENT_INIT_FAILED'),
+  /**
+   * A collection is already awaiting the subscriber's approval (§10.5).
+   *
+   * Starting a second one would ask them to approve two debits for the same period.
+   */
+  paymentAlreadyPending: () => new ApiError(409, 'PAYMENT_ALREADY_PENDING'),
   /** The Mobile Money integration is not available in this environment (§10.5). */
   paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }

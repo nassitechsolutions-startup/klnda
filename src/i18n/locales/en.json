@@ -1178,6 +1178,17 @@
       "lateDays_one": "{{count}} day",
       "lateDays_other": "{{count}} days",
       "payMobileMoney": "Pay by Mobile Money",
+      "payment": {
+        "pendingTitle": "Approve the payment on your phone",
+        "pendingBody": "A Mobile Money request was sent to {{msisdn}}. Approve it to activate your subscription.",
+        "waiting": "Waiting for approval…",
+        "failed": "The payment did not go through. Nothing was charged — you can try again.",
+        "stillPending": "The request is still waiting on your phone. Reload the page to see where it stands.",
+        "notConfigured": "Mobile Money payment is unavailable right now.",
+        "initFailed": "The Mobile Money operator could not be reached. Please try again in a moment.",
+        "alreadyPending": "A payment request is already waiting for your approval on your phone.",
+        "phoneInvalid": "This number is not recognised as a Mobile Money number."
+      },
       "reactivate": "Reactivate subscription",
       "cancelCta": "Cancel my subscription",
       "details": "Details",
