@@ -25,6 +25,7 @@ import { proSubscriptionRoutes } from './routes/proSubscription.js'
 import { proVerificationRoutes } from './routes/proVerification.js'
 import { adminContactRoutes, publicContactRoutes } from './routes/contactMessages.js'
 import { searchRoutes } from './routes/search.js'
+import { adminTeamRoutes } from './routes/adminTeam.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
@@ -72,6 +73,7 @@ export function buildApp({ db, otpProvider, emailProvider, imageStore = new Data
   app.register(adminRoutes, { prefix: '/api/admin', db })
   app.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
   app.register(adminContactRoutes, { prefix: '/api/admin', db, requireAdmin })
+  app.register(adminTeamRoutes, { prefix: '/api/admin', db, requireAdmin })
   app.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
   app.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
   app.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
