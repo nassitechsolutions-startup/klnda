@@ -1,0 +1,340 @@
+/**
+ * Provider callbacks (klnda-spec.md §16).
+ *
+ *   POST /api/webhooks/mobile-money  -- KPay: signature verified, idempotent (§10.5)
+ *   POST /api/webhooks/whatsapp      -- WhatsApp delivery statuses; arms the SMS fallback (§15)
+ *
+ * These are the only endpoints in the application that are both unauthenticated and able to change
+ * money or notification state, so three properties matter more than anything else here:
+ *
+ *   1. They authenticate by signature over the exact bytes received, and fail closed — including
+ *      when no secret is configured, since an unconfigured secret must not mean an open endpoint.
+ *   2. They are idempotent. Every provider redelivers, and §119's own requirement is a unique
+ *      idempotency key in the database. A redelivered callback is normal traffic, not an error.
+ *   3. They answer 200 to a callback they have already handled or cannot act on. A provider that
+ *      gets a 4xx/5xx retries, so returning an error for a condition that will never change buys
+ *      an infinite redelivery loop and nothing else.
+ *
+ * They are also exempt from the global rate limit (lib/security.ts): a burst of payment callbacks
+ * after an outage is exactly when every one of them must arrive.
+ *
+ * Note on KPay: its status webhooks are still "en cours d'intégration" per its own reference, so
+ * today payments are settled by lib/jobs/reconcilePayments.ts polling the API. This endpoint is
+ * what §16 requires and is ready for the day KPay delivers; both paths write through
+ * lib/paymentsStore.ts, so whichever arrives first settles the payment and the other is a no-op.
+ */
+import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import type { Queryable } from '../db.js'
+import { enqueueFallback, loadPreferences } from '../lib/notifications/queue.js'
+import { fallbackAllowed, isTemplateKey, routeFor } from '../lib/notifications/matrix.js'
+import { isSettled } from '../lib/payments.js'
+import { applyPaymentFailure, applyPaymentSuccess, loadSettleablePayment } from '../lib/paymentsStore.js'
+import { isPaymentEvent, KPAY_EVENT_HEADER, KPAY_SIGNATURE_HEADER, parseCallback, verifyWebhookSignature } from '../lib/providers/kpay.js'
+
+export interface WebhookRoutesOptions extends FastifyPluginOptions {
+  db: Queryable
+  kpayWebhookSecret: string | undefined
+  whatsappWebhookSecret: string | undefined
+  /**
+   * Whether this deployment is production.
+   *
+   * KPay's sandbox and live environments share one base URL and one webhook endpoint, and every
+   * transaction carries `isTest` through to the callback. A production deployment must therefore
+   * refuse a test event: crediting a subscription from a simulated payment is a free subscription.
+   */
+  isProduction: boolean
+}
+
+/** Fastify discards the raw body once it has parsed JSON; HMAC needs the original bytes. */
+interface RawBodyRequest extends FastifyRequest {
+  rawBody?: string
+}
+
+interface NotificationRow {
+  id: string
+  idempotency_key: string
+  template_key: string
+  locale: string
+  payload: Record<string, unknown>
+  recipient_user_id: string | null
+  appointment_id: string | null
+  business_id: string | null
+  to_address: string
+  status: string
+}
+
+export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoutesOptions) {
+  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction } = opts
+
+  // Keeps the body as received, for the signature. Re-serialising the parsed object would change
+  // key order and whitespace and invalidate every signature. Scoped to this plugin, so the rest
+  // of the API keeps Fastify's own parser.
+  fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    const raw = typeof body === 'string' ? body : body.toString('utf8')
+    ;(request as RawBodyRequest).rawBody = raw
+    if (raw.trim() === '') {
+      done(null, {})
+      return
+    }
+    try {
+      done(null, JSON.parse(raw))
+    } catch {
+      // A body that is not JSON cannot be a legitimate callback and will not become one on
+      // retry. Parsed as null so the route answers rather than Fastify returning a 400 the
+      // provider would keep retrying.
+      done(null, null)
+    }
+  })
+
+  /**
+   * §10.5 / §16: "KPay : idempotent, signature vérifiée".
+   *
+   * The signature is verified before anything is read out of the payload, because an unverified
+   * payload is an unauthenticated stranger's input and this endpoint can mark a subscription paid.
+   */
+  fastify.post('/mobile-money', async (request: FastifyRequest, reply: FastifyReply) => {
+    const rawBody = (request as RawBodyRequest).rawBody ?? ''
+
+    // No secret configured means no request can be verified, so none is accepted. Failing closed
+    // is the only safe reading: the alternative is an open endpoint that grants subscriptions
+    // (ASVS L3 V13 — no insecure default).
+    if (!kpayWebhookSecret) {
+      request.log.error({ webhook: 'mobile-money' }, 'KPAY_WEBHOOK_SECRET is not configured; refusing the callback')
+      reply.code(503).send({ error: { code: 'WEBHOOK_NOT_CONFIGURED' } })
+      return
+    }
+
+    const signature = request.headers[KPAY_SIGNATURE_HEADER]
+    if (!verifyWebhookSignature(rawBody, typeof signature === 'string' ? signature : undefined, kpayWebhookSecret)) {
+      // 401 and nothing more. The response says nothing about what was wrong with the signature,
+      // and the log carries no part of the payload — it is unauthenticated input (V14).
+      request.log.warn({ webhook: 'mobile-money' }, 'Rejected a callback with an invalid signature')
+      reply.code(401).send({ error: { code: 'INVALID_SIGNATURE' } })
+      return
+    }
+
+    const eventHeader = request.headers[KPAY_EVENT_HEADER]
+    const callback = parseCallback(request.body, typeof eventHeader === 'string' ? eventHeader : null)
+
+    // payout.* and refund.* reach this endpoint whenever no type-specific callback URL is
+    // configured in the dashboard. Neither settles a subscription payment, and acting on one
+    // would move the wrong row. 200, because retrying will not change what the event is.
+    if (!isPaymentEvent(callback.event)) {
+      reply.code(200).send({ status: 'ignored', reason: 'not-a-payment-event' })
+      return
+    }
+
+    // A simulated payment must never credit a real subscription. Refused in production only, so
+    // the sandbox stays fully exercisable everywhere else.
+    if (isProduction && callback.isTest === true) {
+      request.log.error({ webhook: 'mobile-money' }, 'Refused a sandbox payment event on a production deployment')
+      reply.code(200).send({ status: 'ignored', reason: 'test-event' })
+      return
+    }
+
+    if (!callback.externalId && !callback.providerRef) {
+      request.log.warn({ webhook: 'mobile-money' }, 'Signed callback carried no identifier')
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    const payment = await loadSettleablePayment(db, callback.externalId, callback.providerRef)
+    if (!payment) {
+      // Signed, so it is from KPay, but about a payment we do not have. 200: retrying will not
+      // make the row appear, and a 404 would loop forever.
+      request.log.warn({ webhook: 'mobile-money' }, 'Signed callback for an unknown payment')
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    // The raw body is always recorded — including for a redelivery and for a status not acted on
+    // — so a provider-shape mismatch is diagnosable from the database instead of invisible.
+    await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
+
+    if (isSettled(payment.status)) {
+      // Redelivery of a callback already applied: normal provider behaviour, accepted and
+      // changing nothing. This is the idempotency §119 asks for.
+      reply.code(200).send({ status: 'already-settled' })
+      return
+    }
+
+    if (callback.status === 'pending') {
+      reply.code(200).send({ status: 'pending' })
+      return
+    }
+
+    if (callback.status === 'paid') {
+      const applied = await applyPaymentSuccess(db, payment, { msisdn: callback.msisdn, providerRef: callback.providerRef })
+      reply.code(200).send({ status: applied ? 'paid' : 'already-settled' })
+      return
+    }
+
+    const applied = await applyPaymentFailure(db, payment, {
+      code: callback.failureCode,
+      message: callback.failureMessage,
+      msisdn: callback.msisdn,
+    })
+    reply.code(200).send({ status: applied ? 'failed' : 'already-settled' })
+  })
+
+  /**
+   * §15: WhatsApp delivery statuses. A `failed` or `undelivered` status is one of the four
+   * triggers that arm the SMS fallback.
+   *
+   * Signed the same way and for the same reason — a forged callback here would not move money,
+   * but it would let a stranger make the platform send SMS at our expense.
+   */
+  fastify.post('/whatsapp', async (request: FastifyRequest, reply: FastifyReply) => {
+    const rawBody = (request as RawBodyRequest).rawBody ?? ''
+
+    if (!whatsappWebhookSecret) {
+      request.log.error({ webhook: 'whatsapp' }, 'WHATSAPP_WEBHOOK_SECRET is not configured; refusing the callback')
+      reply.code(503).send({ error: { code: 'WEBHOOK_NOT_CONFIGURED' } })
+      return
+    }
+
+    const signature = request.headers[ZINDUA_SIGNATURE_HEADER]
+    if (!verifyWebhookSignature(rawBody, typeof signature === 'string' ? signature : undefined, whatsappWebhookSecret)) {
+      request.log.warn({ webhook: 'whatsapp' }, 'Rejected a callback with an invalid signature')
+      reply.code(401).send({ error: { code: 'INVALID_SIGNATURE' } })
+      return
+    }
+
+    const event = parseWhatsAppCallback(request.body)
+
+    // Zindua sends email failures through the same `email.failed` event, telling the two apart by
+    // `data.channel`. An email that bounced must not arm a WhatsApp message's SMS fallback.
+    if (event.channel !== null && event.channel.toLowerCase() !== 'whatsapp') {
+      reply.code(200).send({ status: 'ignored', reason: 'not-whatsapp' })
+      return
+    }
+
+    if (!event.providerRef && !event.idempotencyKey) {
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    const notification = await loadNotification(db, event.providerRef, event.idempotencyKey)
+    if (!notification) {
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    if (event.status === 'delivered') {
+      // §5.8: delivered_at is what the 120-second rule reads. Recording it is what stops the
+      // fallback firing for a message that did arrive.
+      await db.query("UPDATE notifications SET delivered_at = COALESCE(delivered_at, now()), status = 'sent' WHERE id = $1", [
+        notification.id,
+      ])
+      reply.code(200).send({ status: 'delivered' })
+      return
+    }
+
+    if (event.status !== 'failed') {
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    await db.query('UPDATE notifications SET status = $1, error = $2 WHERE id = $3', [
+      'failed',
+      event.reason ?? 'whatsapp delivery failed',
+      notification.id,
+    ])
+
+    const fallbackQueued = await armSmsFallback(db, notification)
+    reply.code(200).send({ status: 'failed', fallbackQueued })
+  })
+}
+
+interface WhatsAppEvent {
+  providerRef: string | null
+  idempotencyKey: string | null
+  status: 'delivered' | 'failed' | 'unknown'
+  /** Zindua's own channel field. An email failure must not arm an SMS fallback. */
+  channel: string | null
+  reason: string | null
+}
+
+export const ZINDUA_SIGNATURE_HEADER = 'x-zindua-signature'
+
+/**
+ * Reads a Zindua delivery-status callback.
+ *
+ * Zindua's event vocabulary is `email.delivered` and `email.failed`, and — this is the part worth
+ * knowing — **`email.failed` also carries WhatsApp delivery errors**, distinguished by
+ * `data.channel === 'whatsapp'`. So the event name alone is not enough: the channel decides whether
+ * an event concerns a WhatsApp message at all.
+ *
+ * §15 lists `failed` and `undelivered` as the statuses that arm the SMS fallback, so a bare
+ * `status` field is accepted too, for the same event delivered in a flatter shape.
+ *
+ * Anything unrecognised is 'unknown' and changes nothing. Guessing 'failed' would send an SMS for
+ * a message that may well have arrived — at our cost and to the recipient's confusion.
+ */
+export function parseWhatsAppCallback(body: unknown): WhatsAppEvent {
+  const payload = (body ?? {}) as Record<string, unknown>
+  const data = (typeof payload.data === 'object' && payload.data !== null ? payload.data : payload) as Record<string, unknown>
+
+  const event = stringOrNull(payload.event) ?? stringOrNull(data.event)
+  const rawStatus = (stringOrNull(data.status) ?? '').toLowerCase()
+
+  const status: WhatsAppEvent['status'] = event
+    ? event.toLowerCase().endsWith('.delivered')
+      ? 'delivered'
+      : event.toLowerCase().endsWith('.failed')
+        ? 'failed'
+        : 'unknown'
+    : rawStatus === 'delivered' || rawStatus === 'read'
+      ? 'delivered'
+      : rawStatus === 'failed' || rawStatus === 'undelivered'
+        ? 'failed'
+        : 'unknown'
+
+  return {
+    providerRef: stringOrNull(data.messageId) ?? stringOrNull(data.message_id) ?? stringOrNull(data.id),
+    idempotencyKey: stringOrNull(data.idempotency_key) ?? stringOrNull(data.idempotencyKey),
+    status,
+    channel: stringOrNull(data.channel) ?? stringOrNull(payload.channel),
+    reason: stringOrNull(data.reason) ?? stringOrNull(data.error) ?? stringOrNull(data.message),
+  }
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+async function loadNotification(db: Queryable, providerRef: string | null, idempotencyKey: string | null): Promise<NotificationRow | null> {
+  const result = await db.query<NotificationRow>(
+    `SELECT id, idempotency_key, template_key, locale, payload, recipient_user_id,
+            appointment_id, business_id, to_address, status
+       FROM notifications
+      WHERE (($1::text IS NOT NULL AND provider_ref = $1) OR ($2::text IS NOT NULL AND idempotency_key = $2))
+        AND channel = 'whatsapp'
+      LIMIT 1`,
+    [providerRef, idempotencyKey],
+  )
+  return result.rows[0] ?? null
+}
+
+/**
+ * §15: the SMS fallback, armed by a failed delivery status.
+ *
+ * The same gates as the worker's own fallback path, for the same reasons: the template must be one
+ * we know (a stale row must not crash this), its route must allow a fallback, and the recipient
+ * must not have turned SMS off. enqueueFallback is itself idempotent — the ':sms' key is UNIQUE —
+ * so a redelivered failure cannot queue a second SMS.
+ */
+async function armSmsFallback(db: Queryable, notification: NotificationRow): Promise<boolean> {
+  if (!isTemplateKey(notification.template_key)) return false
+  const route = routeFor(notification.template_key)
+  const preferences = await loadPreferences(db, notification.recipient_user_id)
+  if (!fallbackAllowed(route, preferences)) return false
+
+  const queued = await enqueueFallback(db, notification, {
+    toAddress: notification.to_address,
+    recipientUserId: notification.recipient_user_id,
+    appointmentId: notification.appointment_id,
+    businessId: notification.business_id,
+  })
+  return queued !== null
+}

@@ -12,7 +12,8 @@
     "test": "dotenv -e .env -- vitest run",
     "test:watch": "dotenv -e .env -- vitest",
     "jobs": "dotenv -e .env -- tsx scripts/jobs.ts",
-    "worker": "dotenv -e .env -- tsx scripts/worker.ts"
+    "worker": "dotenv -e .env -- tsx scripts/worker.ts",
+    "reconcile": "dotenv -e .env -- tsx scripts/reconcile.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

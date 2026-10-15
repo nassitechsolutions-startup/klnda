@@ -29,6 +29,7 @@ import { proVerificationRoutes } from './routes/proVerification.js'
 import { adminContactRoutes, publicContactRoutes } from './routes/contactMessages.js'
 import { searchRoutes } from './routes/search.js'
 import { adminTeamRoutes } from './routes/adminTeam.js'
+import { webhookRoutes } from './routes/webhooks.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
@@ -43,6 +44,14 @@ export interface BuildAppOptions {
   emailProvider: EmailProvider
   /** Defaults to the data-URL stopgap; swapped for the S3/R2 store when that lands. */
   imageStore?: ImageStore
+  /**
+   * Webhook signing secrets, defaulting to the environment.
+   *
+   * Injectable so the webhook tests can sign a request with a known secret. They must be able to:
+   * a signature check that is never exercised against a real signature is not a verified control,
+   * and this is the control standing between a stranger's POST and a free subscription.
+   */
+  webhookSecrets?: { kpay?: string; zindua?: string }
 }
 
 // Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
@@ -50,7 +59,7 @@ export interface BuildAppOptions {
 // that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
 const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 
-export function buildApp({ db, otpProvider, emailProvider, imageStore = new DataUrlImageStore() }: BuildAppOptions): FastifyInstance {
+export function buildApp({ db, otpProvider, emailProvider, imageStore = new DataUrlImageStore(), webhookSecrets }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
@@ -98,6 +107,16 @@ export function buildApp({ db, otpProvider, emailProvider, imageStore = new Data
   app.register(async (scope) => {
     scope.get('/health', async () => ({ status: 'ok' }))
     // Unauthenticated: prices, trial, public contact details and the platform status (§16).
+    // Provider callbacks. Unauthenticated by nature — they authenticate by signature — and
+    // exempt from the global rate limit, because a burst of payment callbacks after an outage is
+    // exactly when every one of them must arrive (lib/security.ts).
+    scope.register(webhookRoutes, {
+      prefix: '/api/webhooks',
+      db,
+      kpayWebhookSecret: webhookSecrets?.kpay ?? env.kpay.webhookSecret,
+      whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
+      isProduction: env.isProduction,
+    })
     scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })

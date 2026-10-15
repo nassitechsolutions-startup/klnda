@@ -1,0 +1,149 @@
+/**
+ * Writing the outcome of a Mobile Money collection (klnda-spec.md §10.5).
+ *
+ * Shared by the two things that can settle a payment: the signed webhook (routes/webhooks.ts) and
+ * the reconciliation job that polls KPay until that webhook is live (lib/jobs/reconcilePayments.ts).
+ * They are deliberately not allowed their own copies — two implementations of "a payment
+ * succeeded" would eventually disagree about one of the fields, and the one they disagreed about
+ * would be the one that decides whether a business can take bookings.
+ *
+ * Every write is conditional on the row still being PENDING, so whichever of the two gets there
+ * first wins and the other is a no-op. That is the idempotency §119 requires, enforced in SQL
+ * rather than by checking first and writing after — which would race.
+ */
+import type { Queryable } from '../db.js'
+import { normalizeFailureCode, outcomeOfFailure, outcomeOfSuccess, receiptUrlFor, type PaymentStatus, type SubscriptionStatus } from './payments.js'
+
+export interface SettleablePayment {
+  id: string
+  subscription_id: string
+  business_id: string
+  status: PaymentStatus
+  amount_xaf: number
+  /** The subscription's plan: a payment row does not carry one, and it sets the period length. */
+  plan: 'trial' | 'monthly' | 'yearly'
+  provider_ref: string | null
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Guards the uuid cast below: an externalId that is not a uuid must not reach it. */
+export function asUuid(value: string | null | undefined): string | null {
+  return value && UUID_RE.test(value) ? value : null
+}
+
+/**
+ * Finds a payment by our own id (what KPay echoes back as `externalId`) or by KPay's reference.
+ *
+ * Both, because a callback may carry only one of them and because the reconciliation job starts
+ * from the row it already has.
+ */
+export async function loadSettleablePayment(
+  db: Queryable,
+  externalId: string | null,
+  providerRef: string | null,
+): Promise<SettleablePayment | null> {
+  const result = await db.query<SettleablePayment>(
+    `SELECT p.id, p.subscription_id, p.business_id, p.status, p.amount_xaf, p.provider_ref, s.plan
+       FROM payments p
+       JOIN subscriptions s ON s.id = p.subscription_id
+      WHERE ($1::uuid IS NOT NULL AND p.id = $1::uuid)
+         OR ($2::text IS NOT NULL AND p.provider_ref = $2)
+      LIMIT 1`,
+    [asUuid(externalId), providerRef],
+  )
+  return result.rows[0] ?? null
+}
+
+export interface SuccessDetails {
+  msisdn?: string | null
+  providerRef?: string | null
+  netAmountXaf?: number | null
+  feeAmountXaf?: number | null
+}
+
+/**
+ * §10.5: a successful collection makes the subscription ACTIF, resets failed_attempts and
+ * recomputes next_due_on — from IMPAYE and COUPE as much as from a trial.
+ *
+ * Returns false when the row was no longer PENDING, which is how the caller learns it lost the
+ * race to the other settler and should report "already settled" rather than success.
+ */
+export async function applyPaymentSuccess(db: Queryable, payment: SettleablePayment, details: SuccessDetails = {}): Promise<boolean> {
+  // A 'trial' plan has no monthly/yearly period to buy, which can only mean the plan was not set
+  // before the collection. Defaulting to monthly is the conservative reading: it grants the
+  // shorter period, so a mistake here under-credits rather than giving away a year.
+  const plan = payment.plan === 'yearly' ? 'yearly' : 'monthly'
+  const paidAt = new Date()
+  const outcome = outcomeOfSuccess(plan, paidAt)
+
+  const updated = await db.query(
+    `UPDATE payments
+        SET status = 'PAYE', paid_at = $1, receipt_url = $2,
+            msisdn = COALESCE($3, msisdn),
+            provider_ref = COALESCE(provider_ref, $4),
+            failure_code = NULL, failure_message = NULL
+      WHERE id = $5 AND status = 'PENDING'`,
+    [paidAt, receiptUrlFor(payment.id, 'PAYE'), details.msisdn ?? null, details.providerRef ?? null, payment.id],
+  )
+  // Lost the race: the other settler already moved this row, and its own update applied the
+  // subscription change. Doing it again would recompute the period from a later instant.
+  if ((updated.rowCount ?? 0) === 0) return false
+
+  await db.query(
+    `UPDATE subscriptions
+        SET status = 'ACTIF', plan = $1, amount_xaf = $2,
+            current_period_start = $3, current_period_end = $4, next_due_on = $5,
+            failed_attempts = 0, past_due_since = NULL, cut_off_at = NULL,
+            cancel_requested_at = NULL, access_ends_at = NULL, updated_at = now()
+      WHERE id = $6`,
+    [
+      plan,
+      payment.amount_xaf,
+      outcome.periodStart,
+      outcome.periodEnd,
+      outcome.nextDueOn.toISOString().slice(0, 10),
+      payment.subscription_id,
+    ],
+  )
+  return true
+}
+
+/**
+ * §10.5: a failed collection increments failed_attempts, and the second one makes the subscription
+ * IMPAYE. No automatic retry is scheduled — §17 #43 is explicit that the next attempt comes from
+ * the business or from an admin, never from a silent loop.
+ */
+export async function applyPaymentFailure(
+  db: Queryable,
+  payment: SettleablePayment,
+  failure: { code?: string | null; message?: string | null; msisdn?: string | null },
+): Promise<boolean> {
+  const updated = await db.query(
+    `UPDATE payments
+        SET status = 'ECHEC', failure_code = $1, failure_message = $2,
+            msisdn = COALESCE($3, msisdn), paid_at = NULL, receipt_url = NULL
+      WHERE id = $4 AND status = 'PENDING'`,
+    // §17.15: a failed payment has no receipt. receipt_url is explicitly nulled rather than left
+    // alone, so a row can never keep a receipt it is not entitled to.
+    [failure.code ?? normalizeFailureCode(failure.message), failure.message ?? null, failure.msisdn ?? null, payment.id],
+  )
+  if ((updated.rowCount ?? 0) === 0) return false
+
+  const subscriptionResult = await db.query<{ id: string; status: SubscriptionStatus; failed_attempts: number }>(
+    'SELECT id, status, failed_attempts FROM subscriptions WHERE id = $1',
+    [payment.subscription_id],
+  )
+  const subscription = subscriptionResult.rows[0]
+  if (!subscription) return true
+
+  const outcome = outcomeOfFailure({ status: subscription.status, failedAttempts: subscription.failed_attempts }, new Date())
+  await db.query(
+    `UPDATE subscriptions
+        SET status = $1, failed_attempts = $2,
+            past_due_since = COALESCE(past_due_since, $3::date), updated_at = now()
+      WHERE id = $4`,
+    [outcome.status, outcome.failedAttempts, outcome.pastDueSince ? outcome.pastDueSince.toISOString().slice(0, 10) : null, subscription.id],
+  )
+  return true
+}

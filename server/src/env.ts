@@ -49,12 +49,25 @@ export const env = {
     otpPrimaryChannel: otpPrimaryChannel(),
     timeoutMs: optionalNumber('MESSAGING_TIMEOUT_MS', 10_000),
     delivery: resolveMessagingDelivery(optional('MESSAGING_DELIVERY'), isProduction),
+    /**
+     * Verifies the x-zindua-signature header on a delivery-status callback (§15/§16).
+     *
+     * Zindua signs with HMAC-SHA256 over the raw body and formats the value as `sha256=…`.
+     * Without the secret the webhook refuses every request: a forged delivery status would not
+     * move money, but it would let a stranger make the platform send SMS fallbacks at our cost.
+     */
+    zinduaWebhookSecret: optional('ZINDUA_WEBHOOK_SECRET'),
   },
 
   // Mobile Money through KPay (spec §10.5). The provider is fixed by the signed contract, so
   // there is no provider switch here — only the sandbox or live credentials.
   kpay: {
     apiKey: optional('KPAY_API_KEY'),
+    /**
+     * The X-Secret-Key header. KPay's reference requires it alongside X-API-Key on every call —
+     * a request carrying only the API key answers 401, so without this nothing can be collected.
+     */
+    secretKey: optional('KPAY_SECRET_KEY'),
     baseUrl: optional('KPAY_BASE_URL'),
     /** Verifies the X-KPAY-Signature header on an incoming webhook (§16). */
     webhookSecret: optional('KPAY_WEBHOOK_SECRET'),
