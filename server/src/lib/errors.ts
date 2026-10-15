@@ -38,4 +38,6 @@ export const Errors = {
   notFound: () => new ApiError(404, 'NOT_FOUND'),
   /** The public contact form has a per-IP ceiling (§14.1); this is it being hit. */
   contactRateLimited: () => new ApiError(429, 'CONTACT_RATE_LIMITED'),
+  /** The Mobile Money integration is not available in this environment (§10.5). */
+  paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }

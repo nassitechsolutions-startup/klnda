@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import { env } from '../env.js'
 import { Errors } from '../lib/errors.js'
 import { requirePro } from '../lib/proAuth.js'
 import { ensureTrialSubscription, loadPlatformPrices, trialDaysFromUnit, type PlatformPrices } from '../lib/subscriptions.js'
@@ -115,10 +116,17 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     reply.send(serializeSubscription(subscription, prices))
   })
 
-  // spec §10.5: KPay isn't wired up yet (needs real credentials/sandbox access) — this
-  // synthesizes an immediately-successful Mobile Money payment so the subscription and payment
-  // history UI are real end-to-end ahead of that integration.
+  // spec §10.5. STUB: the KPay client does not exist yet, so this synthesizes an
+  // immediately-successful Mobile Money payment, which is what makes the subscription and
+  // payment-history screens real end to end ahead of the integration.
+  //
+  // It must never run in production. It writes a payments row with status PAYE and a fabricated
+  // MM- reference, so it grants a business a paid subscription without a franc moving. Refused
+  // outright rather than gated on KPAY_API_KEY being present: configured credentials do not mean
+  // the integration exists, and the account now holds live ones, so a key check would have been
+  // exactly the wrong signal to trust.
   fastify.post('/subscription/activate', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (env.isProduction) throw Errors.paymentsUnavailable()
     const { business } = await requirePro(db, request)
     if (business.kyc_status === 'SUSPENDU') throw Errors.readOnly()
     const body = activateSubscriptionBodySchema.parse(request.body)

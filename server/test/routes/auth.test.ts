@@ -142,6 +142,32 @@ describe('the mandatory phone step and OTP (spec §6.3-6.3.1)', () => {
     expect(response.json()).toEqual({ error: { code: 'PHONE_INVALID', field: 'phone' } })
   })
 
+  // spec §15: WhatsApp first, automatic SMS fallback. When the fallback fires, the audit row has
+  // to say 'sms' — recording the intended channel instead would misreport how the code travelled.
+  it('records the channel the code actually left on when the SMS fallback fires', async () => {
+    const { app, otpProvider } = buildTestApp()
+    otpProvider.channel = 'sms'
+    const cookie = await signupAndGetCookie(app)
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/auth/complete-profile',
+      headers: { cookie },
+      payload: { countryCode: '+237', phone: '655001002' },
+    })
+    const sendCode = await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
+    expect(sendCode.statusCode).toBe(200)
+
+    const stored = await testDb().query<{ channel: string }>(
+      'SELECT channel FROM phone_verification_codes WHERE phone_e164 = $1 ORDER BY created_at DESC LIMIT 1',
+      ['+237655001002'],
+    )
+    expect(stored.rows[0]?.channel).toBe('sms')
+
+    // The fallback stays invisible to the client: same 200, same payload shape.
+    expect(sendCode.json()).toMatchObject({ resendAfterSeconds: 60 })
+  })
+
   it('walks a full phone + OTP verification through to a verified account', async () => {
     const { app, otpProvider } = buildTestApp()
     const cookie = await signupAndGetCookie(app)
@@ -160,6 +186,10 @@ describe('the mandatory phone step and OTP (spec §6.3-6.3.1)', () => {
     expect(sendCode.json()).toMatchObject({ resendAfterSeconds: 60 })
     expect(otpProvider.sent).toHaveLength(1)
     expect(otpProvider.sent[0]?.phoneE164).toBe('+237655001001')
+    // The provider is handed the user's locale and a per-notification logical key, which the
+    // routing policy suffixes by channel before the upstream API sees it (spec §15).
+    expect(otpProvider.sent[0]?.locale).toBe('fr')
+    expect(otpProvider.sent[0]?.idempotencyKey).toMatch(/^phone_otp:/)
 
     const wrongCode = await app.inject({
       method: 'POST',
@@ -258,6 +288,10 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
     expect(body.devResetUrl).toContain('/mot-de-passe-oublie?token=')
     expect(emailProvider.sent).toHaveLength(1)
     expect(emailProvider.sent[0]?.to).toBe(email)
+    // The 30-minute lifetime (spec §6.4) is stated in the message, so it travels with it rather
+    // than being duplicated in the provider's template copy.
+    expect(emailProvider.sent[0]?.ttlMinutes).toBe(30)
+    expect(emailProvider.sent[0]?.locale).toBe('fr')
   })
 
   it('silently skips sending a second email within the resend cooldown, without revealing that in the response', async () => {

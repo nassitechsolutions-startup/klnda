@@ -29,6 +29,12 @@
   or admin-issued temporary passwords, so building auth ourselves on Neon was the closer fit and
   keeps everything reviewable under the ASVS L3 bar below. Object storage for KYC documents
   (RCCM/NIU uploads) is still an open choice — decide it before the KYC/onboarding phase.
+- **Notifications**: SMS via MboaSMS, WhatsApp and transactional e-mail via Zindua — both paid
+  accounts, both reached through the clients in `server/src/lib/providers/`, whose README records
+  the two places the providers force a departure from `docs/klnda-spec.md` §15. Routing is
+  WhatsApp-first with an automatic SMS fallback, selectable by config (`OTP_PRIMARY_CHANNEL`).
+  Meta's WhatsApp Business API is not used directly: Zindua fronts it, which removes the template
+  approval step from our critical path.
 - **Database**: Neon (Postgres 18, AWS `eu-central-1`)
 - **Product spec**: `docs/klnda-spec.md` is the normative source for business logic, DB schema,
   and copy — when it conflicts with a mockup, the spec wins; where the spec is silent, the
