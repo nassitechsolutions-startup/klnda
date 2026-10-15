@@ -13,18 +13,33 @@ export type Locale = 'fr' | 'en'
 export class MessagingError extends Error {
   readonly channel: MessagingChannel
   readonly status?: number
+  /**
+   * The provider's own machine-readable code when it sends one, e.g. Zindua's
+   * `EMAIL_SERVICE_NOT_CONFIGURED` or `TEMPLATE_NOT_FOUND`. More precise than the HTTP status,
+   * which the same provider reuses for unrelated causes, and what the notification queue will
+   * branch on to decide whether a retry could ever succeed.
+   */
+  readonly providerCode?: string
   /** True when the *other* channel is worth trying: API error, plan/rate limit, timeout, 5xx. */
   readonly fallbackEligible: boolean
   readonly retryAfterSeconds?: number
 
   constructor(
     message: string,
-    opts: { channel: MessagingChannel; status?: number; fallbackEligible: boolean; retryAfterSeconds?: number; cause?: unknown },
+    opts: {
+      channel: MessagingChannel
+      status?: number
+      providerCode?: string
+      fallbackEligible: boolean
+      retryAfterSeconds?: number
+      cause?: unknown
+    },
   ) {
     super(message, { cause: opts.cause })
     this.name = 'MessagingError'
     this.channel = opts.channel
     this.status = opts.status
+    this.providerCode = opts.providerCode
     this.fallbackEligible = opts.fallbackEligible
     this.retryAfterSeconds = opts.retryAfterSeconds
   }
