@@ -70,6 +70,4 @@ export const Errors = {
    * Starting a second one would ask them to approve two debits for the same period.
    */
   paymentAlreadyPending: () => new ApiError(409, 'PAYMENT_ALREADY_PENDING'),
-  /** The Mobile Money integration is not available in this environment (§10.5). */
-  paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }
