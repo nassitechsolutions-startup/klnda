@@ -49,6 +49,28 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return body as T
 }
 
+// For endpoints that take a binary upload (business logo and banner). FormData carries the file
+// as-is rather than a base64 data URL, which would inflate the payload by about a third and push
+// a 4 MB banner past most default body limits. Content-Type is deliberately NOT set: the browser
+// has to add it itself so the multipart boundary matches the body.
+export async function apiUpload<T>(path: string, formData: FormData, method = 'POST'): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { method, body: formData, credentials: 'include' })
+  } catch {
+    throw new ApiRequestError('NETWORK_ERROR')
+  }
+
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null)
+
+  if (!response.ok) {
+    const errorBody = (body ?? {}) as ErrorBody
+    throw new ApiRequestError(errorBody.error?.code ?? 'UNKNOWN_ERROR', errorBody.error?.field)
+  }
+
+  return body as T
+}
+
 // For endpoints that return a file rather than JSON (payment receipts) — same credentials/error
 // handling as apiFetch, minus the JSON parsing.
 export async function apiFetchBlob(path: string): Promise<Blob> {

@@ -1,15 +1,23 @@
 name: CI
 
 on:
+  # Every pull request, whatever it targets. Restricting this to `branches: [main]` meant a
+  # stacked pull request — one based on another feature branch rather than on main — ran no
+  # checks at all, so the "merges once CI is green" rule in CLAUDE.md silently did not apply to
+  # it. A branch only reaches main through a pull request, so running on all of them costs one
+  # extra run per stack level and closes that gap.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
+  # Nightly, for the Neon parity job below.
+  schedule:
+    - cron: '0 3 * * *'
 
 jobs:
   build-and-test:
     name: Lint, build, test
     runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -31,3 +39,155 @@ jobs:
 
       - name: Test
         run: npm run test
+
+  server-tests:
+    name: Server tests
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
+
+    # Postgres on the runner itself, rather than the Neon branch this job first used.
+    #
+    # The suite is latency-bound, not CPU-bound: against Neon it took 21 minutes serially and 18.5
+    # in parallel, because each test makes dozens of round trips across an ocean and running more
+    # of them at once does not shorten any single one. A container on the same machine turns a
+    # ~100 ms round trip into a sub-millisecond one, which is the only thing that actually helps.
+    #
+    # Postgres 18 matches the version the spec targets (§5), and every extension the migrations
+    # need — pgcrypto, citext, btree_gist, pg_trgm, unaccent — ships with the official image. The
+    # Neon-specific surface this no longer exercises is covered nightly by neon-parity below.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: klnda_test
+        ports:
+          - 5432:5432
+        # Without this the first migration races the server's startup and fails on a closed port.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # sslmode=disable is asked for explicitly, which lib/dbSsl.ts requires: it refuses to infer
+      # plaintext from a hostname, and refuses it outright when NODE_ENV is production.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/klnda_test?sslmode=disable
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        working-directory: server
+        run: npm ci --no-audit --no-fund
+
+      # Every npm script in server/ goes through dotenv-cli and expects a .env file, so one is
+      # written here rather than changing six scripts. It exists only on the runner.
+      #
+      # COOKIE_SECRET is generated rather than stored: it signs session cookies that live for the
+      # length of one test run, so there is nothing to protect and one less secret to rotate.
+      - name: Write the test environment
+        working-directory: server
+        run: |
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "COOKIE_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+            echo "NODE_ENV=test"
+            echo "MESSAGING_DELIVERY=console"
+          } > .env
+
+      - name: Typecheck
+        working-directory: server
+        run: npm run typecheck
+
+      # The schema first, then the singleton rows the suite reads: platform_settings is created by
+      # the seed, and the settings and admin-team routes fail loudly without it.
+      - name: Apply migrations
+        working-directory: server
+        run: npm run migrate
+
+      - name: Seed the singleton rows
+        working-directory: server
+        run: npm run seed
+
+      - name: Test
+        working-directory: server
+        # Through dotenv-cli, exactly as `npm test` does: vitest itself does not read .env.
+        run: npx dotenv -e .env -- npx vitest run
+
+  # Nightly only. The per-pull-request job above runs against a local Postgres for speed, which
+  # means nothing routinely exercises Neon itself: its pooler, its connection limits, its TLS. This
+  # job does, once a day, where a 20-minute run costs nobody their attention.
+  #
+  # Secrets cannot be read in a job-level `if`, so the DATABASE_URL check is a step output the rest
+  # of the job conditions on. Without that the job would go red before the secret exists, which is
+  # noise rather than a signal.
+  neon-parity:
+    name: Server tests against Neon
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Look for a Neon test branch
+        id: database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DATABASE_URL is not set, so the Neon parity run is skipped."
+          fi
+
+      - name: Install dependencies
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm ci --no-audit --no-fund
+
+      - name: Write the test environment
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "COOKIE_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+            echo "NODE_ENV=test"
+            echo "MESSAGING_DELIVERY=console"
+          } > .env
+
+      - name: Apply migrations
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm run migrate
+
+      - name: Seed the singleton rows
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npm run seed
+
+      - name: Test
+        if: steps.database.outputs.configured == 'true'
+        working-directory: server
+        run: npx dotenv -e .env -- npx vitest run
