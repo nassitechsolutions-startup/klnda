@@ -41,4 +41,6 @@ export const Errors = {
   /** An upload exceeded its per-asset ceiling (§9.1). 413 rather than 400: the request was
    *  well-formed, it was simply too big. */
   fileTooLarge: () => new ApiError(413, 'FILE_TOO_LARGE', { field: 'file' }),
+  /** The Mobile Money integration is not available in this environment (§10.5). */
+  paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }

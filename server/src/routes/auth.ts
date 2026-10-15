@@ -5,6 +5,7 @@ import type { EmailProvider } from '../lib/email.js'
 import { Errors } from '../lib/errors.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
 import { hashPassword, verifyPassword } from '../lib/passwords.js'
+import type { Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, requireSessionUser as requireSessionUserShared, revokeSession, type SessionUser } from '../lib/sessions.js'
 import { generateToken, sha256Hex } from '../lib/tokens.js'
@@ -29,7 +30,7 @@ import {
 
 const CGU_VERSION = 'v1'
 const OTP_RESEND_LOCK_SECONDS = 60
-const OTP_TTL_MINUTES = 10
+export const OTP_TTL_MINUTES = 10
 const OTP_MAX_SENDS_PER_HOUR = 5
 const OTP_MAX_ATTEMPTS = 5
 // spec §6.4 gives the 30-minute token lifetime explicitly but no resend number — 60s mirrors the
@@ -145,8 +146,12 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
 
   fastify.post('/phone/send-code', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await requireSessionUser(request)
-    const phoneResult = await db.query<{ phone_e164: string | null }>('SELECT phone_e164 FROM users WHERE id = $1', [user.id])
+    const phoneResult = await db.query<{ phone_e164: string | null; locale: Locale }>(
+      'SELECT phone_e164, locale FROM users WHERE id = $1',
+      [user.id],
+    )
     const phoneE164 = phoneResult.rows[0]?.phone_e164
+    const locale = phoneResult.rows[0]?.locale ?? 'fr'
     if (!phoneE164) throw Errors.validation('phone', 'REQUIRED')
 
     const latest = await db.query<{ resend_after: string }>(
@@ -166,12 +171,28 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     if (Number(hourly.rows[0]?.count ?? 0) >= OTP_MAX_SENDS_PER_HOUR) throw Errors.otpRateLimited()
 
     const code = generateOtpCode()
-    await db.query(
+    // The row is written before the send so the resend lock and the hourly cap apply even if
+    // delivery fails. `channel` starts at the channel we intend to use and is corrected below
+    // once the provider reports which one the code actually left on (spec §15: WhatsApp first,
+    // SMS fallback), so the column always reflects reality rather than the intent.
+    const inserted = await db.query<{ id: string }>(
       `INSERT INTO phone_verification_codes (user_id, phone_e164, code_hash, channel, expires_at, resend_after, created_ip)
-       VALUES ($1, $2, $3, 'whatsapp', now() + interval '${OTP_TTL_MINUTES} minutes', now() + interval '${OTP_RESEND_LOCK_SECONDS} seconds', $4)`,
+       VALUES ($1, $2, $3, 'whatsapp', now() + interval '${OTP_TTL_MINUTES} minutes', now() + interval '${OTP_RESEND_LOCK_SECONDS} seconds', $4)
+       RETURNING id`,
       [user.id, phoneE164, sha256Hex(code), request.ip],
     )
-    await otpProvider.sendCode(phoneE164, code)
+    const verificationId = inserted.rows[0]?.id
+    if (!verificationId) throw new Error('phone_verification_codes insert returned no id')
+
+    const { channel } = await otpProvider.sendCode({
+      phoneE164,
+      code,
+      locale,
+      idempotencyKey: `phone_otp:${verificationId}`,
+    })
+    if (channel !== 'whatsapp') {
+      await db.query('UPDATE phone_verification_codes SET channel = $2 WHERE id = $1', [verificationId, channel])
+    }
 
     // devCode never ships in production — see lib/otp.ts and server.ts's startup guard.
     reply.send({ resendAfterSeconds: OTP_RESEND_LOCK_SECONDS, ...(env.isProduction ? {} : { devCode: code }) })
@@ -210,7 +231,10 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const body = forgotPasswordBodySchema.parse(request.body)
     const email = body.email.trim()
 
-    const userResult = await db.query<{ id: string }>('SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL', [email])
+    const userResult = await db.query<{ id: string; locale: Locale }>(
+      'SELECT id, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
+      [email],
+    )
     const user = userResult.rows[0]
 
     let devResetUrl: string | undefined
@@ -234,7 +258,12 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           [user.id, sha256Hex(token), request.ip],
         )
         const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
-        await emailProvider.sendPasswordResetEmail(email, resetUrl)
+        await emailProvider.sendPasswordResetEmail({
+          to: email,
+          resetUrl,
+          locale: user.locale ?? 'fr',
+          ttlMinutes: RESET_TOKEN_TTL_MINUTES,
+        })
         devResetUrl = resetUrl
       }
     }
