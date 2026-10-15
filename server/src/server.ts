@@ -37,7 +37,9 @@ function buildProviders(): { otpProvider: OtpProvider; emailProvider: EmailProvi
     if (!sms) throw new Error('MBOASMS_API_KEY is required in production — the OTP SMS fallback (spec §15) has no other transport.')
   }
 
-  if (!zindua || !sms) {
+  // Outside production the console providers are the default even with both keys configured,
+  // unless MESSAGING_DELIVERY=live says otherwise. See env.ts for why.
+  if (!zindua || !sms || messaging.delivery === 'console') {
     return { otpProvider: new ConsoleOtpProvider(), emailProvider: new ConsoleEmailProvider() }
   }
 
