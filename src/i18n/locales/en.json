@@ -632,7 +632,42 @@
         "etaPlaceholder": "today 22:00",
         "previewLabel": "Public page preview"
       },
+      "team": {
+        "title": "Administrators",
+        "count": "{{count}} admins",
+        "add": "Add an admin",
+        "submit": "Create the admin account",
+        "creating": "Creating…",
+        "remove": "Remove {{name}}",
+        "lastLogin": "Last sign-in:",
+        "neverLoggedIn": "never signed in",
+        "codeHint": "Required for every admin account creation. Known to superadmins only.",
+        "roles": { "superadmin": "Superadmin", "admin": "Admin" },
+        "fields": { "name": "Name", "email": "Email", "code": "Superadmin code" },
+        "placeholders": { "name": "Marthe Eyenga", "email": "first@klnda.cm" },
+        "errors": {
+          "identity": "Enter the name and the email.",
+          "codeRequired": "Superadmin code required.",
+          "codeWrong": "Incorrect superadmin code."
+        }
+      },
+      "messages": {
+        "filterLabel": "Filter messages",
+        "filters": { "all": "All", "new": "Unread", "done": "Handled" },
+        "statuses": { "new": "New", "read": "Read", "done": "Handled" },
+        "back": "Back to messages",
+        "markRead": "Mark as read",
+        "markHandled": "Mark as handled",
+        "reply": "Reply by email",
+        "empty": {
+          "title": "No messages",
+          "body": "Messages sent from the public Contact page arrive here."
+        }
+      },
       "toasts": {
+        "adminCreated": { "title": "Admin created.", "body": "An activation email has been sent to them." },
+        "adminRemoved": { "title": "Admin removed.", "body": "Their back-office access is revoked immediately." },
+        "messageUpdated": { "title": "Message updated.", "body": "The status is recorded in the log." },
         "saveFailed": { "title": "Could not save.", "body": "The settings were not saved. Try again." },
         "saved": { "title": "Settings saved.", "body": "The new values are live on the public side." }
       }
