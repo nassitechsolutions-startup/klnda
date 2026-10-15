@@ -11,15 +11,6 @@ export interface Argument {
 
 type Locale = 'fr' | 'en'
 
-// Defaults mirror klnda-spec.md §10.3/§10.4 — admin-controlled via platform_settings once the
-// backend exists; the discount badge is a free-text field there too, not a recomputed value.
-export const PRICING = {
-  monthlyFcfa: 12000,
-  yearlyFcfa: 120000,
-  discountPercent: 17,
-  trialDays: 14,
-}
-
 const heroStats: Record<Locale, HeroStat[]> = {
   fr: [
     { target: 680, suffix: '+', label: 'entreprises' },

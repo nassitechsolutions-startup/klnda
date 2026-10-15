@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
@@ -6,43 +6,70 @@ import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { CONTACT_INFO } from '../data'
-
-const SEND_DELAY_MS = 1100
+import { ApiRequestError } from '@/lib/api'
+import { sendContactMessage } from '@/lib/contactApi'
+import { usePublicSettings } from '@/hooks/usePublicSettings'
 
 export function ContactView() {
   const { t } = useTranslation()
+  const { settings } = usePublicSettings()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
-  const timeout = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  useEffect(() => () => clearTimeout(timeout.current), [])
+  const [error, setError] = useState<string | null>(null)
 
   const ready = name.trim() !== '' && email.trim() !== '' && message.trim() !== ''
 
-  function handleSend() {
+  // Only the codes this form can actually produce are named. Everything else — including the
+  // INVALID_BODY a field past its server-side length limit returns — falls back to the generic
+  // message rather than surfacing a code the visitor cannot act on.
+  function describeError(err: unknown): string {
+    if (err instanceof ApiRequestError) {
+      switch (err.code) {
+        case 'EMAIL_INVALID':
+          return t('staticPages.contact.errorEmail')
+        case 'CONTACT_RATE_LIMITED':
+          return t('staticPages.contact.errorRateLimited')
+        default:
+          return t('staticPages.contact.errorGeneric')
+      }
+    }
+    return t('staticPages.contact.errorGeneric')
+  }
+
+  async function handleSend() {
     if (!ready || sending) return
     setSending(true)
-    timeout.current = setTimeout(() => {
-      setSending(false)
+    setError(null)
+    try {
+      await sendContactMessage({ name, email, body: message })
       setSent(true)
-    }, SEND_DELAY_MS)
+    } catch (err) {
+      // The form keeps its values on failure: a visitor who hit the per-IP ceiling, or lost their
+      // connection mid-send, should not have to retype the message they just wrote.
+      setError(describeError(err))
+    } finally {
+      setSending(false)
+    }
   }
 
   function handleReset() {
     setSent(false)
+    setError(null)
     setName('')
     setEmail('')
     setMessage('')
   }
 
+  // §10.4/§13.3: these are the admin-editable public contact details, so they are read from the
+  // settings row at load rather than compiled in. While the read is pending or has failed, the
+  // row says so instead of showing a stale hardcoded number.
   const contactRows = [
-    { icon: 'phone' as const, label: t('staticPages.contact.phone'), value: CONTACT_INFO.phone },
-    { icon: 'mail' as const, label: t('staticPages.contact.email'), value: CONTACT_INFO.email },
-    { icon: 'map-pin' as const, label: t('staticPages.contact.address'), value: CONTACT_INFO.address },
+    { icon: 'phone' as const, label: t('staticPages.contact.phone'), value: settings?.contact.phone },
+    { icon: 'mail' as const, label: t('staticPages.contact.email'), value: settings?.contact.email },
+    { icon: 'map-pin' as const, label: t('staticPages.contact.address'), value: settings?.contact.address },
   ]
 
   return (
@@ -70,6 +97,11 @@ export function ContactView() {
             </div>
           ) : (
             <div className="flex flex-col gap-4">
+              {error && (
+                <div role="alert" className="rounded-md border border-rose-300 bg-surface-brand-soft px-4 py-3 text-body-sm text-rose-600">
+                  {error}
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t('staticPages.contact.fieldName')} htmlFor="contact-name">
                   <Input id="contact-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('staticPages.contact.placeholderName')} />
@@ -111,7 +143,7 @@ export function ContactView() {
               </span>
               <div>
                 <div className="font-mono text-overline text-ink-muted uppercase">{row.label}</div>
-                <div className="mt-0.5 font-semibold text-ink-strong">{row.value}</div>
+                <div className="mt-0.5 font-semibold text-ink-strong">{row.value ?? t('staticPages.contact.loadFailed')}</div>
               </div>
             </Card>
           ))}
