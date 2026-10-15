@@ -1014,5 +1014,21 @@
         "receiptUnavailable": { "title": "No receipt available.", "body": "This payment failed: no amount was charged." }
       }
     }
+  },
+  "system": {
+    "home": "Back to home",
+    "help": "Help centre",
+    "maintenance": {
+      "badge": "Maintenance in progress",
+      "title": "We will be back very soon.",
+      "etaLabel": "Back around",
+      "defaultMessage": "klnda is down for an update to our booking servers. Appointments you have already confirmed are kept — nothing is lost."
+    },
+    "notFound": {
+      "badge": "Error 404",
+      "title": "This page does not exist.",
+      "body": "The link may be incomplete, or the page has moved. Head back home to find businesses near you.",
+      "reference": "Reference: 404 · {{path}}"
+    }
   }
 }

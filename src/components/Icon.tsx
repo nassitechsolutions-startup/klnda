@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Compass,
   Cookie,
   CreditCard,
   Database,
@@ -38,6 +39,7 @@ import {
   Hash,
   HelpCircle,
   History,
+  Home,
   ImagePlus,
   Inbox,
   Info,
@@ -89,6 +91,7 @@ import {
   VenetianMask,
   Waves,
   WifiOff,
+  Wrench,
   X,
   type LucideProps,
 } from 'lucide-react'
@@ -178,6 +181,7 @@ const registry = {
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,
   clock: Clock,
+  compass: Compass,
   cookie: Cookie,
   'credit-card': CreditCard,
   database: Database,
@@ -198,6 +202,7 @@ const registry = {
   hash: Hash,
   'help-circle': HelpCircle,
   history: History,
+  home: Home,
   'image-plus': ImagePlus,
   inbox: Inbox,
   info: Info,
@@ -251,6 +256,7 @@ const registry = {
   'venetian-mask': VenetianMask,
   waves: Waves,
   'wifi-off': WifiOff,
+  wrench: Wrench,
   x: X,
 } satisfies Record<string, React.ComponentType<LucideProps>>
 
