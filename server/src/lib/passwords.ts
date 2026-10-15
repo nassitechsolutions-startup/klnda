@@ -13,3 +13,15 @@ export function hashPassword(password: string): Promise<string> {
 export function verifyPassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash)
 }
+
+/**
+ * A real bcrypt hash of a value nothing will ever match.
+ *
+ * Compared against when the account does not exist, so the unknown-account path costs the same
+ * bcrypt round trip as the real one. Without it, identical error wording still leaked the
+ * account's existence through response time.
+ *
+ * A constant rather than a hash computed on the fly: hashing is the expensive half, and doing it
+ * per request would hand an attacker a way to spend our CPU by naming accounts at random.
+ */
+export const ABSENT_USER_PASSWORD_HASH = '$2a$12$C6UzMDM.H6dfI/f/IKcEe.Nn4ptQBXnuLNgfcPbS4HJgrCdPo2tUK'

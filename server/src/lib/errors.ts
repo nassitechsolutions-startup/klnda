@@ -48,6 +48,14 @@ export const Errors = {
    * outright is deliberate — the alternative would be to grant the subscription without taking
    * payment, which is the bug this replaces.
    */
+  /**
+   * The credential endpoint is locked after too many failures (§5.2's auth_throttle).
+   *
+   * Deliberately distinct from INVALID_CREDENTIALS: the caller needs to know that waiting is the
+   * answer, not another guess. It reveals nothing about the account — the same lock is returned
+   * whether or not the address exists, because the counter is keyed before anything is looked up.
+   */
+  loginRateLimited: () => new ApiError(429, 'LOGIN_RATE_LIMITED'),
   paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
   /**
    * The provider refused or could not be reached while starting a collection.
