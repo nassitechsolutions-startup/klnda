@@ -10,11 +10,12 @@ import { validateRequired } from '@/features/onboarding/lib/validation'
 import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
+import { BookingLinkPanel } from './components/BookingLinkPanel'
 import { ImageUploadField } from './components/ImageUploadField'
 import { ProToast, type ProToastContent } from './components/ProToast'
 import { BANNER_RULES, LOGO_RULES } from './lib/imageValidation'
 import * as proApi from './lib/proApi'
-import type { ProProfile, ProProfileInput } from './lib/proApi'
+import type { ProBookingLink, ProProfile, ProProfileInput } from './lib/proApi'
 import { ProLayout } from './ProLayout'
 
 type FieldKey = keyof ProProfileInput
@@ -53,6 +54,7 @@ export function ProProfilePage() {
 
   const [profile, setProfile] = useState<ProProfile | null>(null)
   const [categories, setCategories] = useState<BusinessCategory[]>([])
+  const [bookingLink, setBookingLink] = useState<ProBookingLink | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -66,10 +68,17 @@ export function ProProfilePage() {
     if (session.user?.role !== 'business_owner') return
     setLoading(true)
     setLoadError(false)
-    Promise.all([proApi.getProfile(), getCategories().catch(() => ({ categories: [] }))])
-      .then(([loadedProfile, loadedCategories]) => {
+    // The booking link and the category list are both secondary to the page: a failure on either
+    // must not turn the whole screen into an error state, so each falls back on its own.
+    Promise.all([
+      proApi.getProfile(),
+      getCategories().catch(() => ({ categories: [] })),
+      proApi.getBookingLink().catch(() => null),
+    ])
+      .then(([loadedProfile, loadedCategories, loadedLink]) => {
         setProfile(loadedProfile)
         setCategories(loadedCategories.categories)
+        setBookingLink(loadedLink)
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
@@ -278,9 +287,17 @@ export function ProProfilePage() {
 
             <p className="mt-4 flex items-start gap-2 text-caption text-ink-muted">
               <Icon name="info" size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-              {t('pro.profile.publicNotice', { width: BANNER_RULES.minWidth, height: BANNER_RULES.minHeight })}
+              {t('pro.profile.publicNotice')}
             </p>
           </section>
+
+          {bookingLink && (
+            <BookingLinkPanel
+              link={bookingLink}
+              onCopied={() => showToast('copy', t('pro.profile.toasts.copied.title'), t('pro.profile.toasts.copied.body'))}
+              onDownloaded={() => showToast('download', t('pro.profile.toasts.qr.title'), t('pro.profile.toasts.qr.body'))}
+            />
+          )}
         </>
       )}
 

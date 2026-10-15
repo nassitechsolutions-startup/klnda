@@ -40,6 +40,15 @@ const PROFILE = {
   slug: 'salon-eclat',
 }
 
+const QR_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
+
+const BOOKING_LINK = {
+  url: 'https://klnda.cm/salon-eclat',
+  qrPngDataUrl: QR_DATA_URL,
+  whatsappText: 'Réservez chez Salon Éclat : https://klnda.cm/salon-eclat',
+}
+
 const CATEGORIES = {
   categories: [
     { id: 1, slug: 'coiffure', nameFr: 'Coiffure', nameEn: 'Hair', icon: 'scissors' },
@@ -52,6 +61,7 @@ function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<s
     '/api/me': () => jsonResponse(200, OWNER),
     '/api/businesses/categories': () => jsonResponse(200, CATEGORIES),
     '/api/pro/profile': (info) => (info.method === 'PUT' ? jsonResponse(200, { ...PROFILE, ...(info.body as object) }) : jsonResponse(200, PROFILE)),
+    '/api/pro/booking-link': () => jsonResponse(200, BOOKING_LINK),
     ...overrides,
   }
 }
@@ -298,6 +308,82 @@ describe('ProProfilePage', () => {
 
       expect(await screen.findByText(/Fichier trop lourd/)).toBeInTheDocument()
       expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(false)
+    })
+  })
+
+  describe('booking link', () => {
+    beforeEach(() => {
+      vi.stubGlobal('fetch', mockApi(defaultHandlers()))
+    })
+
+    it('shows the public link, the QR and the sharing hint', async () => {
+      renderPage()
+
+      expect(await screen.findByText('https://klnda.cm/salon-eclat')).toBeInTheDocument()
+      expect(screen.getByText(/Partagez ce lien sur WhatsApp/)).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: /QR code menant à https:\/\/klnda\.cm\/salon-eclat/ })).toHaveAttribute('src', QR_DATA_URL)
+      expect(screen.getByText('QR de réservation')).toBeInTheDocument()
+    })
+
+    it('copies the link to the clipboard and confirms it', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('https://klnda.cm/salon-eclat')
+
+      await user.click(screen.getByRole('button', { name: 'Copier' }))
+
+      expect(await navigator.clipboard.readText()).toBe('https://klnda.cm/salon-eclat')
+      expect(await screen.findByText('Lien copié.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copié' })).toBeInTheDocument()
+    })
+
+    // The clipboard is unavailable over plain HTTP and can be denied outright. Showing "Copié"
+    // when nothing was copied is worse than showing nothing: the link is on screen either way.
+    it('does not claim success when the clipboard is refused', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('https://klnda.cm/salon-eclat')
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+
+      await user.click(screen.getByRole('button', { name: 'Copier' }))
+
+      expect(screen.queryByText('Lien copié.')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copier' })).toBeInTheDocument()
+    })
+
+    // The share text is composed server-side (§15 keeps copy out of the client); the panel only
+    // has to encode it into the wa.me URL without mangling it.
+    it('builds the WhatsApp share link from the server-composed text', async () => {
+      renderPage()
+      await screen.findByText('https://klnda.cm/salon-eclat')
+
+      const share = screen.getByRole('link', { name: 'Partager sur WhatsApp' })
+      expect(share).toHaveAttribute('href', `https://wa.me/?text=${encodeURIComponent(BOOKING_LINK.whatsappText)}`)
+      expect(share).toHaveAttribute('target', '_blank')
+      expect(share).toHaveAttribute('rel', 'noreferrer')
+    })
+
+    it('offers the QR as a direct download with a filename', async () => {
+      renderPage()
+      await screen.findByText('https://klnda.cm/salon-eclat')
+
+      const download = screen.getByRole('link', { name: 'Télécharger le QR' })
+      expect(download).toHaveAttribute('download', 'klnda-qr.png')
+      expect(download).toHaveAttribute('href', QR_DATA_URL)
+    })
+
+    // The link is secondary to the page. A failure there must not replace the profile with an
+    // error state.
+    it('keeps the rest of the profile usable when the link cannot be loaded', async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockApi(defaultHandlers({ '/api/pro/booking-link': () => jsonResponse(500, { error: { code: 'INTERNAL_ERROR' } }) })),
+      )
+      renderPage()
+
+      expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.queryByText('QR de réservation')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Une erreur est survenue/)).not.toBeInTheDocument()
     })
   })
 
