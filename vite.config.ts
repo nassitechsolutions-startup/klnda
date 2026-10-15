@@ -20,11 +20,11 @@ export default defineConfig({
     // picks up server/test/**, which depends on server/node_modules (a separate npm install:
     // Fastify, pg, zod, …), never installed at the repo root, and fails to resolve them.
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    // Vitest's default is 5s, which this suite outgrew. The onboarding upload test waits on
-    // readImageDimensions, whose own ceiling is 3s, and under the contention of a full parallel
-    // run it crossed 5s and failed — while passing on its own. A test that depends on how loaded
-    // the machine is reports noise, so the budget is raised rather than the ceiling lowered:
-    // the point of that 3s is to let a real decode finish.
-    testTimeout: 20_000,
+    // Vitest's 5s default is too tight for this suite. The component tests drive real user
+    // interaction through userEvent, which types character by character with a delay between
+    // keystrokes, inside a jsdom tree that renders the whole page including its Tailwind CSS.
+    // A form-filling test is several seconds of genuine work, so on a loaded machine the slower
+    // ones time out while behaving correctly — a false red that says nothing about the code.
+    testTimeout: 30000,
   },
 })

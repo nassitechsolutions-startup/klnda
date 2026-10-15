@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
@@ -8,15 +8,19 @@ import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
+import { KycBanner } from './components/KycBanner'
+import * as proApi from './lib/proApi'
+import type { ProVerificationStatus } from './lib/proApi'
+import { showsKycBanner } from './lib/verificationStatus'
 
-// Only "Vue d'ensemble", "Demandes", "Services", "Planning" and "Mon abonnement" are real nav
-// destinations for now (profil has no backend/screen yet), so the sidebar only lists what
-// actually exists rather than linking to pages that don't.
+// The six sections of `Pro - Tech.dc.html`, in the mockup's own order. The sidebar only lists
+// destinations that exist, rather than linking to pages that don't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/pro/vue-ensemble', icon: 'layout-dashboard', labelKey: 'pro.navOverview' },
   { to: '/pro/demandes', icon: 'inbox', labelKey: 'pro.navRequests' },
   { to: '/pro/services', icon: 'sparkles', labelKey: 'pro.navServices' },
   { to: '/pro/horaires', icon: 'calendar-days', labelKey: 'pro.navSchedule' },
+  { to: '/pro/profil', icon: 'store', labelKey: 'pro.navProfile' },
   { to: '/pro/abonnement', icon: 'credit-card', labelKey: 'pro.navSubscription' },
 ]
 
@@ -25,6 +29,23 @@ export function ProLayout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme()
   const session = useSession()
   const navigate = useNavigate()
+  const [kycStatus, setKycStatus] = useState<ProVerificationStatus | null>(null)
+
+  // Read once per pro screen so the banner is never stale after an admin decision. Failures are
+  // swallowed: a banner that cannot load must not block the page it sits above.
+  useEffect(() => {
+    if (session.user?.role !== 'business_owner') return
+    let cancelled = false
+    proApi
+      .getVerification()
+      .then((verification) => {
+        if (!cancelled) setKycStatus(verification.status)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [session.user?.role])
 
   async function handleLogout() {
     await authApi.logout().catch(() => undefined)
@@ -113,7 +134,10 @@ export function ProLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-6 py-6">{children}</main>
+        <main className="flex-1 px-6 py-6">
+          {kycStatus && showsKycBanner(kycStatus) && <KycBanner status={kycStatus} />}
+          {children}
+        </main>
       </div>
     </div>
   )
