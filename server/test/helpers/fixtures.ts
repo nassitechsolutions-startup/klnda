@@ -116,13 +116,17 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
     ])
   }
 
-  for (let weekday = 0; weekday <= 6; weekday++) {
-    const isClosed = weekday === 6
-    await db.query(
-      `INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at) VALUES ($1, $2, $3, $4, $5)`,
-      [row.id, weekday, isClosed, isClosed ? null : '08:00', isClosed ? null : '19:00'],
-    )
-  }
+  // One statement rather than seven. Every integration test that creates a business paid for
+  // those round trips, and against a remote database each one costs seconds: this single insert
+  // measurably shortens the whole route suite. Sunday (weekday 6) is the closed day.
+  await db.query(
+    `INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at)
+     SELECT $1, w, w = 6,
+            CASE WHEN w = 6 THEN NULL ELSE '08:00'::time END,
+            CASE WHEN w = 6 THEN NULL ELSE '19:00'::time END
+       FROM generate_series(0, 6) AS w`,
+    [row.id],
+  )
 
   const serviceResult = await db.query<{ id: string }>(
     `INSERT INTO services (business_id, name, duration_minutes, price_xaf, position) VALUES ($1, 'Coupe', 30, 5000, 0) RETURNING id`,
