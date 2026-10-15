@@ -3,11 +3,12 @@ import { env } from '../env.js'
 import type { Queryable } from '../db.js'
 import type { EmailProvider } from '../lib/email.js'
 import { Errors } from '../lib/errors.js'
+import { clearThrottle, isThrottled, loginThrottleRules, recordFailure, resetThrottleRules } from '../lib/authThrottle.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
-import { hashPassword, verifyPassword } from '../lib/passwords.js'
+import { ABSENT_USER_PASSWORD_HASH, hashPassword, verifyPassword } from '../lib/passwords.js'
 import type { Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
-import { createSession, requireSessionUser as requireSessionUserShared, revokeSession, type SessionUser } from '../lib/sessions.js'
+import { createSession, requireSessionUser as requireSessionUserShared, revokeAllSessionsForUser, revokeSession, type SessionUser } from '../lib/sessions.js'
 import { generateToken, sha256Hex } from '../lib/tokens.js'
 import {
   changePasswordBodySchema,
@@ -87,6 +88,11 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
   fastify.post('/login', async (request: FastifyRequest, reply: FastifyReply) => {
     const body = loginBodySchema.parse(request.body)
 
+    // §5.2's auth_throttle, finally used. Checked before anything expensive: a locked key must not
+    // buy a bcrypt comparison, or the endpoint stays usable as a CPU exhaustion lever.
+    const throttleRules = loginThrottleRules(body.email, request.ip)
+    if (await isThrottled(db, throttleRules)) throw Errors.loginRateLimited()
+
     const result = await db.query<{
       id: string
       password_hash: string | null
@@ -103,7 +109,14 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     )
     const user = result.rows[0]
     // Same generic error whether the account doesn't exist or the password is wrong — anti-enumeration (spec §6.1).
-    if (!user) throw Errors.invalidCredentials()
+    if (!user) {
+      // The comparison is done anyway, against a hash of nothing. Returning here directly made an
+      // unknown account answer in about a millisecond where a real one waits on bcrypt for a few
+      // hundred: identical wording, and a clock that told them apart regardless.
+      await verifyPassword(body.password, ABSENT_USER_PASSWORD_HASH)
+      await recordFailure(db, throttleRules)
+      throw Errors.invalidCredentials()
+    }
 
     // Admin/superadmin accounts (spec §6.5) can also authenticate with the temporary password a
     // superadmin issued them, until they complete the forced first-login change — password_hash
@@ -111,10 +124,16 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const passwordOk = user.password_hash ? await verifyPassword(body.password, user.password_hash) : false
     const tempStillValid = !user.temp_password_expires_at || new Date(user.temp_password_expires_at) > new Date()
     const tempOk = user.temp_password_hash && tempStillValid ? await verifyPassword(body.password, user.temp_password_hash) : false
-    if (!passwordOk && !tempOk) throw Errors.invalidCredentials()
+    if (!passwordOk && !tempOk) {
+      await recordFailure(db, throttleRules)
+      throw Errors.invalidCredentials()
+    }
     if (user.status === 'banned') throw Errors.accountBanned()
     if (user.status === 'suspended') throw Errors.accountSuspended()
 
+    // Cleared only for the keys of this attempt, so a legitimate sign-in cannot wipe the counter
+    // an attacker is building against another account.
+    await clearThrottle(db, throttleRules)
     await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
     await createSession(db, user.id, reply, requestMeta(request))
 
@@ -231,6 +250,13 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const body = forgotPasswordBodySchema.parse(request.body)
     const email = body.email.trim()
 
+    // Per-address, since the caller is unauthenticated and the account named is not theirs to
+    // prove. Without it, this endpoint mails reset links on demand: harassment of one address, and
+    // a way to burn through the e-mail provider's quota.
+    const throttleRules = resetThrottleRules(request.ip)
+    if (await isThrottled(db, throttleRules)) throw Errors.loginRateLimited()
+    await recordFailure(db, throttleRules)
+
     const userResult = await db.query<{ id: string; locale: Locale }>(
       'SELECT id, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
       [email],
@@ -329,6 +355,14 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
        WHERE id = $2`,
       [newHash, user.id],
     )
+
+    // Every other session ends here, as it already does after a reset (§6.4 point 5). If the
+    // reason for changing a password is that someone else had it, leaving their session alive
+    // defeats the change entirely (ASVS L3 V7). The caller gets a fresh session so they are not
+    // signed out of the tab they just did this in.
+    await revokeAllSessionsForUser(db, user.id)
+    await createSession(db, user.id, reply, requestMeta(request))
+
     reply.send({ ok: true })
   })
 
