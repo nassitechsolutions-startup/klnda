@@ -12,6 +12,7 @@ import { ClientAppointmentsPage } from './features/client/ClientAppointmentsPage
 import { LandingPage } from './features/landing/LandingPage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { ProOverviewPage } from './features/pro/ProOverviewPage'
+import { ProProfilePage } from './features/pro/ProProfilePage'
 import { ProRequestsPage } from './features/pro/ProRequestsPage'
 import { ProSchedulePage } from './features/pro/ProSchedulePage'
 import { ProServicesPage } from './features/pro/ProServicesPage'
@@ -54,6 +55,7 @@ function App() {
         <Route path="/pro/demandes" element={<ProRequestsPage />} />
         <Route path="/pro/services" element={<ProServicesPage />} />
         <Route path="/pro/horaires" element={<ProSchedulePage />} />
+        <Route path="/pro/profil" element={<ProProfilePage />} />
         <Route path="/pro/abonnement" element={<ProSubscriptionPage />} />
         <Route path="/:slug" element={<BookingPage />} />
         {/* Anything with more than one path segment and no match above. Single-segment paths are

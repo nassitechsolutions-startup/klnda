@@ -9,14 +9,14 @@ import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 
-// Only "Vue d'ensemble", "Demandes", "Services", "Planning" and "Mon abonnement" are real nav
-// destinations for now (profil has no backend/screen yet), so the sidebar only lists what
-// actually exists rather than linking to pages that don't.
+// The six sections of `Pro - Tech.dc.html`, in the mockup's own order. The sidebar only lists
+// destinations that exist, rather than linking to pages that don't.
 const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/pro/vue-ensemble', icon: 'layout-dashboard', labelKey: 'pro.navOverview' },
   { to: '/pro/demandes', icon: 'inbox', labelKey: 'pro.navRequests' },
   { to: '/pro/services', icon: 'sparkles', labelKey: 'pro.navServices' },
   { to: '/pro/horaires', icon: 'calendar-days', labelKey: 'pro.navSchedule' },
+  { to: '/pro/profil', icon: 'store', labelKey: 'pro.navProfile' },
   { to: '/pro/abonnement', icon: 'credit-card', labelKey: 'pro.navSubscription' },
 ]
 

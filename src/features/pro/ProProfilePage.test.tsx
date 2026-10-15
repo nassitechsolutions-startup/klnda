@@ -1,0 +1,329 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import '../../i18n'
+import { SessionProvider } from '../../providers/SessionProvider'
+import { ThemeProvider } from '../../providers/ThemeProvider'
+import { ProProfilePage } from './ProProfilePage'
+
+type RequestInfo_ = { method: string; body: unknown; isFormData: boolean }
+type RouteHandler = (info: RequestInfo_) => Response
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function mockApi(handlers: Record<string, RouteHandler>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.toString())
+    const handler = handlers[url.pathname]
+    if (!handler) throw new Error(`Unhandled request in test: ${url.pathname}`)
+    const isFormData = init?.body instanceof FormData
+    const body: unknown = init?.body && !isFormData ? JSON.parse(init.body as string) : undefined
+    return handler({ method: init?.method ?? 'GET', body, isFormData })
+  })
+}
+
+const OWNER = { id: 'u1', role: 'business_owner', fullName: 'Chantal Mballa', email: 'contact@saloneclat.cm', phoneVerifiedAt: null }
+
+const PROFILE = {
+  name: 'Salon Éclat',
+  categorySlug: 'coiffure',
+  address: '12 rue des Palmiers',
+  area: 'Akwa',
+  city: 'Douala',
+  phone: '+237699000111',
+  email: 'contact@saloneclat.cm',
+  logoUrl: null,
+  bannerUrl: null,
+  slug: 'salon-eclat',
+}
+
+const CATEGORIES = {
+  categories: [
+    { id: 1, slug: 'coiffure', nameFr: 'Coiffure', nameEn: 'Hair', icon: 'scissors' },
+    { id: 2, slug: 'onglerie', nameFr: 'Onglerie', nameEn: 'Nails', icon: 'hand' },
+  ],
+}
+
+function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<string, RouteHandler> {
+  return {
+    '/api/me': () => jsonResponse(200, OWNER),
+    '/api/businesses/categories': () => jsonResponse(200, CATEGORIES),
+    '/api/pro/profile': (info) => (info.method === 'PUT' ? jsonResponse(200, { ...PROFILE, ...(info.body as object) }) : jsonResponse(200, PROFILE)),
+    ...overrides,
+  }
+}
+
+function renderPage() {
+  return render(
+    <ThemeProvider>
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/pro/profil']}>
+          <Routes>
+            <Route path="/pro/profil" element={<ProProfilePage />} />
+            <Route path="/connexion" element={<p>login screen</p>} />
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
+    </ThemeProvider>,
+  )
+}
+
+describe('ProProfilePage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  describe('read mode', () => {
+    beforeEach(() => {
+      vi.stubGlobal('fetch', mockApi(defaultHandlers()))
+    })
+
+    it('shows the six business fields with the category rendered as its label', async () => {
+      renderPage()
+
+      expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.getByText('12 rue des Palmiers')).toBeInTheDocument()
+      expect(screen.getByText('Akwa')).toBeInTheDocument()
+      expect(screen.getByText('+237699000111')).toBeInTheDocument()
+      expect(screen.getByText('contact@saloneclat.cm')).toBeInTheDocument()
+      // The API carries a slug; the user must never see it.
+      expect(screen.getByText('Coiffure')).toBeInTheDocument()
+      expect(screen.queryByText('coiffure')).not.toBeInTheDocument()
+    })
+
+    // The mockup opens in read mode on purpose: these fields are what a client sees on the
+    // public page, so a stray keystroke must not be able to change the business's phone number.
+    it('is not editable until Modifier is pressed', async () => {
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Modifier' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument()
+    })
+
+    it('states that the information is public', async () => {
+      renderPage()
+
+      expect(await screen.findByText(/visibles sur votre page publique/)).toBeInTheDocument()
+    })
+  })
+
+  describe('edit mode', () => {
+    beforeEach(() => {
+      vi.stubGlobal('fetch', mockApi(defaultHandlers()))
+    })
+
+    it('saves the edited fields and returns to read mode', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      const nameField = screen.getByRole('textbox', { name: "Nom de l'entreprise" })
+      await user.clear(nameField)
+      await user.type(nameField, 'Salon Éclat Akwa')
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+      expect(await screen.findByText('Profil enregistré.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Modifier' })).toBeInTheDocument()
+      expect(screen.getByText('Salon Éclat Akwa')).toBeInTheDocument()
+    })
+
+    it('sends only the editable fields, never the slug or the image urls', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+      await screen.findByText('Profil enregistré.')
+
+      const put = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'PUT')
+      expect(put).toBeDefined()
+      const sent = JSON.parse((put![1] as RequestInit).body as string)
+      expect(Object.keys(sent).sort()).toEqual(['address', 'area', 'categorySlug', 'email', 'name', 'phone'])
+    })
+
+    // The public booking link is built from the slug and may already be printed on flyers
+    // (spec §9.2), so the screen must not offer a way to change it.
+    it('does not expose the booking slug as an editable field', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+
+      expect(screen.queryByDisplayValue('salon-eclat')).not.toBeInTheDocument()
+    })
+
+    it('abandons the edits on Annuler', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      const nameField = screen.getByRole('textbox', { name: "Nom de l'entreprise" })
+      await user.clear(nameField)
+      await user.type(nameField, 'Autre nom')
+      await user.click(screen.getByRole('button', { name: 'Annuler' }))
+
+      expect(screen.getByText('Salon Éclat')).toBeInTheDocument()
+      expect(screen.queryByText('Autre nom')).not.toBeInTheDocument()
+    })
+
+    it('blocks the save on an empty required field and names the field', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      await user.clear(screen.getByRole('textbox', { name: 'Adresse' }))
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ce champ est obligatoire.')
+      expect(fetchMock.mock.calls.some((call) => (call[1] as RequestInit | undefined)?.method === 'PUT')).toBe(false)
+    })
+
+    it('blocks the save on a malformed e-mail', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      const emailField = screen.getByRole('textbox', { name: 'Email' })
+      await user.clear(emailField)
+      await user.type(emailField, 'pas-une-adresse')
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Adresse e-mail invalide.')
+    })
+
+    it('lets the category be changed through the select', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Catégorie' }), 'onglerie')
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+      expect(await screen.findByText('Onglerie')).toBeInTheDocument()
+    })
+  })
+
+  describe('read-only subscription', () => {
+    // spec §9.7: every /api/pro write is refused while the subscription is cut. The screen has to
+    // explain that rather than show a generic failure.
+    it('explains that the space is read-only when the save is refused', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/pro/profile': (info) =>
+              info.method === 'PUT' ? jsonResponse(403, { error: { code: 'READ_ONLY' } }) : jsonResponse(200, PROFILE),
+          }),
+        ),
+      )
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      await user.click(screen.getByRole('button', { name: 'Modifier' }))
+      await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+      expect(await screen.findByText('Action impossible en lecture seule.')).toBeInTheDocument()
+      expect(screen.getByText(/Lecture seule/)).toBeInTheDocument()
+    })
+  })
+
+  describe('images', () => {
+    beforeEach(() => {
+      vi.stubGlobal('fetch', mockApi(defaultHandlers()))
+    })
+
+    it('states the documented limits for the logo and the banner', async () => {
+      renderPage()
+
+      expect(await screen.findByText(/500 × 500 px minimum, 2 Mo max/)).toBeInTheDocument()
+      expect(screen.getByText(/1600 × 500 px recommandé \(16:5\), 4 Mo max/)).toBeInTheDocument()
+      expect(screen.getByText('1600 × 500 px · 16:5')).toBeInTheDocument()
+    })
+
+    it('accepts only JPEG and PNG on the file inputs', async () => {
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      for (const input of document.querySelectorAll('input[type="file"]')) {
+        expect(input).toHaveAttribute('accept', 'image/jpeg,image/png')
+      }
+    })
+
+    // The accept attribute filters the file dialog, but it is not a control: a drag-and-drop or
+    // a crafted request gets past it. applyAccept:false reproduces that, and the field must
+    // still refuse the file locally and never reach the API with it.
+    it('refuses an unsupported file type that got past the accept filter', async () => {
+      // applyAccept:false makes userEvent ignore the accept attribute, reproducing a
+      // drag-and-drop or a crafted request.
+      const user = userEvent.setup({ applyAccept: false })
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      const [bannerInput] = document.querySelectorAll<HTMLInputElement>('input[type="file"]')
+      await user.upload(bannerInput!, new File(['x'], 'banniere.gif', { type: 'image/gif' }))
+
+      expect(await screen.findByText(/Format non accepté/)).toBeInTheDocument()
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(false)
+    })
+
+    it('refuses a file over the stated weight limit', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers())
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await screen.findByText('Salon Éclat')
+
+      const tooHeavy = new File([new Uint8Array(5 * 1024 * 1024)], 'banniere.png', { type: 'image/png' })
+      const [bannerInput] = document.querySelectorAll<HTMLInputElement>('input[type="file"]')
+      await user.upload(bannerInput!, tooHeavy)
+
+      expect(await screen.findByText(/Fichier trop lourd/)).toBeInTheDocument()
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(false)
+    })
+  })
+
+  describe('access control', () => {
+    it('sends a signed-out visitor to the login screen', async () => {
+      vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }) }))
+      renderPage()
+
+      expect(await screen.findByText('login screen')).toBeInTheDocument()
+    })
+
+    it('refuses a client account', async () => {
+      vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, { ...OWNER, role: 'client' }) }))
+      renderPage()
+
+      expect(await screen.findByText(/réservée aux comptes professionnels/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows the error state when the profile cannot be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockApi(defaultHandlers({ '/api/pro/profile': () => jsonResponse(500, { error: { code: 'INTERNAL_ERROR' } }) })),
+    )
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText(/Une erreur est survenue/)).toBeInTheDocument())
+  })
+})
