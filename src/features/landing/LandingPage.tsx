@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CookieBanner } from '@/components/CookieBanner'
 import { Footer } from '@/components/Footer'
@@ -8,13 +9,37 @@ import { Hero } from './components/Hero'
 import { HowItWorks } from './components/HowItWorks'
 import { PopularBusinesses } from './components/PopularBusinesses'
 import { Trust } from './components/Trust'
+import { type SearchBusiness } from '../search/data'
+import { fetchSearch } from '../search/lib/searchApi'
+import { formatNextSlot } from '../search/lib/slots'
 import { getLandingData } from './data'
 
 export function LandingPage() {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const locale = i18n.language === 'en' ? 'en' : 'fr'
-  const { categories, heroSlides, heroStats, steps, proPoints, kpis, agenda, trust, businesses } =
-    getLandingData(locale)
+  const { categories, heroSlides, heroStats, steps, proPoints, kpis, agenda, trust } = getLandingData(locale)
+  const today = useMemo(() => new Date(), [])
+  const [popular, setPopular] = useState<SearchBusiness[]>([])
+
+  // The carousel used to show ten fictional businesses with invented slots. It now shows the first
+  // page of GET /api/search with no filter, so every card is a real, bookable business subject to
+  // §11.2's visibility rules. A failure leaves the list empty and the section hides itself — the
+  // landing page must still render without it.
+  useEffect(() => {
+    let active = true
+    fetchSearch({ availability: 'any', sort: 'prox' }, locale)
+      .then((page) => {
+        if (active) setPopular(page.businesses)
+      })
+      .catch(() => {
+        if (active) setPopular([])
+      })
+    return () => {
+      active = false
+    }
+  }, [locale])
+
+  const slotLabels = { today: t('search.today'), tomorrow: t('search.tomorrow'), none: t('search.noSlot') }
 
   return (
     <div className="min-h-screen bg-surface-page">
@@ -24,7 +49,10 @@ export function LandingPage() {
         <Categories categories={categories} />
         <HowItWorks steps={steps} />
         <ForBusinesses points={proPoints} kpis={kpis} agenda={agenda} />
-        <PopularBusinesses businesses={businesses} />
+        <PopularBusinesses
+          businesses={popular}
+          slotLabelFor={(business) => formatNextSlot(business.nextSlot, today, locale, slotLabels)}
+        />
         <Trust points={trust} />
       </main>
       <Footer />

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/utils'
-import { CATEGORY_OPTIONS, type CategoryOption } from '../data'
+import { type CategoryOption } from '../data'
 import { type AvailabilityFilter, type SortKey } from '../lib/filters'
 
 function chipClasses(active: boolean) {
@@ -12,6 +12,7 @@ function chipClasses(active: boolean) {
 }
 
 export function FilterBar({
+  categoryOptions,
   category,
   availability,
   sort,
@@ -19,6 +20,7 @@ export function FilterBar({
   onAvailabilityChange,
   onSortChange,
 }: {
+  categoryOptions: CategoryOption[]
   category: string
   availability: AvailabilityFilter
   sort: SortKey
@@ -26,8 +28,7 @@ export function FilterBar({
   onAvailabilityChange: (key: AvailabilityFilter) => void
   onSortChange: (key: SortKey) => void
 }) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en' ? 'en' : 'fr'
+  const { t } = useTranslation()
   const availabilityOptions: { key: AvailabilityFilter; label: string }[] = [
     { key: 'any', label: t('search.availability.any') },
     { key: 'today', label: t('search.availability.today') },
@@ -41,7 +42,7 @@ export function FilterBar({
 
   return (
     <div className="flex items-center gap-2.5 overflow-x-auto">
-      {CATEGORY_OPTIONS.map((option) => (
+      {categoryOptions.map((option) => (
         <button
           key={option.key}
           type="button"
@@ -49,7 +50,7 @@ export function FilterBar({
           className={chipClasses(category === option.key)}
         >
           <Icon name={option.icon} size={15} />
-          {locale === 'en' ? option.labelEn : option.labelFr}
+          {option.label}
         </button>
       ))}
       <span className="h-5.5 w-px shrink-0 bg-border-subtle" />

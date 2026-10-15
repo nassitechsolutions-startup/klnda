@@ -7,30 +7,21 @@ export function daysBetween(today: Date, target: Date): number {
   return Math.round((startOfDay(target).getTime() - startOfDay(today).getTime()) / msPerDay)
 }
 
-// Finds the next occurrence of `weekday` (0=Sunday..6=Saturday) strictly after today —
-// used for demo slots like "next Thursday" so they never collide with the today/tomorrow case.
-export function nextWeekday(today: Date, weekday: number, hour: number, minute: number): Date {
-  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute)
-  let daysAhead = (weekday - today.getDay() + 7) % 7
-  if (daysAhead === 0) daysAhead = 7
-  date.setDate(date.getDate() + daysAhead)
-  return date
-}
-
-export function relativeSlot(today: Date, daysFromToday: number, hour: number, minute: number): Date {
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysFromToday, hour, minute)
-}
-
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
+/**
+ * `date` is null when the server found no bookable slot. The caller passes the copy for that case
+ * rather than this module inventing one, so it stays translatable.
+ */
 export function formatNextSlot(
-  date: Date,
+  date: Date | null,
   today: Date,
   locale: string,
-  labels: { today: string; tomorrow: string },
+  labels: { today: string; tomorrow: string; none: string },
 ): string {
+  if (!date) return labels.none
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date)
   const dayDiff = daysBetween(today, date)
   if (dayDiff === 0) return `${labels.today} ${time}`
@@ -38,10 +29,11 @@ export function formatNextSlot(
   return `${capitalize(new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(date))} ${time}`
 }
 
-export function formatNextSlotShort(date: Date, today: Date, locale: string, tomorrow: string): string {
+export function formatNextSlotShort(date: Date | null, today: Date, locale: string, labels: { tomorrow: string; none: string }): string {
+  if (!date) return labels.none
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date)
   const dayDiff = daysBetween(today, date)
   if (dayDiff === 0) return time
-  if (dayDiff === 1) return `${tomorrow} ${time}`
+  if (dayDiff === 1) return `${labels.tomorrow} ${time}`
   return `${new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)} ${time}`
 }

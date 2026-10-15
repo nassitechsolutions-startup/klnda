@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
+import { categoryIcon, categoryLabel, getCategories, type BusinessCategory } from '@/lib/categoriesApi'
 import { cn } from '@/lib/utils'
 import { ActiveFilters, type ActiveChip } from './components/ActiveFilters'
 import { EmptyState } from './components/EmptyState'
@@ -10,29 +11,18 @@ import { ResultCard } from './components/ResultCard'
 import { ResultsSkeleton } from './components/ResultsSkeleton'
 import { SearchHeader } from './components/SearchHeader'
 import { SearchMap } from './components/SearchMap'
-import { CATEGORY_OPTIONS, getSearchBusinesses, type CategoryOption } from './data'
-import { filterBusinesses, sortBusinesses, type AvailabilityFilter, type SortKey } from './lib/filters'
+import { type CategoryOption, type SearchBusiness } from './data'
+import { type AvailabilityFilter, type SortKey } from './lib/filters'
+import { fetchSearch } from './lib/searchApi'
 import { formatNextSlot, formatNextSlotShort } from './lib/slots'
 
-const INITIAL_SHOWN = 5
-const LOAD_MORE_BATCH = 3
-const SEARCH_DELAY_MS = 600
-const LOAD_MORE_DELAY_MS = 500
-
-// The landing page's category cards only cover 4 of its 9 categories in the search filter set
-// (Coiffure/Beauté/Ongles/Barbier, per the Search mockup) — a category link outside that set
-// (e.g. "Tresses") falls back to a free-text query instead of silently matching nothing.
-function resolveCategoryFromParam(param: string | null): CategoryOption['key'] {
-  if (!param) return 'all'
-  const match = CATEGORY_OPTIONS.find((c) => c.labelFr === param || c.labelEn === param || c.key === param)
-  return match?.key ?? 'all'
-}
+/** Typing in the search box should not fire a request per keystroke. */
+const QUERY_DEBOUNCE_MS = 400
 
 export function SearchPage() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language === 'en' ? 'en' : 'fr'
   const today = useMemo(() => new Date(), [])
-  const allBusinesses = useMemo(() => getSearchBusinesses(today), [today])
   const [searchParams] = useSearchParams()
   const categoryParam = searchParams.get('categorie')
   const businessParam = searchParams.get('entreprise')
@@ -41,54 +31,117 @@ export function SearchPage() {
   // "categorie"/"entreprise" instead, kept separate since they carry different semantics).
   const qParam = searchParams.get('q')
   const cityParam = searchParams.get('city')
-  const initialCategory = useMemo(() => resolveCategoryFromParam(categoryParam), [categoryParam])
 
-  const [query, setQuery] = useState(
-    () => qParam ?? businessParam ?? (initialCategory === 'all' ? (categoryParam ?? '') : ''),
-  )
+  const [categories, setCategories] = useState<BusinessCategory[]>([])
+  const [query, setQuery] = useState(() => qParam ?? businessParam ?? '')
   const [city, setCity] = useState(() => cityParam ?? 'Douala')
   const [widened, setWidened] = useState(false)
-  const [category, setCategory] = useState<CategoryOption['key']>(initialCategory)
+  const [category, setCategory] = useState('all')
   const [availability, setAvailability] = useState<AvailabilityFilter>('any')
   const [sort, setSort] = useState<SortKey>('prox')
-  const [searching, setSearching] = useState(false)
-  const [shown, setShown] = useState(INITIAL_SHOWN)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [zoomLevel, setZoomLevel] = useState(0)
   const [mobileTab, setMobileTab] = useState<'list' | 'map'>('list')
 
-  const searchTimeout = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const loadMoreTimeout = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(
-    () => () => {
-      clearTimeout(searchTimeout.current)
-      clearTimeout(loadMoreTimeout.current)
+  const [results, setResults] = useState<SearchBusiness[]>([])
+  const [total, setTotal] = useState(0)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [searching, setSearching] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // The category filter offers exactly the catalog the server will accept (§11.1). A link to a
+  // category that is not in it — the landing page has editorial tiles that do not all map to a
+  // row — falls back to a free-text query rather than silently matching nothing.
+  const categoryOptions: CategoryOption[] = useMemo(
+    () => [
+      { key: 'all', label: t('search.categoryAll'), icon: 'layout-grid' },
+      ...categories.map((c) => ({ key: c.slug, label: categoryLabel(c, locale), icon: categoryIcon(c) })),
+    ],
+    [categories, locale, t],
+  )
+
+  useEffect(() => {
+    let active = true
+    getCategories()
+      .then((result) => {
+        if (active) setCategories(result.categories)
+      })
+      // A failed catalog read leaves the category chips at "Tout" alone. The results themselves
+      // come from a different call and are still perfectly usable without the filter.
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Resolved once the catalog is known, because matching a URL parameter against a category
+  // requires the list of categories.
+  const resolvedParamRef = useRef(false)
+  useEffect(() => {
+    if (resolvedParamRef.current || categories.length === 0 || !categoryParam) return
+    resolvedParamRef.current = true
+    const match = categories.find((c) => c.slug === categoryParam || c.nameFr === categoryParam || c.nameEn === categoryParam)
+    if (match) setCategory(match.slug)
+    else setQuery((current) => current || categoryParam)
+  }, [categories, categoryParam])
+
+  const runSearch = useCallback(
+    async (opts: { cursor?: string } = {}) => {
+      const loadingMoreNow = opts.cursor !== undefined
+      if (loadingMoreNow) setLoadingMore(true)
+      else setSearching(true)
+      try {
+        const page = await fetchSearch(
+          {
+            q: query,
+            // "Élargir à tout le Cameroun" (§11.1) drops the city filter rather than passing a
+            // country name the server would look for in businesses.city.
+            city: widened ? undefined : city,
+            category,
+            availability,
+            sort,
+            cursor: opts.cursor,
+          },
+          locale,
+        )
+        setTotal(page.total)
+        setNextCursor(page.nextCursor)
+        setResults((current) => (loadingMoreNow ? [...current, ...page.businesses] : page.businesses))
+        setFailed(false)
+      } catch {
+        // An empty list with no explanation reads as "nothing matches", which is a different
+        // thing from "we could not ask". The banner below says which.
+        setFailed(true)
+        if (!loadingMoreNow) {
+          setResults([])
+          setTotal(0)
+          setNextCursor(null)
+        }
+      } finally {
+        setSearching(false)
+        setLoadingMore(false)
+      }
     },
-    [],
+    [query, city, widened, category, availability, sort, locale],
   )
 
-  const filtered = useMemo(
-    () => sortBusinesses(filterBusinesses(allBusinesses, { query, category, availability }, today), sort),
-    [allBusinesses, query, category, availability, sort, today],
-  )
-  const visible = filtered.slice(0, shown)
-  const isEmpty = !searching && filtered.length === 0
-  const isResults = !searching && filtered.length > 0
-  const areaCount = new Set(allBusinesses.map((b) => b.area)).size
+  // Debounced on the whole filter set, not just the text: changing a chip is one request too, and
+  // a visitor flipping two chips quickly should not queue two searches whose answers race.
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      void runSearch()
+    }, QUERY_DEBOUNCE_MS)
+    return () => clearTimeout(timeout)
+  }, [runSearch])
 
-  function runSearch() {
-    setSearching(true)
-    setShown(INITIAL_SHOWN)
-    clearTimeout(searchTimeout.current)
-    searchTimeout.current = setTimeout(() => setSearching(false), SEARCH_DELAY_MS)
-  }
+  const isEmpty = !searching && !failed && results.length === 0
+  const isResults = !searching && results.length > 0
 
   function handleClearFilters() {
     setCategory('all')
     setAvailability('any')
     setQuery('')
-    setShown(INITIAL_SHOWN)
   }
 
   function handleWiden() {
@@ -96,7 +149,6 @@ export function SearchPage() {
     setAvailability('any')
     setQuery('')
     setWidened(true)
-    setShown(INITIAL_SHOWN)
   }
 
   function handleCityChange(value: string) {
@@ -106,23 +158,10 @@ export function SearchPage() {
 
   const displayCity = widened ? t('search.wholeCameroon') : city
 
-  function handleLoadMore() {
-    setLoadingMore(true)
-    clearTimeout(loadMoreTimeout.current)
-    loadMoreTimeout.current = setTimeout(() => {
-      setShown((prev) => prev + LOAD_MORE_BATCH)
-      setLoadingMore(false)
-    }, LOAD_MORE_DELAY_MS)
-  }
-
   const activeChips: ActiveChip[] = []
   if (category !== 'all') {
-    const option = CATEGORY_OPTIONS.find((c) => c.key === category)
-    activeChips.push({
-      key: 'category',
-      label: option ? (locale === 'en' ? option.labelEn : option.labelFr) : category,
-      onRemove: () => setCategory('all'),
-    })
+    const option = categoryOptions.find((c) => c.key === category)
+    activeChips.push({ key: 'category', label: option?.label ?? category, onRemove: () => setCategory('all') })
   }
   if (availability !== 'any') {
     activeChips.push({
@@ -135,9 +174,15 @@ export function SearchPage() {
     activeChips.push({ key: 'query', label: `« ${query.trim()} »`, onRemove: () => setQuery('') })
   }
 
+  // Counted over the results actually on screen. The server paginates, so this is "areas among
+  // what you can see", which is what the caption claims.
+  const areaCount = new Set(results.map((b) => b.area)).size
   const mapCaption = widened
-    ? t('search.map.captionWide', { city: displayCity, count: allBusinesses.length })
+    ? t('search.map.captionWide', { city: displayCity, count: total })
     : t('search.map.captionArea', { city: displayCity, count: areaCount })
+
+  const slotLabels = { today: t('search.today'), tomorrow: t('search.tomorrow'), none: t('search.noSlot') }
+  const shortSlotLabels = { tomorrow: t('search.tomorrow'), none: t('search.noSlotShort') }
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
@@ -147,22 +192,17 @@ export function SearchPage() {
         loading={searching}
         onQueryChange={setQuery}
         onCityChange={handleCityChange}
-        onSubmit={runSearch}
+        onSubmit={() => void runSearch()}
       />
 
       <div className="mx-auto w-full max-w-(--container-max) px-6 pt-3 pb-3.5">
         <FilterBar
+          categoryOptions={categoryOptions}
           category={category}
           availability={availability}
           sort={sort}
-          onCategoryChange={(key) => {
-            setCategory(key)
-            setShown(INITIAL_SHOWN)
-          }}
-          onAvailabilityChange={(key) => {
-            setAvailability(key)
-            setShown(INITIAL_SHOWN)
-          }}
+          onCategoryChange={setCategory}
+          onAvailabilityChange={setAvailability}
           onSortChange={setSort}
         />
         <ActiveFilters chips={activeChips} onClearAll={handleClearFilters} />
@@ -198,7 +238,8 @@ export function SearchPage() {
           {isResults && (
             <div className="flex items-baseline justify-between">
               <div className="font-display text-h4 font-semibold text-ink-strong">
-                {t('search.results.count', { count: filtered.length })}
+                {/* The server's own total, not the number of rows fetched so far. */}
+                {t('search.results.count', { count: total })}
               </div>
               <div className="text-body-sm text-ink-muted">
                 {t('search.near')} {displayCity}
@@ -206,28 +247,34 @@ export function SearchPage() {
             </div>
           )}
 
+          {failed && !searching && (
+            <div role="alert" className="rounded-md border border-rose-300 bg-surface-brand-soft px-4 py-3 text-body-sm text-rose-600">
+              {t('search.failed')}
+            </div>
+          )}
+
           {searching && <ResultsSkeleton />}
           {isEmpty && <EmptyState onClearFilters={handleClearFilters} onWiden={handleWiden} />}
           {isResults && (
             <>
-              {visible.map((business) => (
+              {results.map((business) => (
                 <ResultCard
                   key={business.id}
                   business={business}
-                  nextSlotLabel={formatNextSlot(business.nextSlot, today, locale, {
-                    today: t('search.today'),
-                    tomorrow: t('search.tomorrow'),
-                  })}
+                  nextSlotLabel={formatNextSlot(business.nextSlot, today, locale, slotLabels)}
                   hovered={hoveredId === business.id}
                   onHoverStart={() => setHoveredId(business.id)}
                   onHoverEnd={() => setHoveredId(null)}
                 />
               ))}
               <div className="flex items-center justify-center gap-3.5 py-2">
-                {shown < filtered.length && (
+                {/* The cursor is the server's answer about whether more exist — never a count
+                    compared against a locally held length, which pagination makes wrong. */}
+                {nextCursor !== null && (
                   <button
                     type="button"
-                    onClick={handleLoadMore}
+                    onClick={() => void runSearch({ cursor: nextCursor })}
+                    disabled={loadingMore}
                     className="flex h-12 items-center gap-2.5 rounded-md border border-border-subtle bg-surface-card px-6 text-body font-semibold text-ink-strong hover:border-rose-500"
                   >
                     {loadingMore && (
@@ -236,7 +283,7 @@ export function SearchPage() {
                     {t('search.results.loadMore')}
                   </button>
                 )}
-                {shown >= filtered.length && filtered.length > 0 && (
+                {nextCursor === null && results.length > 0 && (
                   <span className="font-mono text-overline text-ink-muted uppercase">{t('search.results.endOfList')}</span>
                 )}
               </div>
@@ -246,8 +293,8 @@ export function SearchPage() {
 
         <SearchMap
           className={cn('h-130 w-full shrink-0 lg:sticky lg:top-52 lg:h-165 lg:w-140', mobileTab === 'map' ? 'block' : 'hidden', 'lg:block')}
-          businesses={isResults ? filtered : []}
-          formatSlotShort={(business) => formatNextSlotShort(business.nextSlot, today, locale, t('search.tomorrow'))}
+          businesses={isResults ? results : []}
+          formatSlotShort={(business) => formatNextSlotShort(business.nextSlot, today, locale, shortSlotLabels)}
           hoveredId={hoveredId}
           onHoverStart={setHoveredId}
           onHoverEnd={() => setHoveredId(null)}
