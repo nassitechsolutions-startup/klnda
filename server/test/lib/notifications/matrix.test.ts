@@ -5,6 +5,8 @@ import {
   fallbackAllowed,
   idempotencyKey,
   isTemplateKey,
+  hasSensitivePayload,
+  SENSITIVE_PAYLOAD_TEMPLATES,
   NOTIFICATION_MATRIX,
   routeFor,
   type TemplateKey,
@@ -173,5 +175,32 @@ describe('idempotencyKey', () => {
   // a duplicate of the other.
   it('gives a WhatsApp send and its fallback distinct keys', () => {
     expect(idempotencyKey('k', 'whatsapp')).not.toBe(idempotencyKey('k', 'sms'))
+  })
+})
+
+describe('SENSITIVE_PAYLOAD_TEMPLATES', () => {
+  // The invariant that makes clearing a payload safe at all.
+  //
+  // §15's SMS fallback copies the original row's payload into the new one, so clearing the payload
+  // of a template that can fall back would send an SMS with nothing in it — an OTP without its
+  // code. Adding a credential-bearing template that falls back must fail here rather than quietly
+  // sending empty messages in production.
+  it('only lists templates that cannot fall back to SMS', () => {
+    for (const templateKey of SENSITIVE_PAYLOAD_TEMPLATES) {
+      expect(routeFor(templateKey).smsFallback, `${templateKey} may fall back, so its payload must not be cleared`).toBe(false)
+    }
+  })
+
+  it('covers the templates that actually carry a credential', () => {
+    expect(hasSensitivePayload('admin_invite')).toBe(true)
+    expect(hasSensitivePayload('password_reset')).toBe(true)
+  })
+
+  // An ordinary notification keeps its payload: it is not a credential, and a human looking at the
+  // queue to understand what went out would want to read it.
+  it('does not claim an ordinary template is sensitive', () => {
+    expect(hasSensitivePayload('kyc_approved')).toBe(false)
+    expect(hasSensitivePayload('appt_confirmed_client')).toBe(false)
+    expect(hasSensitivePayload('not-a-template')).toBe(false)
   })
 })

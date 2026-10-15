@@ -32,8 +32,15 @@ export const KPAY_DEFAULT_BASE_URL = 'https://admin.kpay.site'
 export const KPAY_PROVIDERS_CM = ['MTN_MOMO_CMR', 'ORANGE_CMR'] as const
 export type KpayProvider = (typeof KPAY_PROVIDERS_CM)[number]
 
-/** §10.5 amounts are XAF; KPay's Mobile Money minimum is 50 in the provider's currency. */
-export const KPAY_MIN_AMOUNT_XAF = 50
+/**
+ * The smallest collection KPay accepts, in XAF.
+ *
+ * 100, not the 50 its reference states for /payments/init: a 50 XAF request is answered
+ * `400 "Le montant minimum autorisé pour un paiement est de 100 XAF"`. Measured against the
+ * sandbox, because the documented figure was wrong and a rejected init would otherwise leave a
+ * PENDING payment with no counterpart at the provider.
+ */
+export const KPAY_MIN_AMOUNT_XAF = 100
 
 /**
  * Verifies a webhook signature.
@@ -174,18 +181,32 @@ export class KpayClient implements PaymentGateway {
       throw new PaymentGatewayError(`A Mobile Money collection must be a whole amount of at least ${KPAY_MIN_AMOUNT_XAF} XAF`)
     }
 
-    const { status, body } = await this.request('POST', '/api/v1/payments/init', {
-      amount: request.amountXaf,
-      provider: request.provider,
-      phoneNumber: toKpayPhone(request.msisdn),
-      externalId: request.externalId,
-      description: request.description,
-    })
+    // 409 only: it is the idempotent answer to a repeated externalId. A 400 here is a refusal
+    // and must surface as an error.
+    const { status, body } = await this.request(
+      'POST',
+      '/api/v1/payments/init',
+      {
+        amount: request.amountXaf,
+        provider: request.provider,
+        phoneNumber: toKpayPhone(request.msisdn),
+        externalId: request.externalId,
+        description: request.description,
+      },
+      [409],
+    )
 
     if (status === 409) {
       // Idempotent retry: the payment already exists. The caller reconciles with getPayment
       // instead of treating this as a failure, which would strand a real collection.
       return { providerRef: '', kpayId: null, status: 'pending', alreadyExists: true }
+    }
+
+    // KPay's own documented 201 carries both `id` and `reference`. A success that names neither
+    // leaves us unable to reconcile the payment afterwards, so it is a failure rather than a
+    // PENDING row nothing can ever settle.
+    if (!body.reference && !body.id) {
+      throw new PaymentGatewayError(`KPay accepted the collection (HTTP ${status}) without returning a reference`, status)
     }
 
     const gatewayStatus = normalizeGatewayStatus(body.status)
@@ -199,7 +220,8 @@ export class KpayClient implements PaymentGateway {
   }
 
   async getPayment(idOrReference: string): Promise<PaymentSnapshot | null> {
-    const { status, body } = await this.request('GET', `/api/v1/payments/${encodeURIComponent(idOrReference)}`)
+    // 404 is an answer: KPay has no such payment.
+    const { status, body } = await this.request('GET', `/api/v1/payments/${encodeURIComponent(idOrReference)}`, undefined, [404])
     // 404 is a real answer, not an error: KPay has no such payment. The caller decides what that
     // means for a row of ours.
     if (status === 404) return null
@@ -218,18 +240,25 @@ export class KpayClient implements PaymentGateway {
    * payment with a field error instead of a 500.
    */
   async predictProvider(msisdn: string): Promise<KpayProvider | null> {
-    const { status, body } = await this.request('POST', '/api/v1/payments/predict-provider', {
-      phoneNumber: toKpayPhone(msisdn),
-    })
+    // 400 is an answer here: the number is not one KPay can route.
+    const { status, body } = await this.request('POST', '/api/v1/payments/predict-provider', { phoneNumber: toKpayPhone(msisdn) }, [400])
     if (status === 400) return null
     const provider = (body as { provider?: string }).provider
     return provider && isKpayProvider(provider) ? provider : null
   }
 
+  /**
+   * @param tolerate statuses that are a meaningful answer rather than a failure, and are returned
+   * for the caller to interpret instead of thrown. Which ones those are depends on the endpoint:
+   * a 400 from predict-provider means "this number is not routable", while a 400 from
+   * /payments/init means the collection was refused — swallowing that one would leave a PENDING
+   * payment with nothing behind it.
+   */
   private async request(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
+    tolerate: readonly number[] = [],
   ): Promise<{ status: number; body: KpayPaymentBody }> {
     const controller = new AbortController()
     // A hanging payment request must not hold our own HTTP request open: the subscriber is
@@ -255,9 +284,7 @@ export class KpayClient implements PaymentGateway {
         if (response.ok) throw new PaymentGatewayError('KPay returned a body that is not JSON', response.status)
       }
 
-      // 409 and 404 are meaningful answers the caller handles, so they are returned rather than
-      // thrown. Everything else that is not 2xx is a failure.
-      if (!response.ok && response.status !== 409 && response.status !== 404 && response.status !== 400) {
+      if (!response.ok && !tolerate.includes(response.status)) {
         // The response body is deliberately not included: it can carry the subscriber's number,
         // and this message reaches the logs (ASVS L3 V14 — no sensitive data in logs).
         throw new PaymentGatewayError(`KPay refused the request (HTTP ${response.status})`, response.status)

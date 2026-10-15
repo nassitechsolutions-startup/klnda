@@ -177,11 +177,47 @@ const FAILURE_CODE_ALIASES: Record<string, FailureCode> = {
   internal_error: FAILURE_CODES.PROVIDER_ERROR,
 }
 
-/** Case- and separator-insensitive, since providers are not consistent about either. */
+/**
+ * Prose patterns, for the common case where the provider sends a sentence rather than a code.
+ *
+ * KPay's `failureReason` is English prose in practice, not the symbolic code its sandbox
+ * documentation lists: a payer over their daily cap arrives as "The payment would exceed the
+ * customers daily payments limit.", not as PAYER_LIMIT_REACHED. Measured against the sandbox.
+ *
+ * Matched only after an exact code lookup fails, so a provider that does send codes is never
+ * second-guessed by a loose pattern. The provider's own wording is kept in failure_message either
+ * way, so nothing is lost when none of these match.
+ */
+const FAILURE_MESSAGE_PATTERNS: readonly [RegExp, FailureCode][] = [
+  [/exceed\w*\b.*\blimit|\blimit\b.*\bexceed/i, FAILURE_CODES.LIMIT_EXCEEDED],
+  [/insufficient|\blow balance\b|\bnot enough\b/i, FAILURE_CODES.INSUFFICIENT_FUNDS],
+  [/\bpin\b/i, FAILURE_CODES.WRONG_PIN],
+  [/\b(timed out|timeout|timed-out|expired)\b/i, FAILURE_CODES.TIMEOUT],
+  [/\b(cancell?ed|cancel|rejected|declined|refused|not approved)\b/i, FAILURE_CODES.CANCELLED],
+  [
+    /\b(no such|not found|unknown|does not exist)\b[^.]*\b(payer|recipient|subscriber|customer|account|number)\b|\b(payer|recipient|subscriber)\b[^.]*\bnot found\b/i,
+    FAILURE_CODES.SUBSCRIBER_NOT_FOUND,
+  ],
+]
+
+/**
+ * Case- and separator-insensitive, since providers are not consistent about either.
+ *
+ * Tries an exact code first, then the prose patterns above, and falls back to UNKNOWN. UNKNOWN is
+ * not a failure of this function: KPay publishes no closed list, so a reason we have never seen
+ * must stay readable in failure_message rather than be forced into the wrong bucket.
+ */
 export function normalizeFailureCode(raw: string | null | undefined): FailureCode {
   if (!raw) return FAILURE_CODES.UNKNOWN
-  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, '_')
-  return FAILURE_CODE_ALIASES[key] ?? FAILURE_CODES.UNKNOWN
+  const trimmed = raw.trim()
+  const key = trimmed.toLowerCase().replace(/[\s-]+/g, '_')
+  const exact = FAILURE_CODE_ALIASES[key]
+  if (exact) return exact
+
+  for (const [pattern, code] of FAILURE_MESSAGE_PATTERNS) {
+    if (pattern.test(trimmed)) return code
+  }
+  return FAILURE_CODES.UNKNOWN
 }
 
 /**

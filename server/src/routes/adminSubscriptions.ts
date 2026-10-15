@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { enqueue } from '../lib/notifications/queue.js'
+import { pgDateToKey } from '../lib/timezone.js'
 import { cutAccessBodySchema } from '../lib/validation.js'
 
 interface AdminSubscriptionRoutesOptions extends FastifyPluginOptions {
@@ -136,21 +138,65 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
     })
   })
 
-  // spec §10.5: "Relancer → SMS + e-mail avec le lien de paiement Mobile Money." No SMS/e-mail
-  // provider is wired up for this reminder yet (STUB, same pattern as KPay/onboarding) — this
-  // just confirms the subscription is really impayé and lets the admin UI show a success toast;
-  // it doesn't touch subscription state or the moderation log, since a reminder isn't itself a
-  // moderation action (not in the moderation_action enum).
+  /**
+   * §10.5: "Relancer → SMS + e-mail avec le lien de paiement Mobile Money."
+   *
+   * Goes through the notification queue like everything else, so the SMS-and-e-mail routing of
+   * §15 and its idempotency live in one place rather than being reimplemented here.
+   *
+   * The subscription state and the moderation log are deliberately untouched: a reminder is not a
+   * moderation action (it is not in the moderation_action enum) and does not change what is owed.
+   */
   fastify.post('/:id/relance', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     await requireAdmin(db, request)
-    const result = await db.query<{ id: string; status: SubStatus }>(
-      `SELECT s.id, s.status FROM subscriptions s JOIN businesses b ON b.id = s.business_id WHERE s.id = $1 AND b.deleted_at IS NULL`,
+    const result = await db.query<{
+      id: string
+      status: SubStatus
+      business_id: string
+      owner_user_id: string
+      owner_phone: string | null
+      owner_email: string
+      locale: string
+      past_due_since: Date | null
+      amount_xaf: number
+    }>(
+      `SELECT s.id, s.status, s.business_id, s.past_due_since, s.amount_xaf,
+              b.owner_user_id,
+              COALESCE(u.phone_e164, b.phone_e164) AS owner_phone,
+              u.email AS owner_email, u.locale
+         FROM subscriptions s
+         JOIN businesses b ON b.id = s.business_id
+         JOIN users u ON u.id = b.owner_user_id
+        WHERE s.id = $1 AND b.deleted_at IS NULL`,
       [request.params.id],
     )
     const sub = result.rows[0]
     if (!sub) throw Errors.notFound()
     if (sub.status !== 'IMPAYE') throw Errors.invalidTransition()
-    reply.send({ id: sub.id })
+
+    // Keyed by day, not by subscription alone. A second click within the same day is a no-op (the
+    // idempotency key is UNIQUE), which is what an impatient double-click should do; a genuine
+    // reminder the following day is a new message, which is what §10.5's escalating chase needs.
+    const dayKey = new Date().toISOString().slice(0, 10)
+    const queued = await enqueue(db, {
+      templateKey: 'sub_past_due_reminder',
+      logicalKey: `sub:${sub.id}:past_due_reminder:${dayKey}`,
+      recipientUserId: sub.owner_user_id,
+      addresses: {
+        ...(sub.owner_phone ? { sms: sub.owner_phone } : {}),
+        email: sub.owner_email,
+      },
+      locale: sub.locale === 'en' ? 'en' : 'fr',
+      businessId: sub.business_id,
+      payload: {
+        amountXaf: sub.amount_xaf,
+        pastDueSince: sub.past_due_since ? pgDateToKey(sub.past_due_since) : null,
+      },
+    })
+
+    // `queued: 0` means today's reminder already exists, which the admin screen can report as
+    // "already sent" rather than as a failure.
+    reply.send({ id: sub.id, queued: queued.length })
   })
 
   // spec §10.5: "Couper l'accès → COUPE : l'espace pro est en lecture seule jusqu'au paiement."

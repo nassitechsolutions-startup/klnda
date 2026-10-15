@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createAdminSession, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { buildTestApp } from '../helpers/testApp.js'
 import { testDb } from '../helpers/testDb.js'
+import { markSent } from '../../src/lib/notifications/queue.js'
 
 const SUPERADMIN_CODE = 'KLNDA-TEST-CODE'
 
@@ -277,5 +278,90 @@ describe('DELETE /api/admin/admins/:id', () => {
       [admin.id, targetId],
     )
     expect(Number(log.rows[0]?.n)).toBe(1)
+  })
+})
+
+describe('the admin invitation e-mail (spec §6.5)', () => {
+  // The temporary password has to reach the new admin somehow. §6.5 says by e-mail, and the queue
+  // is what sends e-mail — before this, an admin was created and could never be told its password.
+  it('queues an invitation carrying the temporary password', async () => {
+    const { app } = buildTestApp()
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const { cookie } = await createAdminSession(app, 'superadmin')
+    const email = `invited-${unique()}@klnda.test`
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/admin/admins',
+      headers: { cookie },
+      payload: { fullName: 'Nouvel Admin', email, superadminCode: SUPERADMIN_CODE },
+    })
+    expect(response.statusCode).toBe(201)
+
+    const queued = await testDb().query<{ channel: string; to_address: string; payload: Record<string, unknown> }>(
+      "SELECT channel, to_address, payload FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1",
+      [email],
+    )
+    // §15 routes admin_invite by e-mail only: a back-office password has no business in an SMS.
+    expect(queued.rows).toHaveLength(1)
+    expect(queued.rows[0]?.channel).toBe('email')
+    expect(typeof queued.rows[0]?.payload.temporaryPassword).toBe('string')
+
+    // And still not in the response: returning it would put a working credential into a browser's
+    // network log and into any proxy between the two.
+    expect(response.payload).not.toMatch(/temporaryPassword/i)
+  })
+
+  // The credential must not outlive its delivery. markSent clears it in the same statement that
+  // marks the row sent, so it cannot survive a crash between the two (ASVS L3 V14).
+  it('clears the password from the queue row once the message is sent', async () => {
+    const { app } = buildTestApp()
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const { cookie } = await createAdminSession(app, 'superadmin')
+    const email = `invited-${unique()}@klnda.test`
+    await app.inject({
+      method: 'POST',
+      url: '/api/admin/admins',
+      headers: { cookie },
+      payload: { fullName: 'Nouvel Admin', email, superadminCode: SUPERADMIN_CODE },
+    })
+    const id = (
+      await testDb().query<{ id: string }>("SELECT id FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1", [email])
+    ).rows[0]?.id
+    if (!id) throw new Error('invitation was not queued')
+
+    await markSent(testDb(), id, 'provider-ref-1')
+
+    const row = (
+      await testDb().query<{ payload: Record<string, unknown>; status: string; provider_ref: string | null }>(
+        'SELECT payload, status, provider_ref FROM notifications WHERE id = $1',
+        [id],
+      )
+    ).rows[0]
+    expect(row?.status).toBe('sent')
+    // The rest of the row is intact: only the payload is emptied.
+    expect(row?.provider_ref).toBe('provider-ref-1')
+    expect(row?.payload).toEqual({})
+  })
+
+  // An ordinary notification keeps its payload: it is not a credential, and nothing is gained by
+  // throwing away what a human looking at the queue would want to read.
+  it('leaves an ordinary payload alone', async () => {
+    const db = testDb()
+    const inserted = await db.query<{ id: string }>(
+      `INSERT INTO notifications (channel, template_key, to_address, locale, payload, idempotency_key)
+       VALUES ('email', 'kyc_approved', $1, 'fr', '{"businessName":"Salon"}'::jsonb, $2)
+       RETURNING id`,
+      [`kyc-${unique()}@klnda.test`, `kyc:${unique()}:approved:email`],
+    )
+    const id = inserted.rows[0]?.id
+    if (!id) throw new Error('notification insert returned no row')
+
+    await markSent(db, id, null)
+
+    const row = (
+      await db.query<{ payload: Record<string, unknown> }>('SELECT payload FROM notifications WHERE id = $1', [id])
+    ).rows[0]
+    expect(row?.payload).toEqual({ businessName: 'Salon' })
   })
 })

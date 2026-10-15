@@ -159,6 +159,31 @@ describe('normalizeFailureCode', () => {
     expect(normalizeFailureCode('  Insufficient Funds  ')).toBe(FAILURE_CODES.INSUFFICIENT_FUNDS)
   })
 
+  // What KPay actually sends. Its sandbox documentation lists PAYER_LIMIT_REACHED, but the API
+  // returns English prose: measured against the live sandbox, a payer over their cap arrives as
+  // this sentence. Mapping only the symbolic codes left every real failure as UNKNOWN.
+  it('maps the prose reason KPay really returns', () => {
+    expect(normalizeFailureCode('The payment would exceed the customers daily payments limit.')).toBe(FAILURE_CODES.LIMIT_EXCEEDED)
+  })
+
+  it.each([
+    ['Insufficient funds on the account', FAILURE_CODES.INSUFFICIENT_FUNDS],
+    ['The customer entered a wrong PIN', FAILURE_CODES.WRONG_PIN],
+    ['The request timed out', FAILURE_CODES.TIMEOUT],
+    ['The customer declined the payment', FAILURE_CODES.CANCELLED],
+    ['No such subscriber on this network', FAILURE_CODES.SUBSCRIBER_NOT_FOUND],
+  ])('maps the prose reason %j', (message, expected) => {
+    expect(normalizeFailureCode(message)).toBe(expected)
+  })
+
+  // An exact code is never second-guessed by a loose pattern: a provider that does send codes
+  // must win over the prose matching.
+  it('prefers an exact code over the prose patterns', () => {
+    // Contains "not approved", which the CANCELLED pattern would otherwise claim.
+    expect(normalizeFailureCode('PAYMENT_NOT_APPROVED')).toBe(FAILURE_CODES.CANCELLED)
+    expect(normalizeFailureCode('PAYER_LIMIT_REACHED')).toBe(FAILURE_CODES.LIMIT_EXCEEDED)
+  })
+
   // KPay publishes no closed list, so an unseen code must stay readable rather than be dropped:
   // UNKNOWN here, with the provider's own wording kept in failure_message.
   it('falls back to UNKNOWN for a code it has never seen', () => {

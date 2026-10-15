@@ -10,6 +10,7 @@ import {
   type AdminAccountRow,
 } from '../lib/adminTeam.js'
 import { Errors } from '../lib/errors.js'
+import { enqueue } from '../lib/notifications/queue.js'
 import { hashPassword } from '../lib/passwords.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { validateEmailField, validateFullName } from '../lib/validation.js'
@@ -104,11 +105,25 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
       [actor.id, row.id, `${row.full_name} <${row.email}>`],
     )
 
-    // The temporary password is NOT in the response. §6.5 sends it by e-mail, and returning it
-    // here would put a working back-office credential into a browser's network log and into any
-    // proxy between the two. The notification queue will carry it when that lands; until then an
-    // admin is created but cannot be told its password, which is deliberate and visible rather
-    // than quietly insecure.
+    // §6.5: the temporary password goes out by e-mail, through the queue.
+    //
+    // It is NOT in the response. Returning it would put a working back-office credential into a
+    // browser's network log and into any proxy between the two.
+    //
+    // It does travel in notifications.payload, which is the one place it has to: an e-mail cannot
+    // be composed without it. That is why the worker clears the payload of this template once the
+    // message is sent (lib/notifications/matrix.ts, SENSITIVE_PAYLOAD_TEMPLATES) — the credential
+    // then exists in the database only for as long as it takes to deliver it, rather than
+    // indefinitely in a queue row (ASVS L3 V14).
+    await enqueue(db, {
+      templateKey: 'admin_invite',
+      logicalKey: `admin:${row.id}:invite`,
+      recipientUserId: row.id,
+      addresses: { email },
+      locale: 'fr',
+      payload: { fullName: row.full_name, temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
+    })
+
     reply.code(201).send({ admin: adminAccountView(row) })
   })
 

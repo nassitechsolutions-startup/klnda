@@ -95,17 +95,50 @@ describe('POST /api/admin/subscriptions/:id/relance', () => {
     expect(response.statusCode).toBe(409)
   })
 
-  it('succeeds for an impayé subscription without changing its state (spec §10.5 stub)', async () => {
+  // §10.5: "Relancer → SMS + e-mail avec le lien de paiement Mobile Money." The reminder goes
+  // through the notification queue, so §15's routing and idempotency live in one place.
+  it('queues an SMS and an e-mail reminder without changing the subscription', async () => {
     const { app } = buildTestApp()
     const { cookie } = await createAdminSession(app)
     const { businessId } = await createTestBusiness({ subscriptionStatus: 'IMPAYE' })
     const subId = await subscriptionIdFor(businessId)
 
     const response = await app.inject({ method: 'POST', url: `/api/admin/subscriptions/${subId}/relance`, headers: { cookie } })
-    expect(response.statusCode).toBe(200)
 
+    expect(response.statusCode).toBe(200)
+    expect(response.json().queued).toBeGreaterThan(0)
+
+    const queued = await testDb().query<{ channel: string; template_key: string }>(
+      "SELECT channel, template_key FROM notifications WHERE business_id = $1 AND template_key = 'sub_past_due_reminder'",
+      [businessId],
+    )
+    expect(queued.rows.map((r) => r.channel).sort()).toEqual(['email', 'sms'])
+
+    // A reminder is not a moderation action and does not change what is owed.
     const sub = (await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE id = $1', [subId])).rows[0]
     expect(sub?.status).toBe('IMPAYE')
+  })
+
+  // Keyed by day: an impatient double-click must not send two reminders, while a genuine chase
+  // the following day must. This is the half the key makes possible to assert today.
+  it('does not send a second reminder the same day', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const { businessId } = await createTestBusiness({ subscriptionStatus: 'IMPAYE' })
+    const subId = await subscriptionIdFor(businessId)
+
+    await app.inject({ method: 'POST', url: `/api/admin/subscriptions/${subId}/relance`, headers: { cookie } })
+    const second = await app.inject({ method: 'POST', url: `/api/admin/subscriptions/${subId}/relance`, headers: { cookie } })
+
+    // 200, not an error: the reminder exists, which is what the admin wanted.
+    expect(second.statusCode).toBe(200)
+    expect(second.json().queued).toBe(0)
+
+    const count = await testDb().query<{ n: string }>(
+      "SELECT count(*) AS n FROM notifications WHERE business_id = $1 AND template_key = 'sub_past_due_reminder'",
+      [businessId],
+    )
+    expect(count.rows[0]?.n).toBe('2')
   })
 })
 

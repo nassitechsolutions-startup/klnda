@@ -7,6 +7,7 @@ import { ensureTrialSubscription, loadPlatformPrices, trialDaysFromUnit, type Pl
 import { pgDateToKey } from '../lib/timezone.js'
 import { activateSubscriptionBodySchema } from '../lib/validation.js'
 import { periodFor, periodLabel } from '../lib/payments.js'
+import { buildReceiptPdf, receiptFilename } from '../lib/receiptPdf.js'
 import { applyPaymentFailure, loadSettleablePayment } from '../lib/paymentsStore.js'
 import { FAILURE_CODES } from '../lib/payments.js'
 import { PaymentGatewayError, type PaymentGateway } from '../lib/providers/kpay.js'
@@ -324,26 +325,42 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   // non-PAYE payment.
   fastify.get('/payments/:id/receipt', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
-    const result = await db.query<{ status: string; period_label: string; amount_xaf: number; paid_at: Date | null; provider_ref: string | null }>(
-      'SELECT status, period_label, amount_xaf, paid_at, provider_ref FROM payments WHERE id = $1 AND business_id = $2',
+    const result = await db.query<{
+      status: string
+      period_label: string
+      amount_xaf: number
+      paid_at: Date | null
+      provider_ref: string | null
+      msisdn: string | null
+      public_ref: string | null
+    }>(
+      `SELECT p.status, p.period_label, p.amount_xaf, p.paid_at, p.provider_ref, p.msisdn, b.public_ref
+         FROM payments p JOIN businesses b ON b.id = p.business_id
+        WHERE p.id = $1 AND p.business_id = $2`,
       [request.params.id, business.id],
     )
     const payment = result.rows[0]
     if (!payment || payment.status !== 'PAYE') throw Errors.notFound()
 
-    // STUB: a real PDF receipt template is a separate concern from the KPay integration itself —
-    // this plain-text placeholder keeps the "download a receipt" flow real end-to-end for now.
-    const lines = [
-      'klnda — reçu de paiement',
-      `Entreprise : ${business.legal_name}`,
-      `Période : ${payment.period_label}`,
-      `Montant : ${payment.amount_xaf} FCFA`,
-      `Payé le : ${payment.paid_at?.toISOString() ?? ''}`,
-      `Référence : ${payment.provider_ref ?? ''}`,
-    ]
+    // §10.5: "Reçu PDF téléchargeable pour chaque paiement réussi." A plain-text file stood in
+    // here while the KPay integration was the open question; it is neither what the spec asks for
+    // nor what a business hands to its accountant.
+    const pdf = buildReceiptPdf({
+      businessName: business.legal_name,
+      periodLabel: payment.period_label,
+      amountXaf: payment.amount_xaf,
+      paidAt: payment.paid_at,
+      providerRef: payment.provider_ref,
+      publicRef: payment.public_ref,
+      msisdn: payment.msisdn,
+    })
+
     reply
-      .header('Content-Type', 'text/plain; charset=utf-8')
-      .header('Content-Disposition', `attachment; filename="recu-${payment.period_label.replace(/\s+/g, '-')}.txt"`)
-      .send(lines.join('\n'))
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', `attachment; filename="${receiptFilename(payment.period_label)}"`)
+      // Generated per request and not public: a receipt names a business and the number that was
+      // debited, so it must not sit in a shared cache (ASVS L3 V14).
+      .header('Cache-Control', 'private, no-store')
+      .send(pdf)
   })
 }

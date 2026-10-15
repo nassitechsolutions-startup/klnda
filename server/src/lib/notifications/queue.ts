@@ -4,6 +4,7 @@ import {
   DEFAULT_PREFERENCES,
   idempotencyKey,
   routeFor,
+  SENSITIVE_PAYLOAD_TEMPLATES,
   type NotificationChannel,
   type NotificationPreferences,
   type TemplateKey,
@@ -137,8 +138,25 @@ export async function claimDue(db: Queryable, limit: number): Promise<DueNotific
   return result.rows
 }
 
+/**
+ * Records a successful send, and clears the payload when it held a credential.
+ *
+ * One statement, so the payload cannot survive a crash between marking the row sent and wiping it.
+ * The condition is in SQL rather than at the call site because every caller would otherwise have
+ * to remember to pass the template key and apply the rule — and the one that forgot would leave a
+ * working back-office password sitting in a queue row (see SENSITIVE_PAYLOAD_TEMPLATES).
+ *
+ * A sent row is never re-rendered, and it is the idempotency key rather than the payload that
+ * prevents a duplicate, so nothing downstream needs what is being removed.
+ */
 export async function markSent(db: Queryable, id: string, providerRef: string | null): Promise<void> {
-  await db.query("UPDATE notifications SET status = 'sent', sent_at = now(), provider_ref = $2 WHERE id = $1", [id, providerRef])
+  await db.query(
+    `UPDATE notifications
+        SET status = 'sent', sent_at = now(), provider_ref = $2,
+            payload = CASE WHEN template_key = ANY($3::text[]) THEN '{}'::jsonb ELSE payload END
+      WHERE id = $1`,
+    [id, providerRef, SENSITIVE_PAYLOAD_TEMPLATES as readonly string[]],
+  )
 }
 
 /**

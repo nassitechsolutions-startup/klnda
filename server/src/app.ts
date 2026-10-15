@@ -54,14 +54,22 @@ export interface BuildAppOptions {
    */
   webhookSecrets?: { kpay?: string; zindua?: string }
   /**
-   * Mobile Money gateway (§10.5). Defaults to a real KPay client when both keys are configured,
-   * and to undefined otherwise — in which case /subscription/activate answers 503.
+   * Mobile Money gateway (§10.5).
+   *
+   * Omitted means "use the configured default": a real KPay client when both keys are present, and
+   * none otherwise. `null` means "explicitly none", which is how a test asserts that a deployment
+   * without credentials refuses to take payments.
+   *
+   * The distinction is not pedantry. `undefined` is what an omitted argument looks like, so a
+   * single optional field cannot express "no gateway" — passing undefined silently fell back to
+   * the real client, and the test meant to prove the endpoint refuses instead called KPay's
+   * sandbox for real.
    *
    * Injectable so the subscription tests can drive the whole flow against a fake. They have to:
-   * the alternative is either hitting KPay's sandbox from the test suite or leaving the most
-   * money-sensitive endpoint in the application untested.
+   * the alternative is hitting KPay from the test suite, or leaving the most money-sensitive
+   * endpoint in the application untested.
    */
-  paymentGateway?: PaymentGateway
+  paymentGateway?: PaymentGateway | null
 }
 
 /**
@@ -87,8 +95,11 @@ export function buildApp({
   emailProvider,
   imageStore = new DataUrlImageStore(),
   webhookSecrets,
-  paymentGateway = defaultPaymentGateway(),
+  paymentGateway,
 }: BuildAppOptions): FastifyInstance {
+  // undefined means "take the default"; null means "none" (see BuildAppOptions).
+  const gateway = paymentGateway === undefined ? defaultPaymentGateway() : (paymentGateway ?? undefined)
+
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
@@ -156,7 +167,7 @@ export function buildApp({
     scope.register(proRoutes, { prefix: '/api/pro', db })
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
     scope.register(proVerificationRoutes, { prefix: '/api/pro', db })
-    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway })
+    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway: gateway })
     scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
     scope.register(adminRoutes, { prefix: '/api/admin', db })
     scope.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
