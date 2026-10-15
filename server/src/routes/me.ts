@@ -63,7 +63,7 @@ const TAB_STATUS_SQL: Record<string, string> = {
 const TAB_ORDER_DESC = new Set(['past', 'cancelled'])
 
 // A dedicated "who am I" read the frontend can call on load to know whether a session exists —
-// every /api/me/* resource that follows (appointments, favorites, notification preferences) is
+// every /api/me/* resource that follows (appointments, and whatever a later version adds) is
 // scoped the same way, so this is the one place that state gets resolved.
 export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) {
   const { db } = opts

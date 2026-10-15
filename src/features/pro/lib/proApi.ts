@@ -1,4 +1,4 @@
-import { apiFetch, apiFetchBlob } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload } from '@/lib/api'
 import type { AppointmentStatus } from '@/lib/appointmentStatus'
 
 export type { AppointmentStatus }
@@ -255,4 +255,142 @@ export function createClosure(body: ClosureInput) {
 
 export function deleteClosure(id: string) {
   return apiFetch<null>(`/api/pro/closures/${id}`, { method: 'DELETE' })
+}
+
+// --- Profile (spec §9.1, §16 GET/PUT /api/pro/profile) ------------------------------------------
+
+export interface ProProfile {
+  name: string
+  categorySlug: string
+  address: string
+  area: string
+  city: string
+  phone: string
+  email: string
+  logoUrl: string | null
+  bannerUrl: string | null
+  /** Public booking slug; read-only here — changing it would break links already shared (§9.2). */
+  slug: string
+}
+
+export interface ProProfileInput {
+  name: string
+  categorySlug: string
+  address: string
+  area: string
+  phone: string
+  email: string
+}
+
+export function getProfile() {
+  return apiFetch<ProProfile>('/api/pro/profile')
+}
+
+export function updateProfile(body: ProProfileInput) {
+  return apiFetch<ProProfile>('/api/pro/profile', { method: 'PUT', body: JSON.stringify(body) })
+}
+
+// Logo and banner go to their own endpoints as multipart rather than inside the JSON body of
+// PUT /api/pro/profile: a 4 MB banner base64-encoded into JSON would be ~5.3 MB of request body,
+// and the text fields must stay saveable without re-uploading both images every time.
+export function uploadLogo(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<{ logoUrl: string }>('/api/pro/profile/logo', form)
+}
+
+export function uploadBanner(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<{ bannerUrl: string }>('/api/pro/profile/banner', form)
+}
+
+// --- Booking link (spec §9.2, §16 GET /api/pro/booking-link) ------------------------------------
+
+export interface ProBookingLink {
+  /** Absolute public URL, e.g. https://klnda.cm/salon-eclat. */
+  url: string
+  /**
+   * The QR as a `data:image/png;base64,…` URL rather than a link to fetch.
+   *
+   * A QR for a short slug is a few hundred bytes, so inlining it costs nothing, and it avoids an
+   * authenticated image request: the API sits on another origin in development, where an <img>
+   * tag cannot carry the session cookie. The same string serves the preview and the download.
+   */
+  qrPngDataUrl: string
+  /** Server-composed share message, already localised (§15 keeps copy out of the client). */
+  whatsappText: string
+}
+
+export function getBookingLink() {
+  return apiFetch<ProBookingLink>('/api/pro/booking-link')
+}
+
+// --- KYC verification (spec §9.3, §16 GET /api/pro/verification) --------------------------------
+
+/**
+ * The business-facing subset of `businesses.kyc_status`. `BANNI` is absent on purpose: a banned
+ * account has no espace pro at all (§9.7), so it can never reach this endpoint.
+ */
+export type ProVerificationStatus = 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU'
+
+export interface ProVerificationDocument {
+  kind: 'RCCM' | 'NIU'
+  filename: string
+  /** Short-lived signed URL; never a permanent public link (§9.4, ASVS L3 V14). */
+  url: string
+}
+
+export interface ProVerification {
+  status: ProVerificationStatus
+  /** Set only on REJETE and SUSPENDU — the motive an admin had to supply (§9.4). */
+  reason: string | null
+  /** Pre-formatted date for the status line, e.g. "12 juin 2026". */
+  statusDate: string | null
+  documents: ProVerificationDocument[]
+}
+
+export function getVerification() {
+  return apiFetch<ProVerification>('/api/pro/verification')
+}
+
+export function resubmitVerification() {
+  return apiFetch<ProVerification>('/api/pro/verification/resubmit', { method: 'POST' })
+}
+
+// --- Google Calendar sync (spec §8.5, §16 /api/pro/calendar) ------------------------------------
+
+/**
+ * Three states, all shown in the UI (§8.5).
+ *
+ * `error` is a warning, never a wall: the rule that a sync outage must never block a booking is
+ * called non-negotiable in the spec, so nothing here gates availability on this value.
+ */
+export type ProCalendarState = 'off' | 'on' | 'error'
+
+export interface ProCalendar {
+  state: ProCalendarState
+  /** Google account the calendar belongs to. Null while disconnected. */
+  accountEmail: string | null
+  /** Name of the single linked calendar — one business, one calendar (§18.11). */
+  calendarName: string | null
+  /** Last refresh failure, for support. Not shown verbatim to the business. */
+  lastError: string | null
+}
+
+export function getCalendar() {
+  return apiFetch<ProCalendar>('/api/pro/calendar')
+}
+
+/**
+ * Starts the OAuth flow. The server answers with the Google consent URL to send the browser to,
+ * rather than redirecting, so the client keeps control of the navigation and the session cookie
+ * is never carried into a cross-origin redirect chain.
+ */
+export function startCalendarConnect() {
+  return apiFetch<{ authorizationUrl: string }>('/api/pro/calendar/connect')
+}
+
+export function disconnectCalendar() {
+  return apiFetch<ProCalendar>('/api/pro/calendar', { method: 'DELETE' })
 }

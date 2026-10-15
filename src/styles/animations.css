@@ -193,6 +193,40 @@
   opacity: 0.3;
 }
 
+/* Système - Tech.dc.html: both system screens sit on a faint 72px grid masked to a soft circle
+   so it never reaches the page edges, plus one large rose bloom drifting behind the message.
+   The mockup's own keyframes are `drift` (already defined above) and `pulsem`, reused here as
+   .animate-pulse-dot rather than the inline style the landing hero uses. */
+.system-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--color-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+  background-size: 72px 72px;
+  opacity: 0.45;
+  mask-image: radial-gradient(closest-side at 50% 45%, #000, transparent);
+  pointer-events: none;
+}
+.system-bloom {
+  position: absolute;
+  top: -260px;
+  left: 44%;
+  width: 820px;
+  height: 660px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-rose-500) 28%, transparent),
+    color-mix(in srgb, var(--color-coral-500) 8%, transparent) 55%,
+    transparent 75%
+  );
+  filter: blur(6px);
+  animation: drift 20s ease-in-out infinite;
+  pointer-events: none;
+}
+.animate-pulse-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
 /* Matches the mockup's own reduced-motion block exactly: cut the 3D relief, shorten the
    carousel — but keep the word rotation and fade (its own comment calls these "low risk"), and
    keep the category/business marquees running too: they're how the rest of that content is
@@ -203,4 +237,8 @@
   .carousel-slide { animation-duration: 30s; }
   .animate-gradient { animation: none; background-position: 35% 50%; }
   .aurora-conic { animation: none; }
+  /* The system screens are terminal states a user lands on unexpectedly; their decoration is
+     pure ambience, so it stops entirely rather than slowing down. */
+  .system-bloom { animation: none; }
+  .animate-pulse-dot { animation: none; }
 }

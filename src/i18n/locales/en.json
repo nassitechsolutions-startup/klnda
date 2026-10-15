@@ -601,8 +601,90 @@
     "navBiz": "Businesses",
     "navSubs": "Subscriptions",
     "navMod": "Moderation",
+    "navSet": "Settings",
     "changePwd": "Change my password",
     "logout": "Log out",
+    "settings": {
+      "title": "Settings",
+      "save": "Save settings",
+      "saving": "Saving…",
+      "reset": "Discard changes",
+      "unsaved": "Unsaved changes.",
+      "tabs": { "general": "General", "team": "Admin team", "messages": "Contact messages" },
+      "pricing": {
+        "title": "Pricing",
+        "hint": "Applied to the public site and the business area",
+        "comparison": "Yearly saves {{saved}} over twelve months, i.e. {{realPct}}% — the displayed discount is {{shownPct}}%.",
+        "fields": {
+          "priceMonthlyXaf": { "label": "Monthly price", "hint": "Billed every month, no commitment" },
+          "priceYearlyXaf": { "label": "Yearly price", "hint": "Billed once a year" },
+          "yearlyDiscountPct": { "label": "Yearly discount", "hint": "Shown as a badge on the yearly card" }
+        }
+      },
+      "trial": {
+        "title": "Trial period",
+        "length": "Length",
+        "unit": "Unit",
+        "units": { "days": "Days", "weeks": "Weeks", "months": "Months" },
+        "preview": "New businesses get {{length}} {{unit}} of free trial from the moment their file is approved."
+      },
+      "contact": {
+        "title": "Public contact details",
+        "hint": "Shown on the Contact page",
+        "fields": { "contactPhone": "Phone", "contactEmail": "Email", "contactAddress": "Address" }
+      },
+      "status": {
+        "title": "Platform status",
+        "modes": { "normal": "Normal", "maintenance": "Maintenance" },
+        "badgeNormal": "Site online",
+        "badgeMaintenance": "Site in maintenance",
+        "messageLabel": "Message shown to visitors",
+        "messagePlaceholder": "Explain the reason and the expected return time.",
+        "messageHint": "Visible to every visitor, clients and professionals alike, during maintenance.",
+        "etaLabel": "Back around",
+        "etaPlaceholder": "today 22:00",
+        "previewLabel": "Public page preview"
+      },
+      "team": {
+        "title": "Administrators",
+        "count": "{{count}} admins",
+        "add": "Add an admin",
+        "submit": "Create the admin account",
+        "creating": "Creating…",
+        "remove": "Remove {{name}}",
+        "lastLogin": "Last sign-in:",
+        "neverLoggedIn": "never signed in",
+        "codeHint": "Required for every admin account creation. Known to superadmins only.",
+        "roles": { "superadmin": "Superadmin", "admin": "Admin" },
+        "fields": { "name": "Name", "email": "Email", "code": "Superadmin code" },
+        "placeholders": { "name": "Marthe Eyenga", "email": "first@klnda.cm" },
+        "errors": {
+          "identity": "Enter the name and the email.",
+          "codeRequired": "Superadmin code required.",
+          "codeWrong": "Incorrect superadmin code."
+        }
+      },
+      "messages": {
+        "filterLabel": "Filter messages",
+        "filters": { "all": "All", "new": "Unread", "done": "Handled" },
+        "statuses": { "new": "New", "read": "Read", "done": "Handled" },
+        "back": "Back to messages",
+        "markRead": "Mark as read",
+        "markHandled": "Mark as handled",
+        "reply": "Reply by email",
+        "empty": {
+          "title": "No messages",
+          "body": "Messages sent from the public Contact page arrive here."
+        }
+      },
+      "toasts": {
+        "adminCreated": { "title": "Admin created.", "body": "An activation email has been sent to them." },
+        "adminRemoved": { "title": "Admin removed.", "body": "Their back-office access is revoked immediately." },
+        "messageUpdated": { "title": "Message updated.", "body": "The status is recorded in the log." },
+        "saveFailed": { "title": "Could not save.", "body": "The settings were not saved. Try again." },
+        "saved": { "title": "Settings saved.", "body": "The new values are live on the public side." }
+      }
+    },
     "unauthorized": "This page is for administrator accounts only.",
     "errors": { "generic": "Something went wrong. Please try again." },
     "businesses": {
@@ -814,7 +896,120 @@
     "navRequests": "Requests",
     "navServices": "Services",
     "navSchedule": "Schedule",
+    "navProfile": "Profile",
     "navSubscription": "My subscription",
+    "profile": {
+      "title": "Profile",
+      "edit": "Edit",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "uploading": "Uploading…",
+      "sections": { "info": "Business information" },
+      "fields": {
+        "name": "Business name",
+        "category": "Category",
+        "address": "Address",
+        "area": "Area / city",
+        "phone": "Phone",
+        "email": "Email"
+      },
+      "logo": {
+        "label": "Business logo",
+        "hint": "Square JPG or PNG, 500 × 500 px minimum, 2 MB max.",
+        "action": "Change logo"
+      },
+      "banner": {
+        "label": "Public page banner",
+        "ratio": "1600 × 500 px · 16:5",
+        "hint": "Landscape JPG or PNG, 1600 × 500 px recommended (16:5), 4 MB max. It is the first image your clients see on your page.",
+        "action": "Change banner"
+      },
+      "bookingLink": {
+        "title": "Booking link",
+        "hint": "Share this link on WhatsApp, Instagram or your flyers. Your clients see your real availability there.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "shareWhatsapp": "Share on WhatsApp",
+        "downloadQr": "Download QR",
+        "qrLabel": "Booking QR",
+        "qrAlt": "QR code pointing to {{url}}"
+      },
+      "verification": {
+        "title": "Verification status",
+        "reasonLabel": "Reason for rejection",
+        "resubmit": "Resend my file",
+        "resubmitting": "Sending…",
+        "documents": "View my documents",
+        "support": "Contact support",
+        "banner": "Your file is under review. Your listing is not visible in search yet.",
+        "bannerRejected": "Your file was not approved. Fix the point raised, then resend it.",
+        "bannerCta": "View status",
+        "states": {
+          "valide": {
+            "label": "Approved",
+            "body": "Your business is verified. Your listing is visible in search and accepts bookings."
+          },
+          "attente": {
+            "label": "Pending",
+            "body": "Your file is under review. An answer follows within 48 working hours. Your listing stays hidden until approval."
+          },
+          "rejete": {
+            "label": "Rejected",
+            "body": "Your file was not approved. Fix the point raised, then resend it — a new review starts automatically."
+          },
+          "suspendu": {
+            "label": "Suspended",
+            "body": "Your listing has been suspended and no longer accepts bookings. Contact support to find out what to do next."
+          }
+        }
+      },
+      "calendar": {
+        "title": "Google Calendar sync",
+        "account": "Linked account",
+        "connect": "Connect Google Calendar",
+        "reconnect": "Reconnect",
+        "disconnect": "Disconnect",
+        "disconnectNotice": "On disconnecting, events already sent stay in your Google calendar. Your appointments stay in klnda.",
+        "states": {
+          "off": {
+            "title": "No calendar connected",
+            "body": "Sync your confirmed appointments to avoid double bookings."
+          },
+          "on": {
+            "title": "Connected",
+            "body": "Your confirmed appointments go to this calendar, and events in this calendar block your slots."
+          },
+          "error": {
+            "title": "Sync interrupted — reconnect your account.",
+            "body": "Your clients can still book: only the copy to Google is paused."
+          }
+        }
+      },
+      "publicNotice": "This information shows on your public page and in search results.",
+      "imageErrors": {
+        "type": "Unsupported format: pick a JPG or PNG file.",
+        "size": "File too large: shrink it before uploading.",
+        "dimensions": "Image too small: meet the minimum dimensions shown.",
+        "ratio": "Wrong proportions: match the format shown.",
+        "unreadable": "Unreadable image: the file may be corrupt."
+      },
+      "errors": {
+        "required": "This field is required.",
+        "email": { "required": "Enter an email address.", "invalid": "Invalid email address." }
+      },
+      "toasts": {
+        "copied": { "title": "Link copied.", "body": "Paste it into your Instagram bio or your WhatsApp messages." },
+        "qr": { "title": "QR code downloaded.", "body": "PNG format, ready to print." },
+        "resubmitted": { "title": "File resent — review in progress.", "body": "An answer follows within 48 working hours." },
+        "calendarOn": { "title": "Google Calendar connected.", "body": "Your confirmed appointments are added to it automatically." },
+        "calendarOff": { "title": "Google Calendar disconnected.", "body": "Your appointments stay in klnda." },
+        "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
+        "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
+        "banner": { "title": "Banner updated.", "body": "Published on your booking page." },
+        "readOnly": { "title": "Not possible in read-only mode." }
+      }
+    },
     "helpLink": "Business help",
     "logout": "Log out",
     "title": "Requests",
@@ -1026,6 +1221,22 @@
         "receiptDownloaded": { "title": "Receipt downloaded.", "body": "Your payment details." },
         "receiptUnavailable": { "title": "No receipt available.", "body": "This payment failed: no amount was charged." }
       }
+    }
+  },
+  "system": {
+    "home": "Back to home",
+    "help": "Help centre",
+    "maintenance": {
+      "badge": "Maintenance in progress",
+      "title": "We will be back very soon.",
+      "etaLabel": "Back around",
+      "defaultMessage": "klnda is down for an update to our booking servers. Appointments you have already confirmed are kept — nothing is lost."
+    },
+    "notFound": {
+      "badge": "Error 404",
+      "title": "This page does not exist.",
+      "body": "The link may be incomplete, or the page has moved. Head back home to find businesses near you.",
+      "reference": "Reference: 404 · {{path}}"
     }
   }
 }

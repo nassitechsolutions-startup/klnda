@@ -18,6 +18,7 @@ const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
   { to: '/admin/entreprises', icon: 'building-2', labelKey: 'admin.navBiz' },
   { to: '/admin/abonnements', icon: 'credit-card', labelKey: 'admin.navSubs' },
   { to: '/admin/moderation', icon: 'shield-alert', labelKey: 'admin.navMod' },
+  { to: '/admin/parametres', icon: 'sliders-horizontal', labelKey: 'admin.navSet' },
 ]
 
 export function AdminLayout({ children }: { children: ReactNode }) {

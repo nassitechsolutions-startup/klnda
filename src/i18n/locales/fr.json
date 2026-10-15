@@ -607,8 +607,90 @@
     "navBiz": "Entreprises",
     "navSubs": "Abonnements",
     "navMod": "Modération",
+    "navSet": "Paramètres",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
+    "settings": {
+      "title": "Paramètres",
+      "save": "Enregistrer les paramètres",
+      "saving": "Enregistrement…",
+      "reset": "Annuler les modifications",
+      "unsaved": "Modifications non enregistrées.",
+      "tabs": { "general": "Général", "team": "Équipe Admin", "messages": "Messages Contact" },
+      "pricing": {
+        "title": "Tarifs",
+        "hint": "Appliqué à la page publique et à l'espace pro",
+        "comparison": "L'annuel économise {{saved}} sur douze mois, soit {{realPct}} % — la réduction affichée est de {{shownPct}} %.",
+        "fields": {
+          "priceMonthlyXaf": { "label": "Prix mensuel", "hint": "Facturé chaque mois, sans engagement" },
+          "priceYearlyXaf": { "label": "Prix annuel", "hint": "Facturé une fois par an" },
+          "yearlyDiscountPct": { "label": "Réduction annuelle", "hint": "Affichée en badge sur la carte annuelle" }
+        }
+      },
+      "trial": {
+        "title": "Période d'essai",
+        "length": "Durée",
+        "unit": "Unité",
+        "units": { "days": "Jours", "weeks": "Semaines", "months": "Mois" },
+        "preview": "Les nouvelles entreprises disposent de {{length}} {{unit}} d'essai gratuit à compter de la validation de leur dossier."
+      },
+      "contact": {
+        "title": "Infos de contact publiques",
+        "hint": "Affiché sur la page Contact",
+        "fields": { "contactPhone": "Téléphone", "contactEmail": "E-mail", "contactAddress": "Adresse" }
+      },
+      "status": {
+        "title": "Statut de la plateforme",
+        "modes": { "normal": "Normal", "maintenance": "Maintenance" },
+        "badgeNormal": "Site en ligne",
+        "badgeMaintenance": "Site en maintenance",
+        "messageLabel": "Message affiché aux visiteurs",
+        "messagePlaceholder": "Expliquez la raison et l'heure de retour prévue.",
+        "messageHint": "Visible par tous les visiteurs, clients comme professionnels, pendant la maintenance.",
+        "etaLabel": "Retour prévu",
+        "etaPlaceholder": "aujourd'hui 22:00",
+        "previewLabel": "Aperçu de la page publique"
+      },
+      "team": {
+        "title": "Administrateurs",
+        "count": "{{count}} admins",
+        "add": "Ajouter un admin",
+        "submit": "Créer le compte admin",
+        "creating": "Création…",
+        "remove": "Retirer {{name}}",
+        "lastLogin": "Dernière connexion :",
+        "neverLoggedIn": "jamais connecté",
+        "codeHint": "Requis pour toute création de compte admin. Connu des superadmins uniquement.",
+        "roles": { "superadmin": "Superadmin", "admin": "Admin" },
+        "fields": { "name": "Nom", "email": "E-mail", "code": "Code superadmin" },
+        "placeholders": { "name": "Marthe Eyenga", "email": "prenom@klnda.cm" },
+        "errors": {
+          "identity": "Renseignez le nom et l'e-mail.",
+          "codeRequired": "Code superadmin requis.",
+          "codeWrong": "Code superadmin incorrect."
+        }
+      },
+      "messages": {
+        "filterLabel": "Filtrer les messages",
+        "filters": { "all": "Tous", "new": "Non lus", "done": "Traités" },
+        "statuses": { "new": "Nouveau", "read": "Lu", "done": "Traité" },
+        "back": "Retour aux messages",
+        "markRead": "Marquer comme lu",
+        "markHandled": "Marquer comme traité",
+        "reply": "Répondre par e-mail",
+        "empty": {
+          "title": "Aucun message",
+          "body": "Les messages envoyés depuis la page Contact publique arrivent ici."
+        }
+      },
+      "toasts": {
+        "adminCreated": { "title": "Admin créé.", "body": "Un e-mail d'activation lui a été envoyé." },
+        "adminRemoved": { "title": "Admin retiré.", "body": "Son accès au back-office est révoqué immédiatement." },
+        "messageUpdated": { "title": "Message mis à jour.", "body": "Le statut est enregistré dans le journal." },
+        "saveFailed": { "title": "Enregistrement impossible.", "body": "Les paramètres n'ont pas été enregistrés. Réessayez." },
+        "saved": { "title": "Paramètres enregistrés.", "body": "Les nouvelles valeurs sont appliquées côté public." }
+      }
+    },
     "unauthorized": "Cette page est réservée aux comptes administrateurs.",
     "errors": { "generic": "Une erreur est survenue. Réessayez." },
     "businesses": {
@@ -820,7 +902,120 @@
     "navRequests": "Demandes",
     "navServices": "Services",
     "navSchedule": "Planning",
+    "navProfile": "Profil",
     "navSubscription": "Mon abonnement",
+    "profile": {
+      "title": "Profil",
+      "edit": "Modifier",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "uploading": "Envoi…",
+      "sections": { "info": "Informations entreprise" },
+      "fields": {
+        "name": "Nom de l'entreprise",
+        "category": "Catégorie",
+        "address": "Adresse",
+        "area": "Quartier / ville",
+        "phone": "Téléphone",
+        "email": "Email"
+      },
+      "logo": {
+        "label": "Logo de l'entreprise",
+        "hint": "JPG ou PNG carré, 500 × 500 px minimum, 2 Mo max.",
+        "action": "Changer le logo"
+      },
+      "banner": {
+        "label": "Bannière de la page publique",
+        "ratio": "1600 × 500 px · 16:5",
+        "hint": "JPG ou PNG paysage, 1600 × 500 px recommandé (16:5), 4 Mo max. C'est la première image que vos clients voient sur votre page.",
+        "action": "Changer la bannière"
+      },
+      "bookingLink": {
+        "title": "Lien de réservation",
+        "hint": "Partagez ce lien sur WhatsApp, Instagram ou vos flyers. Vos clients y voient vos créneaux réels.",
+        "copy": "Copier",
+        "copied": "Copié",
+        "shareWhatsapp": "Partager sur WhatsApp",
+        "downloadQr": "Télécharger le QR",
+        "qrLabel": "QR de réservation",
+        "qrAlt": "QR code menant à {{url}}"
+      },
+      "verification": {
+        "title": "Statut de vérification",
+        "reasonLabel": "Motif du rejet",
+        "resubmit": "Renvoyer mon dossier",
+        "resubmitting": "Envoi…",
+        "documents": "Voir mes justificatifs",
+        "support": "Contacter le support",
+        "banner": "Votre dossier est en cours d'examen. Votre fiche n'est pas encore visible dans les recherches.",
+        "bannerRejected": "Votre dossier n'a pas été validé. Corrigez le point signalé puis renvoyez-le.",
+        "bannerCta": "Voir le statut",
+        "states": {
+          "valide": {
+            "label": "Validé",
+            "body": "Votre entreprise est vérifiée. Votre fiche est visible dans les recherches et accepte les réservations."
+          },
+          "attente": {
+            "label": "En attente",
+            "body": "Votre dossier est en cours d'examen. Réponse sous 48 heures ouvrées. Votre fiche reste invisible jusqu'à la validation."
+          },
+          "rejete": {
+            "label": "Rejeté",
+            "body": "Votre dossier n'a pas été validé. Corrigez le point signalé puis renvoyez-le — un nouvel examen est lancé automatiquement."
+          },
+          "suspendu": {
+            "label": "Suspendu",
+            "body": "Votre fiche a été suspendue et n'accepte plus de réservations. Contactez le support pour connaître la marche à suivre."
+          }
+        }
+      },
+      "calendar": {
+        "title": "Synchronisation Google Calendar",
+        "account": "Compte lié",
+        "connect": "Connecter Google Calendar",
+        "reconnect": "Reconnecter",
+        "disconnect": "Déconnecter",
+        "disconnectNotice": "À la déconnexion, les événements déjà envoyés restent dans votre agenda Google. Vos rendez-vous restent dans klnda.",
+        "states": {
+          "off": {
+            "title": "Aucun agenda connecté",
+            "body": "Synchronisez vos rendez-vous confirmés pour éviter les doubles réservations."
+          },
+          "on": {
+            "title": "Connecté",
+            "body": "Vos rendez-vous confirmés partent vers cet agenda, et les événements de cet agenda bloquent vos créneaux."
+          },
+          "error": {
+            "title": "Synchronisation interrompue — reconnectez votre compte.",
+            "body": "Vos clients peuvent toujours réserver : seule la copie vers Google est en pause."
+          }
+        }
+      },
+      "publicNotice": "Ces informations sont visibles sur votre page publique et dans les résultats de recherche.",
+      "imageErrors": {
+        "type": "Format non accepté : choisissez un fichier JPG ou PNG.",
+        "size": "Fichier trop lourd : réduisez-le avant de l'envoyer.",
+        "dimensions": "Image trop petite : respectez les dimensions minimales indiquées.",
+        "ratio": "Proportions incorrectes : respectez le format indiqué.",
+        "unreadable": "Image illisible : le fichier est peut-être corrompu."
+      },
+      "errors": {
+        "required": "Ce champ est obligatoire.",
+        "email": { "required": "Indiquez une adresse e-mail.", "invalid": "Adresse e-mail invalide." }
+      },
+      "toasts": {
+        "copied": { "title": "Lien copié.", "body": "Collez-le dans votre bio Instagram ou vos messages WhatsApp." },
+        "qr": { "title": "QR code téléchargé.", "body": "Format PNG, prêt pour l'impression." },
+        "resubmitted": { "title": "Dossier renvoyé — examen en cours.", "body": "Réponse sous 48 heures ouvrées." },
+        "calendarOn": { "title": "Google Calendar connecté.", "body": "Vos RDV confirmés y sont ajoutés automatiquement." },
+        "calendarOff": { "title": "Google Calendar déconnecté.", "body": "Vos rendez-vous restent dans klnda." },
+        "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
+        "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
+        "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },
+        "readOnly": { "title": "Action impossible en lecture seule." }
+      }
+    },
     "helpLink": "Aide entreprises",
     "logout": "Déconnexion",
     "title": "Demandes",
@@ -1041,6 +1236,22 @@
         "receiptDownloaded": { "title": "Reçu téléchargé.", "body": "Détails de votre règlement." },
         "receiptUnavailable": { "title": "Aucun reçu disponible.", "body": "Ce règlement a échoué : aucun montant n'a été prélevé." }
       }
+    }
+  },
+  "system": {
+    "home": "Retour à l'accueil",
+    "help": "Centre d'aide",
+    "maintenance": {
+      "badge": "Maintenance en cours",
+      "title": "Nous revenons très vite.",
+      "etaLabel": "Retour prévu",
+      "defaultMessage": "klnda est en maintenance le temps d'une mise à jour de nos serveurs de réservation. Vos rendez-vous déjà confirmés sont conservés — rien n'est perdu."
+    },
+    "notFound": {
+      "badge": "Erreur 404",
+      "title": "Cette page n'existe pas.",
+      "body": "Le lien est peut-être incomplet, ou la page a été déplacée. Revenez à l'accueil pour retrouver les entreprises proches de vous.",
+      "reference": "Référence : 404 · {{path}}"
     }
   }
 }
