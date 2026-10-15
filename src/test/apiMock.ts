@@ -10,6 +10,7 @@
  * copies are left alone rather than migrated in a feature change.
  */
 import { vi } from 'vitest'
+import type { PublicSettings } from '@/lib/settingsApi'
 
 export interface MockRequest {
   search: string
@@ -43,11 +44,11 @@ export function mockApi(handlers: Record<string, MockRouteHandler>) {
 }
 
 /** The shape of GET /api/settings/public, with the values the back-office ships by default. */
-export const DEFAULT_PUBLIC_SETTINGS = {
+export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   pricing: { monthlyXaf: 5000, yearlyXaf: 50000, yearlyDiscountPct: 17 },
-  trial: { length: 14, unit: 'days' as const },
+  trial: { length: 14, unit: 'days' },
   contact: { phone: '+237 6 55 41 20 08', email: 'bonjour@klnda.cm', address: 'Rue Njo-Njo, Bonapriso, Douala' },
-  platformStatus: 'normal' as const,
+  platformStatus: 'normal',
   maintenanceMessage: null,
   maintenanceEta: null,
 }
