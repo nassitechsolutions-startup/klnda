@@ -38,6 +38,9 @@ export const Errors = {
   notFound: () => new ApiError(404, 'NOT_FOUND'),
   /** The public contact form has a per-IP ceiling (§14.1); this is it being hit. */
   contactRateLimited: () => new ApiError(429, 'CONTACT_RATE_LIMITED'),
+  /** An upload exceeded its per-asset ceiling (§9.1). 413 rather than 400: the request was
+   *  well-formed, it was simply too big. */
+  fileTooLarge: () => new ApiError(413, 'FILE_TOO_LARGE', { field: 'file' }),
   /** The Mobile Money integration is not available in this environment (§10.5). */
   paymentsUnavailable: () => new ApiError(503, 'PAYMENTS_UNAVAILABLE'),
 }

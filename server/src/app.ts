@@ -1,4 +1,5 @@
 import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
 import cors from '@fastify/cors'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
@@ -6,6 +7,7 @@ import type { Queryable } from './db.js'
 import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
+import { DataUrlImageStore, type ImageStore } from './lib/imageStore.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminAccountRoutes } from './routes/adminAccounts.js'
@@ -18,7 +20,9 @@ import { businessRoutes } from './routes/businesses.js'
 import { meRoutes } from './routes/me.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
+import { proProfileRoutes } from './routes/proProfile.js'
 import { proSubscriptionRoutes } from './routes/proSubscription.js'
+import { proVerificationRoutes } from './routes/proVerification.js'
 import { adminContactRoutes, publicContactRoutes } from './routes/contactMessages.js'
 import { searchRoutes } from './routes/search.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
@@ -33,6 +37,8 @@ export interface BuildAppOptions {
   db: Queryable
   otpProvider: OtpProvider
   emailProvider: EmailProvider
+  /** Defaults to the data-URL stopgap; swapped for the S3/R2 store when that lands. */
+  imageStore?: ImageStore
 }
 
 // Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
@@ -40,11 +46,14 @@ export interface BuildAppOptions {
 // that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
 const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 
-export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): FastifyInstance {
+export function buildApp({ db, otpProvider, emailProvider, imageStore = new DataUrlImageStore() }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
 
   app.register(cors, { origin: env.corsOrigin, credentials: true })
   app.register(cookie, { secret: env.cookieSecret })
+  // Business logo and banner uploads. The per-file ceiling is enforced per route from
+  // IMAGE_LIMITS; this is the outer bound so a malformed stream cannot stream forever.
+  app.register(multipart, { limits: { files: 1, fileSize: 8 * 1024 * 1024 } })
 
   app.get('/health', async () => ({ status: 'ok' }))
   // Unauthenticated: prices, trial, public contact details and the platform status (§16).
@@ -56,6 +65,8 @@ export function buildApp({ db, otpProvider, emailProvider }: BuildAppOptions): F
   app.register(meRoutes, { prefix: '/api/me', db })
   app.register(appointmentRoutes, { prefix: '/api/appointments', db })
   app.register(proRoutes, { prefix: '/api/pro', db })
+  app.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
+  app.register(proVerificationRoutes, { prefix: '/api/pro', db })
   app.register(proSubscriptionRoutes, { prefix: '/api/pro', db })
   app.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
   app.register(adminRoutes, { prefix: '/api/admin', db })
