@@ -840,6 +840,35 @@
         "qrLabel": "Booking QR",
         "qrAlt": "QR code pointing to {{url}}"
       },
+      "verification": {
+        "title": "Verification status",
+        "reasonLabel": "Reason for rejection",
+        "resubmit": "Resend my file",
+        "resubmitting": "Sending…",
+        "documents": "View my documents",
+        "support": "Contact support",
+        "banner": "Your file is under review. Your listing is not visible in search yet.",
+        "bannerRejected": "Your file was not approved. Fix the point raised, then resend it.",
+        "bannerCta": "View status",
+        "states": {
+          "valide": {
+            "label": "Approved",
+            "body": "Your business is verified. Your listing is visible in search and accepts bookings."
+          },
+          "attente": {
+            "label": "Pending",
+            "body": "Your file is under review. An answer follows within 48 working hours. Your listing stays hidden until approval."
+          },
+          "rejete": {
+            "label": "Rejected",
+            "body": "Your file was not approved. Fix the point raised, then resend it — a new review starts automatically."
+          },
+          "suspendu": {
+            "label": "Suspended",
+            "body": "Your listing has been suspended and no longer accepts bookings. Contact support to find out what to do next."
+          }
+        }
+      },
       "publicNotice": "This information shows on your public page and in search results.",
       "imageErrors": {
         "type": "Unsupported format: pick a JPG or PNG file.",
@@ -855,6 +884,7 @@
       "toasts": {
         "copied": { "title": "Link copied.", "body": "Paste it into your Instagram bio or your WhatsApp messages." },
         "qr": { "title": "QR code downloaded.", "body": "PNG format, ready to print." },
+        "resubmitted": { "title": "File resent — review in progress.", "body": "An answer follows within 48 working hours." },
         "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
         "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
         "banner": { "title": "Banner updated.", "body": "Published on your booking page." },

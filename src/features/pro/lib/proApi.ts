@@ -325,3 +325,35 @@ export interface ProBookingLink {
 export function getBookingLink() {
   return apiFetch<ProBookingLink>('/api/pro/booking-link')
 }
+
+// --- KYC verification (spec §9.3, §16 GET /api/pro/verification) --------------------------------
+
+/**
+ * The business-facing subset of `businesses.kyc_status`. `BANNI` is absent on purpose: a banned
+ * account has no espace pro at all (§9.7), so it can never reach this endpoint.
+ */
+export type ProVerificationStatus = 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU'
+
+export interface ProVerificationDocument {
+  kind: 'RCCM' | 'NIU'
+  filename: string
+  /** Short-lived signed URL; never a permanent public link (§9.4, ASVS L3 V14). */
+  url: string
+}
+
+export interface ProVerification {
+  status: ProVerificationStatus
+  /** Set only on REJETE and SUSPENDU — the motive an admin had to supply (§9.4). */
+  reason: string | null
+  /** Pre-formatted date for the status line, e.g. "12 juin 2026". */
+  statusDate: string | null
+  documents: ProVerificationDocument[]
+}
+
+export function getVerification() {
+  return apiFetch<ProVerification>('/api/pro/verification')
+}
+
+export function resubmitVerification() {
+  return apiFetch<ProVerification>('/api/pro/verification/resubmit', { method: 'POST' })
+}
