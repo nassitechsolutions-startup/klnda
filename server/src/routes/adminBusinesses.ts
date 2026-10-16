@@ -2,6 +2,13 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { notifyAppointmentCancelledByBusiness } from '../lib/notifications/appointmentNotices.js'
+import {
+  notifyBusinessBanned,
+  notifyBusinessSuspended,
+  notifyKycApproved,
+  notifyKycRejected,
+} from '../lib/notifications/businessNotices.js'
 import { ensureTrialSubscription } from '../lib/subscriptions.js'
 import { rejectBusinessBodySchema, suspendBusinessBodySchema } from '../lib/validation.js'
 
@@ -188,6 +195,9 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     await ensureTrialSubscription(db, business.id)
     await logModerationAction(db, admin.id, 'validate', business.id, business.legal_name, 'RCCM et NIU conformes.')
 
+    // §15: the owner is told the trial has started and the page can be published (§10.2).
+    await notifyKycApproved(db, business.id, request.log)
+
     reply.send({ id: business.id, kycStatus: 'VALIDE' })
   })
 
@@ -210,6 +220,15 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
       [admin.id, body.reason.trim(), business.id],
     )
     await logModerationAction(db, admin.id, 'reject', business.id, business.legal_name, body.reason.trim())
+
+    // §15/§9.4: the reason is mandatory precisely so the owner knows what to fix before
+    // resubmitting, so it travels with the notice. Keyed on the submission number, since §9.3
+    // allows a resubmission and each round deserves its own message.
+    const submission = await db.query<{ submission_no: number }>(
+      'SELECT max(submission_no) AS submission_no FROM kyc_documents WHERE business_id = $1 AND superseded_at IS NULL',
+      [business.id],
+    )
+    await notifyKycRejected(db, business.id, body.reason.trim(), submission.rows[0]?.submission_no ?? 1, request.log)
 
     reply.send({ id: business.id, kycStatus: 'REJETE' })
   })
@@ -236,6 +255,10 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
       [admin.id, body.reason.trim(), suspendedUntil, business.id],
     )
     await logModerationAction(db, admin.id, 'suspend', business.id, business.legal_name, body.reason.trim(), { duration: body.duration })
+
+    // §15: reason and duration both, which §9.4 requires. A null `suspendedUntil` is
+    // "jusqu'à révision" and the template renders that differently from a dated suspension.
+    await notifyBusinessSuspended(db, business.id, body.reason.trim(), suspendedUntil, request.log)
 
     reply.send({ id: business.id, kycStatus: 'SUSPENDU' })
   })
@@ -265,17 +288,30 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
        WHERE id = $2`,
       [admin.id, business.id],
     )
-    await db.query(
+    const cancelled = await db.query<{ id: string }>(
       `WITH cancelled AS (
          UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'admin'
          WHERE business_id = $1 AND status IN ('EN_ATTENTE','CONFIRME','MODIFIE') AND starts_at > now()
          RETURNING id
+       ), logged AS (
+         INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, to_status, reason)
+         SELECT id, 'admin', $2, 'ANNULE', 'Entreprise bannie' FROM cancelled
+         RETURNING appointment_id
        )
-       INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, to_status, reason)
-       SELECT id, 'admin', $2, 'ANNULE', 'Entreprise bannie' FROM cancelled`,
+       SELECT appointment_id AS id FROM logged`,
       [business.id, admin.id],
     )
     await logModerationAction(db, admin.id, 'ban', business.id, business.legal_name, null)
+
+    // §15: the owner learns the ban is final (§9.6).
+    await notifyBusinessBanned(db, business.id, 'Entreprise bannie', request.log)
+
+    // §9.6 #1: every client holding an upcoming appointment was expecting to turn up, and the ban
+    // just cancelled it. Sequential rather than concurrent: this is a handful of rows at most, and
+    // one failure must not take the others down — each notice swallows its own error.
+    for (const appointment of cancelled.rows) {
+      await notifyAppointmentCancelledByBusiness(db, appointment.id, 'Entreprise bannie', request.log)
+    }
 
     reply.send({ id: business.id, kycStatus: 'BANNI' })
   })

@@ -3,6 +3,11 @@ import type { Queryable } from '../db.js'
 import { minutesToTime, timeToMinutes } from '../lib/availability.js'
 import { computeAvailabilityDays, isSlotStillAvailable } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
+import {
+  notifyAppointmentConfirmed,
+  notifyAppointmentDeclined,
+  notifyAppointmentProposed,
+} from '../lib/notifications/appointmentNotices.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requirePro as requireProBase, requireWritable } from '../lib/proAuth.js'
 import {
@@ -509,6 +514,11 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
        VALUES ($1, 'business', $2, 'EN_ATTENTE', 'CONFIRME', '{}')`,
       [appointment.id, user.id],
     )
+
+    // §15: the client is told, and the message carries the address — they are about to travel to
+    // it. Queued after the status is written, and never allowed to fail the confirmation itself.
+    await notifyAppointmentConfirmed(db, appointment.id, request.log)
+
     reply.send({ id: appointment.id, status: 'CONFIRME' })
   })
 
@@ -534,6 +544,10 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
          VALUES ($1, 'business', $2, 'EN_ATTENTE', 'REFUSE', $3, '{}')`,
         [appointment.id, user.id, body.reason.trim()],
       )
+      // §15/§7.4: the reason the business typed travels with the refusal. A silent decline is
+      // exactly what that section exists to prevent.
+      await notifyAppointmentDeclined(db, appointment.id, request.log)
+
       reply.send({ id: appointment.id, status: 'REFUSE' })
     },
   )
@@ -588,6 +602,9 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
          VALUES ($1, 'business', $2, 'EN_ATTENTE', 'MODIFIE', $3)`,
         [appointment.id, user.id, JSON.stringify({ proposedStartsAt: startsAt.toISOString() })],
       )
+      // §15: the client is asked to accept the new slot, so the notice quotes it.
+      await notifyAppointmentProposed(db, appointment.id, request.log)
+
       reply.send({ id: appointment.id, status: 'MODIFIE', startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })
     },
   )

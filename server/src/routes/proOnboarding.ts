@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { loadOwnedBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
+import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requireSessionUser } from '../lib/sessions.js'
 import { onboardingDraftBodySchema, onboardingSubmitBodySchema, validateEmailField } from '../lib/validation.js'
 import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles.js'
@@ -247,6 +248,11 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     // The draft has served its purpose. Leaving it would keep a second copy of both KYC
     // documents for a dossier already under review, and the owner can no longer reach it anyway.
     await db.query('DELETE FROM onboarding_drafts WHERE owner_user_id = $1', [user.id])
+
+    // §15/§9.0: the acknowledgement that makes the "réponse sous 48 heures ouvrées" promise
+    // somewhere the owner can find it again after closing the confirmation screen. First
+    // submission, hence submission_no 1.
+    await notifyKycSubmitted(db, businessId, 1, request.log)
 
     reply.code(201).send({ id: businessId, slug, publicRef })
   })

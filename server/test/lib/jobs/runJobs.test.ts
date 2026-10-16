@@ -404,3 +404,43 @@ describe('runScheduledJobs', () => {
     expect((await notificationsFor(appointmentId)).every((n) => n.status === 'cancelled')).toBe(true)
   })
 })
+
+describe('reminder content (§15)', () => {
+  // The reminders were queued with an empty payload, so a template rendering one had nothing to
+  // say beyond "you have an appointment" — the single thing the client already knows. §15 asks the
+  // H-2 reminder for the time, the service and the business.
+  it('carries the time, the service and the business', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+
+    await queueAppointmentReminders(testDb())
+
+    const notices = await testDb().query<{ payload: Record<string, unknown> }>(
+      "SELECT payload FROM notifications WHERE appointment_id = $1 AND template_key = 'appt_reminder_h2'",
+      [appointmentId],
+    )
+    const payload = notices.rows[0]?.payload ?? {}
+    expect(payload.serviceName).toBeTruthy()
+    expect(payload.businessName).toBeTruthy()
+    expect(payload.slot).toBeTruthy()
+    // The confirmation carries the address and so does the reminder: the client is travelling to it.
+    expect(payload.businessAddress).toBeTruthy()
+  })
+
+  // Rendered in the business's own timezone. An instant formatted in the server's zone would tell
+  // a client in Douala that their 9am appointment is at 8am.
+  it('renders the slot in the business timezone', async () => {
+    const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
+    await testDb().query("UPDATE businesses SET timezone = 'Africa/Douala' WHERE id = (SELECT business_id FROM appointments WHERE id = $1)", [
+      appointmentId,
+    ])
+
+    await queueAppointmentReminders(testDb())
+
+    const notices = await testDb().query<{ payload: Record<string, unknown> }>(
+      "SELECT payload FROM notifications WHERE appointment_id = $1 AND template_key = 'appt_reminder_24h'",
+      [appointmentId],
+    )
+    // A formatted string rather than an ISO instant: the template inserts it as-is.
+    expect(String(notices.rows[0]?.payload.slot)).not.toMatch(/T\d{2}:/)
+  })
+})
