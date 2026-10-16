@@ -3,6 +3,11 @@ import type { Queryable } from '../db.js'
 import { timeToMinutes } from '../lib/availability.js'
 import { isBookable, isSlotStillAvailable, loadActiveService, loadVisibleBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
+import {
+  notifyAppointmentCancelledByClient,
+  notifyAppointmentRequested,
+  notifyAppointmentRescheduleRequested,
+} from '../lib/notifications/appointmentNotices.js'
 import { isExclusionViolation } from '../lib/pgErrors.js'
 import { requireSessionUser } from '../lib/sessions.js'
 import { isValidDateKey, localPartsToUtc, offsetMinutesForTimezone } from '../lib/timezone.js'
@@ -105,6 +110,10 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
       [appointmentId, user.id],
     )
 
+    // §15: the business gets the actionable notice (who, what, when) because it has a decision to
+    // make; the client gets an acknowledgement so the wait is explained rather than worrying.
+    await notifyAppointmentRequested(db, appointmentId, request.log)
+
     reply.code(201).send({
       id: appointmentId,
       publicRef,
@@ -137,6 +146,11 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
        VALUES ($1, 'client', $2, $3, 'ANNULE', '{}')`,
       [appointment.id, user.id, appointment.status],
     )
+
+    // §15: the business learns its slot is free again. Queued before the reminders are cancelled
+    // below so the two cannot interleave into "reminder sent for a cancelled appointment".
+    await notifyAppointmentCancelledByClient(db, appointment.id, request.log)
+
     reply.send({ id: appointment.id, status: 'ANNULE' })
   })
 
@@ -176,6 +190,11 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
        VALUES ($1, 'client', $2, NULL, NULL, '{"kind":"reschedule_requested"}')`,
       [appointment.id, user.id],
     )
+
+    // §15: this endpoint changes no status, so the notice is the entire point of it — without it
+    // the request is recorded and nobody ever hears about it.
+    await notifyAppointmentRescheduleRequested(db, appointment.id, request.log)
+
     reply.send({ id: appointment.id, status: appointment.status })
   })
 }

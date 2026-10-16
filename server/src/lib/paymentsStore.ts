@@ -13,6 +13,7 @@
  */
 import type { Queryable } from '../db.js'
 import { normalizeFailureCode, outcomeOfFailure, outcomeOfSuccess, receiptUrlFor, type PaymentStatus, type SubscriptionStatus } from './payments.js'
+import { notifyPaymentFailed, notifyPaymentReceipt } from './notifications/businessNotices.js'
 
 export interface SettleablePayment {
   id: string
@@ -55,6 +56,11 @@ export async function loadSettleablePayment(
   return result.rows[0] ?? null
 }
 
+/** Optional, so a test can settle a payment without reaching the notification matrix. */
+interface NoticeLogger {
+  warn: (details: Record<string, unknown>, message: string) => void
+}
+
 export interface SuccessDetails {
   msisdn?: string | null
   providerRef?: string | null
@@ -69,7 +75,12 @@ export interface SuccessDetails {
  * Returns false when the row was no longer PENDING, which is how the caller learns it lost the
  * race to the other settler and should report "already settled" rather than success.
  */
-export async function applyPaymentSuccess(db: Queryable, payment: SettleablePayment, details: SuccessDetails = {}): Promise<boolean> {
+export async function applyPaymentSuccess(
+  db: Queryable,
+  payment: SettleablePayment,
+  details: SuccessDetails = {},
+  logger?: NoticeLogger,
+): Promise<boolean> {
   // A 'trial' plan has no monthly/yearly period to buy, which can only mean the plan was not set
   // before the collection. Defaulting to monthly is the conservative reading: it grants the
   // shorter period, so a mistake here under-credits rather than giving away a year.
@@ -106,6 +117,19 @@ export async function applyPaymentSuccess(db: Queryable, payment: SettleablePaym
       payment.subscription_id,
     ],
   )
+
+  // §15: the receipt. Queued here rather than in the webhook so the reconciliation job sends it
+  // too — otherwise a payment settled by the job would silently have no receipt e-mail. Keyed on
+  // the payment, so whichever settler wins the race, exactly one goes out.
+  const periodLabelRow = await db.query<{ period_label: string }>('SELECT period_label FROM payments WHERE id = $1', [payment.id])
+  await notifyPaymentReceipt(
+    db,
+    payment.business_id,
+    payment.id,
+    { amountXaf: payment.amount_xaf, periodLabel: periodLabelRow.rows[0]?.period_label ?? '' },
+    logger,
+  )
+
   return true
 }
 
@@ -118,6 +142,7 @@ export async function applyPaymentFailure(
   db: Queryable,
   payment: SettleablePayment,
   failure: { code?: string | null; message?: string | null; msisdn?: string | null },
+  logger?: NoticeLogger,
 ): Promise<boolean> {
   const updated = await db.query(
     `UPDATE payments
@@ -145,5 +170,17 @@ export async function applyPaymentFailure(
       WHERE id = $4`,
     [outcome.status, outcome.failedAttempts, outcome.pastDueSince ? outcome.pastDueSince.toISOString().slice(0, 10) : null, subscription.id],
   )
+
+  // §15: SMS *and* e-mail, because a missed payment costs the business its visibility. Sent on
+  // every failed attempt, not only the second: §10.5's own message warns after two, but the
+  // business has to know about the first one to act before then.
+  await notifyPaymentFailed(
+    db,
+    payment.business_id,
+    payment.id,
+    { amountXaf: payment.amount_xaf, failureCode: failure.code ?? null },
+    logger,
+  )
+
   return true
 }

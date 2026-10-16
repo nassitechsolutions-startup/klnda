@@ -1,6 +1,7 @@
 import type { Queryable } from '../../db.js'
 import type { EmailProvider } from '../email.js'
 import type { MboaSmsClient } from '../providers/mboaSms.js'
+import { smsCopyFor } from './smsCopy.js'
 import { MessagingError } from '../providers/types.js'
 import type { ZinduaClient } from '../providers/zindua.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from './matrix.js'
@@ -115,8 +116,19 @@ async function deliver(deps: WorkerDeps, notification: DueNotification): Promise
  * `appt_reminder_h2` is a visible bug, where a silently empty message is not.
  */
 export function smsBody(notification: DueNotification, variables: Record<string, string>): string {
+  // An explicit smsText wins: a caller that composed its own wording meant it.
   const text = variables.smsText
-  return text && text.trim().length > 0 ? text : notification.template_key
+  if (text && text.trim().length > 0) return text
+
+  // Otherwise the wording comes from lib/notifications/smsCopy.ts, composed from this row's own
+  // payload. Composing at delivery rather than at enqueue keeps the copy in one file and lets it
+  // change without draining a queue of rows carrying the old text.
+  const composed = smsCopyFor(notification.template_key, notification.locale === 'en' ? 'en' : 'fr', variables)
+  if (composed) return composed
+
+  // Still the template key, and still deliberately ugly: an SMS reading `appt_reminder_h2` is a
+  // visible bug, where a silently empty message is not.
+  return notification.template_key
 }
 
 /**

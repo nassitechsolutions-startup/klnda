@@ -33,6 +33,24 @@ import {
  * business rather than to the person — so the business line is the right fallback, not a reason to
  * drop the SMS entirely.
  */
+/**
+ * A slot as a person reads it, in the business's own timezone.
+ *
+ * Same reasoning as lib/notifications/appointmentNotices.ts: `starts_at` is an instant, and
+ * rendering it anywhere but the business's zone misstates the time to the client.
+ */
+function formatInBusinessTimezone(at: Date, timezone: string, locale: string): string {
+  const tag = locale === 'en' ? 'en-GB' : 'fr-FR'
+  return new Intl.DateTimeFormat(tag, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: timezone,
+  }).format(at)
+}
+
 const OWNER_PHONE_SQL = 'COALESCE(u.phone_e164, b.phone_e164)'
 
 export interface JobResult {
@@ -61,12 +79,20 @@ export async function completePastAppointments(db: Queryable, now = new Date()):
 
 interface ReminderCandidate {
   id: string
+  public_ref: string
   starts_at: Date
   client_user_id: string
   business_id: string
   client_phone_snapshot: string
+  client_name_snapshot: string
+  service_name_snapshot: string
   client_email: string | null
   locale: string
+  business_name: string
+  business_address: string
+  business_area: string
+  business_city: string
+  business_timezone: string
 }
 
 /**
@@ -85,10 +111,14 @@ export async function queueAppointmentReminders(db: Queryable, now = new Date())
   const horizon = new Date(now.getTime() + 25 * 3_600_000)
 
   const candidates = await db.query<ReminderCandidate>(
-    `SELECT a.id, a.starts_at, a.client_user_id, a.business_id, a.client_phone_snapshot,
-            u.email AS client_email, u.locale
+    `SELECT a.id, a.public_ref, a.starts_at, a.client_user_id, a.business_id,
+            a.client_phone_snapshot, a.client_name_snapshot, a.service_name_snapshot,
+            u.email AS client_email, u.locale,
+            b.legal_name AS business_name, b.address AS business_address, b.area AS business_area,
+            b.city AS business_city, b.timezone AS business_timezone
        FROM appointments a
        JOIN users u ON u.id = a.client_user_id
+       JOIN businesses b ON b.id = a.business_id
       WHERE a.status = 'CONFIRME'
         AND a.starts_at > $1
         AND a.starts_at <= $2`,
@@ -112,6 +142,19 @@ export async function queueAppointmentReminders(db: Queryable, now = new Date())
         appointmentId: appointment.id,
         businessId: appointment.business_id,
         scheduledFor: reminderInstant(appointment.starts_at, offset.hoursBefore),
+        // §15 asks the H-2 reminder to carry the time, the service and the business. The notice
+        // was queued with an empty payload, so a template rendering it had nothing to say beyond
+        // "you have an appointment" — the one piece of information the client already has.
+        payload: {
+          clientName: appointment.client_name_snapshot,
+          businessName: appointment.business_name,
+          businessAddress: [appointment.business_address, appointment.business_area, appointment.business_city]
+            .filter(Boolean)
+            .join(', '),
+          serviceName: appointment.service_name_snapshot,
+          slot: formatInBusinessTimezone(appointment.starts_at, appointment.business_timezone, appointment.locale),
+          publicRef: appointment.public_ref,
+        },
       })
       processed += queued.length
     }
@@ -211,6 +254,7 @@ export async function expireFinishedTrials(db: Queryable, now = new Date()): Pro
 }
 
 interface CutCandidate {
+  amount_xaf: number
   id: string
   business_id: string
   past_due_since: Date
@@ -230,7 +274,7 @@ interface CutCandidate {
  */
 export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): Promise<JobResult> {
   const candidates = await db.query<CutCandidate>(
-    `SELECT s.id, s.business_id, s.past_due_since, b.owner_user_id,
+    `SELECT s.id, s.business_id, s.past_due_since, s.amount_xaf, b.owner_user_id,
             ${OWNER_PHONE_SQL} AS owner_phone, u.email AS owner_email, u.locale
        FROM subscriptions s
        JOIN businesses b ON b.id = s.business_id
@@ -259,6 +303,7 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
       },
       locale: subscription.locale === 'en' ? 'en' : 'fr',
       businessId: subscription.business_id,
+      payload: { amountXaf: subscription.amount_xaf },
     })
 
     processed += 1

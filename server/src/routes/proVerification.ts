@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { bookingQrDataUrl, bookingUrl, whatsappShareText, type Locale } from '../lib/bookingLink.js'
 import { Errors } from '../lib/errors.js'
+import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requirePro } from '../lib/proAuth.js'
 import { canResubmit, isBusinessFacingStatus, showsReason, statusDateFor } from '../lib/verification.js'
 import { env } from '../env.js'
@@ -69,6 +70,14 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
   /** GET /api/pro/verification (spec §9.3, §16). */
   fastify.get('/verification', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
+
+    // §15: a resubmission is a new review round, so it gets its own acknowledgement rather than
+    // being deduplicated against the first one — hence the submission number in the key.
+    const submission = await db.query<{ submission_no: number }>(
+      'SELECT max(submission_no) AS submission_no FROM kyc_documents WHERE business_id = $1 AND superseded_at IS NULL',
+      [business.id],
+    )
+    await notifyKycSubmitted(db, business.id, submission.rows[0]?.submission_no ?? 1, request.log)
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(
