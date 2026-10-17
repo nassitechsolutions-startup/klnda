@@ -263,13 +263,19 @@ describe('POST /api/pro/subscription/reactivate', () => {
 
 describe('GET /api/pro/payments/:id/receipt', () => {
   /** Settles a payment the way KPay really does: a signed callback on the webhook. */
-  function settle(app: ReturnType<typeof buildTestApp>['app'], paymentId: string, status: 'COMPLETED' | 'FAILED') {
+  async function settle(app: ReturnType<typeof buildTestApp>['app'], paymentId: string, status: 'COMPLETED' | 'FAILED') {
+    // Read from the row rather than hardcoded: the webhook compares the reported amount against
+    // what was actually charged, and that comes from platform_settings.
+    const charged = (
+      await testDb().query<{ amount_xaf: number }>('SELECT amount_xaf FROM payments WHERE id = $1', [paymentId])
+    ).rows[0]!.amount_xaf
+
     const body = JSON.stringify({
       event: status === 'COMPLETED' ? 'payment.completed' : 'payment.failed',
       paymentId: 'pay_test_1',
       reference: 'KPAY-TEST-1',
       status,
-      amount: 5000,
+      amount: charged,
       phoneNumber: '237653456789',
       externalId: paymentId,
       failureReason: status === 'FAILED' ? 'PAYER_LIMIT_REACHED' : null,

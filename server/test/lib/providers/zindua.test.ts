@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MessagingError, type FetchLike } from '../../../src/lib/providers/types.js'
-import { ZinduaClient } from '../../../src/lib/providers/zindua.js'
+import { toTemplateSlug, ZinduaClient } from '../../../src/lib/providers/zindua.js'
 import { fakeFetch } from './fakeFetch.js'
 
 function client(fetchImpl: FetchLike, timeoutMs = 10_000) {
@@ -211,5 +211,37 @@ describe('ZinduaClient', () => {
 
   it('refuses to construct without an API key', () => {
     expect(() => new ZinduaClient({ apiKey: '' })).toThrow(/API key/)
+  })
+})
+
+describe('toTemplateSlug', () => {
+  // §15's keys use underscores; Zindua's dashboard stores template names with hyphens — typing
+  // `appt_requested_client` into its reference field saves `appt-requested-client`. Without the
+  // translation every notification would answer TEMPLATE_NOT_FOUND with the key correct on our
+  // side and the template present on theirs.
+  it('turns a §15 template key into the dashboard slug', () => {
+    expect(toTemplateSlug('appt_requested_client')).toBe('appt-requested-client')
+    expect(toTemplateSlug('sub_past_due_reminder')).toBe('sub-past-due-reminder')
+  })
+
+  // The two templates configured by environment variable are already hyphenated, so they have to
+  // pass through untouched.
+  it('leaves an already-hyphenated slug alone', () => {
+    expect(toTemplateSlug('otp-verification')).toBe('otp-verification')
+    expect(toTemplateSlug('password-reset')).toBe('password-reset')
+  })
+
+  it('is applied to what the client actually sends', async () => {
+    const fetchImpl = fakeFetch([{ status: 202, body: { success: true, status: 'queued', logId: 'log-1' } }])
+
+    await client(fetchImpl).send({
+      to: '+237655001001',
+      channel: 'whatsapp',
+      template: 'appt_confirmed_client',
+      locale: 'fr',
+      variables: {},
+    })
+
+    expect((fetchImpl.calls[0]!.body as { template: string }).template).toBe('appt-confirmed-client')
   })
 })

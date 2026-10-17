@@ -88,35 +88,57 @@ export async function applyPaymentSuccess(
   const paidAt = new Date()
   const outcome = outcomeOfSuccess(plan, paidAt)
 
-  const updated = await db.query(
-    `UPDATE payments
-        SET status = 'PAYE', paid_at = $1, receipt_url = $2,
-            msisdn = COALESCE($3, msisdn),
-            provider_ref = COALESCE(provider_ref, $4),
-            failure_code = NULL, failure_message = NULL
-      WHERE id = $5 AND status = 'PENDING'`,
-    [paidAt, receiptUrlFor(payment.id, 'PAYE'), details.msisdn ?? null, details.providerRef ?? null, payment.id],
-  )
-  // Lost the race: the other settler already moved this row, and its own update applied the
-  // subscription change. Doing it again would recompute the period from a later instant.
-  if ((updated.rowCount ?? 0) === 0) return false
-
-  await db.query(
-    `UPDATE subscriptions
-        SET status = 'ACTIF', plan = $1, amount_xaf = $2,
-            current_period_start = $3, current_period_end = $4, next_due_on = $5,
-            failed_attempts = 0, past_due_since = NULL, cut_off_at = NULL,
-            cancel_requested_at = NULL, access_ends_at = NULL, updated_at = now()
-      WHERE id = $6`,
+  // Both writes in ONE statement, which Postgres runs in a single implicit transaction.
+  //
+  // They used to be two. The conditional WHERE made each one idempotent on its own, but nothing
+  // made the pair atomic: a crash between them left the payment PAYE and the subscription
+  // untouched, and nothing would ever repair it — the webhook would answer "already-settled" and
+  // the reconciliation job only looks at PENDING rows. The business would have paid and received
+  // nothing.
+  //
+  // A BEGIN/COMMIT here would have been the obvious fix and is the wrong one: the test suite
+  // isolates each case inside a savepoint, so a COMMIT would commit *its* transaction and destroy
+  // that isolation. A CTE needs no transaction management and cannot be forgotten by a caller.
+  //
+  // The subscription update is driven by the rows the first one returned, so it runs only if the
+  // payment really moved from PENDING — losing the race means `paid` is empty and nothing else
+  // happens.
+  const updated = await db.query<{ settled: string }>(
+    `WITH paid AS (
+       UPDATE payments
+          SET status = 'PAYE', paid_at = $1, receipt_url = $2,
+              msisdn = COALESCE($3, msisdn),
+              provider_ref = COALESCE(provider_ref, $4),
+              failure_code = NULL, failure_message = NULL
+        WHERE id = $5 AND status = 'PENDING'
+        RETURNING subscription_id
+     ), activated AS (
+       UPDATE subscriptions
+          SET status = 'ACTIF', plan = $6, amount_xaf = $7,
+              current_period_start = $8, current_period_end = $9, next_due_on = $10,
+              failed_attempts = 0, past_due_since = NULL, cut_off_at = NULL,
+              cancel_requested_at = NULL, access_ends_at = NULL, updated_at = now()
+        WHERE id IN (SELECT subscription_id FROM paid)
+        RETURNING id
+     )
+     SELECT count(*)::text AS settled FROM paid`,
     [
+      paidAt,
+      receiptUrlFor(payment.id, 'PAYE'),
+      details.msisdn ?? null,
+      details.providerRef ?? null,
+      payment.id,
       plan,
       payment.amount_xaf,
       outcome.periodStart,
       outcome.periodEnd,
       outcome.nextDueOn.toISOString().slice(0, 10),
-      payment.subscription_id,
     ],
   )
+
+  // Lost the race: the other settler already moved this row, and its own statement applied the
+  // subscription change. Doing it again would recompute the period from a later instant.
+  if (Number(updated.rows[0]?.settled ?? '0') === 0) return false
 
   // §15: the receipt. Queued here rather than in the webhook so the reconciliation job sends it
   // too — otherwise a payment settled by the job would silently have no receipt e-mail. Keyed on
@@ -137,6 +159,13 @@ export async function applyPaymentSuccess(
  * §10.5: a failed collection increments failed_attempts, and the second one makes the subscription
  * IMPAYE. No automatic retry is scheduled — §17 #43 is explicit that the next attempt comes from
  * the business or from an admin, never from a silent loop.
+ *
+ * Unlike the success path, the payment row and the counter are not written in one statement: the
+ * two-strikes rule needs the current counter before it can decide, and expressing that rule a
+ * second time in SQL would be worse than the window it closes. The residual risk is bounded and
+ * small — a crash between the two writes records the failed payment without counting the attempt,
+ * so the business gets one more try before IMPAYE. Under-counting a strike is a mistake in the
+ * customer's favour; the success path's equivalent window was not, which is why that one is a CTE.
  */
 export async function applyPaymentFailure(
   db: Queryable,
@@ -155,21 +184,41 @@ export async function applyPaymentFailure(
   )
   if ((updated.rowCount ?? 0) === 0) return false
 
-  const subscriptionResult = await db.query<{ id: string; status: SubscriptionStatus; failed_attempts: number }>(
-    'SELECT id, status, failed_attempts FROM subscriptions WHERE id = $1',
-    [payment.subscription_id],
-  )
-  const subscription = subscriptionResult.rows[0]
-  if (!subscription) return true
+  // Read, decide, write — with the write guarded on the value that was read.
+  //
+  // The decision lives in outcomeOfFailure (§10.5's two-strikes rule, unit-tested) rather than in
+  // SQL, so it is expressed once. But reading a counter and writing it back is a race: two
+  // failures arriving together would both read 1 and both write 2, losing an attempt and
+  // postponing IMPAYE. The `failed_attempts = $5` guard makes the write a compare-and-set, and a
+  // lost round simply reads the new value and decides again.
+  //
+  // Three attempts is not a timeout in disguise: a subscription has at most two settlers racing
+  // (the webhook and the reconciliation job), so a third round means something else is wrong and
+  // looping harder would not fix it.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const subscriptionResult = await db.query<{ id: string; status: SubscriptionStatus; failed_attempts: number }>(
+      'SELECT id, status, failed_attempts FROM subscriptions WHERE id = $1',
+      [payment.subscription_id],
+    )
+    const subscription = subscriptionResult.rows[0]
+    if (!subscription) break
 
-  const outcome = outcomeOfFailure({ status: subscription.status, failedAttempts: subscription.failed_attempts }, new Date())
-  await db.query(
-    `UPDATE subscriptions
-        SET status = $1, failed_attempts = $2,
-            past_due_since = COALESCE(past_due_since, $3::date), updated_at = now()
-      WHERE id = $4`,
-    [outcome.status, outcome.failedAttempts, outcome.pastDueSince ? outcome.pastDueSince.toISOString().slice(0, 10) : null, subscription.id],
-  )
+    const outcome = outcomeOfFailure({ status: subscription.status, failedAttempts: subscription.failed_attempts }, new Date())
+    const applied = await db.query(
+      `UPDATE subscriptions
+          SET status = $1, failed_attempts = $2,
+              past_due_since = COALESCE(past_due_since, $3::date), updated_at = now()
+        WHERE id = $4 AND failed_attempts = $5`,
+      [
+        outcome.status,
+        outcome.failedAttempts,
+        outcome.pastDueSince ? outcome.pastDueSince.toISOString().slice(0, 10) : null,
+        subscription.id,
+        subscription.failed_attempts,
+      ],
+    )
+    if ((applied.rowCount ?? 0) > 0) break
+  }
 
   // §15: SMS *and* e-mail, because a missed payment costs the business its visibility. Sent on
   // every failed attempt, not only the second: §10.5's own message warns after two, but the

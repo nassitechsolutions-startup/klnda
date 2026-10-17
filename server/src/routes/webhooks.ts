@@ -152,8 +152,27 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
     await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
 
     if (isSettled(payment.status)) {
-      // Redelivery of a callback already applied: normal provider behaviour, accepted and
-      // changing nothing. This is the idempotency §119 asks for.
+      // Money taken for a payment we already wrote off. The reconciliation job gives up on a
+      // collection nobody approved after ABANDON_AFTER_HOURS and records it as ECHEC; if the
+      // subscriber then approves it, KPay reports it paid and the row is no longer PENDING, so
+      // nothing applies it. The business has paid and received nothing.
+      //
+      // This is deliberately not auto-settled: reversing a written-off payment hours later would
+      // start a subscription period from the wrong instant, and the attempt has already been
+      // counted against the two-strikes rule. It is logged at error level instead, because the
+      // one thing that must not happen is for it to pass unnoticed — it needs a human to refund
+      // or to credit the period.
+      if (callback.status === 'paid' && payment.status === 'ECHEC') {
+        request.log.error(
+          { webhook: 'mobile-money', paymentId: payment.id, businessId: payment.business_id, amountXaf: payment.amount_xaf },
+          'KPay settled a payment this deployment had already written off — needs manual reconciliation',
+        )
+        reply.code(200).send({ status: 'already-settled', reason: 'settled-after-write-off' })
+        return
+      }
+
+      // Otherwise: redelivery of a callback already applied. Normal provider behaviour, accepted
+      // and changing nothing. This is the idempotency §119 asks for.
       reply.code(200).send({ status: 'already-settled' })
       return
     }
@@ -164,6 +183,28 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
     }
 
     if (callback.status === 'paid') {
+      // The amount is checked against what was asked for, not taken on trust.
+      //
+      // The payload is signed, so this is not about a forged callback in the ordinary case — it is
+      // defence in depth for the two ways the figures can still diverge: a leaked webhook secret
+      // letting someone claim a token payment settles a yearly plan, and a provider-side error
+      // reporting a partial collection as complete. Granting a full period for less than the full
+      // amount is the kind of mistake that is only noticed at reconciliation.
+      //
+      // `amount` is the gross figure KPay was asked to collect, not the net it credits after its
+      // commission, so it matches payments.amount_xaf exactly. A callback that omits it entirely
+      // is accepted: there is nothing to disagree with.
+      if (callback.amountXaf !== null && callback.amountXaf !== payment.amount_xaf) {
+        request.log.error(
+          { webhook: 'mobile-money', paymentId: payment.id, expected: payment.amount_xaf, reported: callback.amountXaf },
+          'Refused a settlement whose amount does not match the payment',
+        )
+        // 200: retrying will not make the figures agree, and the payment stays PENDING so the
+        // reconciliation job asks KPay directly rather than this being silently dropped.
+        reply.code(200).send({ status: 'ignored', reason: 'amount-mismatch' })
+        return
+      }
+
       const applied = await applyPaymentSuccess(db, payment, { msisdn: callback.msisdn, providerRef: callback.providerRef })
       reply.code(200).send({ status: applied ? 'paid' : 'already-settled' })
       return

@@ -16,6 +16,22 @@ une **erreur permanente** : pas de nouvelle tentative. La notification n'arrive 
 le signale côté client. Concrètement, sans ces templates : un client réserve, l'entreprise
 confirme, et personne n'est averti.
 
+## Nommer les templates : tirets, pas underscores
+
+Le dashboard Zindua enregistre les noms de template avec des **tirets** : taper
+`appt_requested_client` dans « Template name (reference) » sauvegarde `appt-requested-client`.
+C'est la convention du fournisseur, et c'est pourquoi vos deux templates existants s'appellent
+`otp-verification` et `password-reset`.
+
+Le serveur, lui, nomme ses notifications avec des **underscores**, parce que c'est le vocabulaire
+du §15 et la valeur stockée en base. `server/src/lib/providers/zindua.ts` fait donc la traduction
+au moment de l'envoi (`toTemplateSlug`), ce qui garde le vocabulaire du spec intact dans la base,
+la matrice et les clés d'idempotence, et confine la convention du fournisseur à son propre client.
+
+**Concrètement : créez les templates avec des tirets**, c'est-à-dire exactement le nom que le
+dashboard vous propose quand vous tapez le slug. Les titres ci-dessous sont donnés dans les deux
+formes — `template_key` côté serveur, `template-slug` côté Zindua.
+
 ## Règles communes
 
 - **Chaque template a une version `fr` et une version `en`**, avec le **français en langue
@@ -52,7 +68,7 @@ confirme, et personne n'est averti.
 
 ## Rendez-vous — WhatsApp (repli SMS automatique)
 
-### 1. `appt_requested_client`
+### 1. `appt_requested_client` → slug Zindua : `appt-requested-client`
 Accusé de réception d'une demande, envoyé au client.
 
 **Variables** : `clientName`, `businessName`, `serviceName`, `slot`, `publicRef`
@@ -67,7 +83,7 @@ Accusé de réception d'une demande, envoyé au client.
 > {{slot}} has been sent.
 > The business usually replies within 2 working hours. Reference: {{publicRef}}.
 
-### 2. `appt_confirmed_client`
+### 2. `appt_confirmed_client` → slug Zindua : `appt-confirmed-client`
 Confirmation. §15 impose que **l'adresse** y figure : le client va s'y rendre.
 
 **Variables** : `clientName`, `businessName`, `businessAddress`, `businessPhone`, `serviceName`,
@@ -89,7 +105,7 @@ Confirmation. §15 impose que **l'adresse** y figure : le client va s'y rendre.
 > Phone: {{businessPhone}}
 > Reference: {{publicRef}}
 
-### 3. `appt_proposed_client`
+### 3. `appt_proposed_client` → slug Zindua : `appt-proposed-client`
 L'entreprise propose un autre créneau ; le client doit accepter ou refuser.
 
 **Variables** : `clientName`, `businessName`, `serviceName`, `proposedSlot`, `publicRef`
@@ -104,7 +120,7 @@ L'entreprise propose un autre créneau ; le client doit accepter ou refuser.
 > **{{proposedSlot}}** for {{serviceName}}.
 > Accept or decline from "My appointments". Reference: {{publicRef}}.
 
-### 4. `appt_declined_client`
+### 4. `appt_declined_client` → slug Zindua : `appt-declined-client`
 Refus. §7.4 rend le motif obligatoire — il doit apparaître.
 
 **Variables** : `clientName`, `businessName`, `serviceName`, `slot`, `declineReason`, `publicRef`
@@ -121,7 +137,7 @@ Refus. §7.4 rend le motif obligatoire — il doit apparaître.
 > Reason: {{declineReason}}
 > You can pick another slot on klnda. Reference: {{publicRef}}.
 
-### 5. `appt_cancelled_client`
+### 5. `appt_cancelled_client` → slug Zindua : `appt-cancelled-client`
 Annulation par l'entreprise ou un administrateur (par exemple un bannissement, §9.6).
 
 **Variables** : `clientName`, `businessName`, `serviceName`, `slot`, `reason`, `publicRef`
@@ -138,7 +154,7 @@ Annulation par l'entreprise ou un administrateur (par exemple un bannissement, �
 > {{reason}}
 > You can book elsewhere on klnda. Reference: {{publicRef}}.
 
-### 6. `appt_reminder_24h`
+### 6. `appt_reminder_24h` → slug Zindua : `appt-reminder-24h`
 Rappel la veille.
 
 **Variables** : `clientName`, `businessName`, `businessAddress`, `serviceName`, `slot`, `publicRef`
@@ -157,7 +173,7 @@ Rappel la veille.
 > Address: {{businessAddress}}
 > To cancel or move it, go to "My appointments".
 
-### 7. `appt_reminder_h2`
+### 7. `appt_reminder_h2` → slug Zindua : `appt-reminder-h2`
 Rappel deux heures avant. §15 le veut **court** : heure, service, entreprise.
 
 **Variables** : `clientName`, `businessName`, `businessAddress`, `serviceName`, `slot`, `publicRef`
@@ -172,7 +188,7 @@ Rappel deux heures avant. §15 le veut **court** : heure, service, entreprise.
 
 ## Rendez-vous — e-mail à l'entreprise
 
-### 8. `appt_requested_business`
+### 8. `appt_requested_business` → slug Zindua : `appt-requested-business`
 Nouvelle demande. L'entreprise a une décision à prendre : tout ce qu'il lui faut doit y être.
 
 **Variables** : `clientName`, `clientPhone`, `serviceName`, `slot`, `publicRef`
@@ -195,7 +211,7 @@ Nouvelle demande. L'entreprise a une décision à prendre : tout ce qu'il lui fa
 
 ## KYC — e-mail à l'entreprise
 
-### 9. `kyc_submitted`
+### 9. `kyc_submitted` → slug Zindua : `kyc-submitted`
 Accusé de réception du dossier. §9.0 promet une réponse sous 48 h ouvrées.
 
 **Variables** : `businessName`, `publicRef`
@@ -214,7 +230,7 @@ Accusé de réception du dossier. §9.0 promet une réponse sous 48 h ouvrées.
 > not yet visible in search.
 > Reference: {{publicRef}}
 
-### 10. `kyc_approved`
+### 10. `kyc_approved` → slug Zindua : `kyc-approved`
 Validation : l'essai démarre et la fiche devient publiable.
 
 **Variables** : `businessName`, `publicRef`, `bookingSlug`
@@ -232,7 +248,7 @@ Validation : l'essai démarre et la fiche devient publiable.
 > Your booking link: klnda.cm/{{bookingSlug}}
 > Reference: {{publicRef}}
 
-### 11. `kyc_rejected`
+### 11. `kyc_rejected` → slug Zindua : `kyc-rejected`
 Rejet. §9.4 rend le motif obligatoire : il doit être lisible et actionnable.
 
 **Variables** : `businessName`, `reason`, `publicRef`
@@ -252,7 +268,7 @@ Rejet. §9.4 rend le motif obligatoire : il doit être lisible et actionnable.
 
 ## Modération — e-mail à l'entreprise
 
-### 12. `biz_suspended`
+### 12. `biz_suspended` → slug Zindua : `biz-suspended`
 Suspension, avec motif **et** durée. `until` est **vide** quand la suspension court « jusqu'à
 révision » : prévoyez les deux cas.
 
@@ -270,7 +286,7 @@ révision » : prévoyez les deux cas.
 > Until: {{until}}
 > Contact support to find out what to do next.
 
-### 13. `biz_banned`
+### 13. `biz_banned` → slug Zindua : `biz-banned`
 Bannissement : définitif.
 
 **Variables** : `businessName`, `reason`
@@ -293,7 +309,7 @@ Bannissement : définitif.
 > `sub_past_due_reminder`, `sub_access_cut`). Le texte SMS est déjà écrit côté serveur ; ces
 > templates ne concernent que la version e-mail.
 
-### 14. `sub_trial_ending`
+### 14. `sub_trial_ending` → slug Zindua : `sub-trial-ending`
 Rappel à J-3 puis J-1 de la fin d'essai.
 
 **Variables** : `daysBefore`
@@ -308,7 +324,7 @@ Rappel à J-3 puis J-1 de la fin d'essai.
 > To keep receiving bookings, activate a subscription from your pro workspace.
 > Paid by Mobile Money, no commitment, cancel any time.
 
-### 15. `sub_payment_failed`
+### 15. `sub_payment_failed` → slug Zindua : `sub-payment-failed`
 Prélèvement en échec.
 
 **Variables** : `businessName`, `amountXaf`, `failureCode`
@@ -324,7 +340,7 @@ Prélèvement en échec.
 > No amount was debited.
 > Retry the payment from your pro workspace. After two failures your subscription becomes overdue.
 
-### 16. `sub_past_due_reminder`
+### 16. `sub_past_due_reminder` → slug Zindua : `sub-past-due-reminder`
 Relance d'un impayé, avec le délai avant coupure.
 
 **Variables** : `amountXaf`, `pastDueSince`
@@ -341,7 +357,7 @@ Relance d'un impayé, avec le délai avant coupure.
 > Without payment within 7 days, your pro workspace becomes read-only and your page stops
 > accepting bookings. Pay by Mobile Money from your pro workspace.
 
-### 17. `sub_access_cut`
+### 17. `sub_access_cut` → slug Zindua : `sub-access-cut`
 Coupure effective.
 
 **Variables** : `amountXaf`
@@ -358,7 +374,7 @@ Coupure effective.
 > Your workspace stays readable and your data is kept. Paying restores your page and bookings
 > immediately.
 
-### 18. `sub_receipt`
+### 18. `sub_receipt` → slug Zindua : `sub-receipt`
 Reçu d'un paiement réussi. Le reçu PDF n'est **pas** joint : `receiptPath` est un chemin derrière
 authentification, pour qu'un document nominatif ne transite pas par le fournisseur d'e-mail.
 
@@ -378,7 +394,7 @@ authentification, pour qu'un document nominatif ne transite pas par le fournisse
 
 ## Back-office
 
-### 19. `admin_invite`
+### 19. `admin_invite` → slug Zindua : `admin-invite`
 Création d'un compte administrateur, avec son mot de passe temporaire.
 
 **Variables** : `fullName`, `temporaryPassword`, `expiresInHours`
@@ -404,8 +420,9 @@ Création d'un compte administrateur, avec son mot de passe temporaire.
 
 ## Après la création
 
-1. Vérifiez que chaque slug du dashboard correspond **exactement** à celui listé ici (ils sont
-   comparés caractère pour caractère).
+1. Vérifiez que chaque nom dans le dashboard correspond à la forme **en tirets** indiquée dans
+   chaque titre (`appt-requested-client`, pas `appt_requested_client`). Le serveur convertit
+   automatiquement, donc c'est la version en tirets qui doit exister chez Zindua.
 2. Vérifiez que chacun a bien ses deux langues, `fr` en primaire.
 3. Pour tester de bout en bout sans attendre un vrai événement : `npm run worker` dans `server/`
    draine la file et envoie réellement. Il refuse de démarrer si `MESSAGING_DELIVERY=console`,

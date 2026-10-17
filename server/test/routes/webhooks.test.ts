@@ -577,3 +577,108 @@ describe('POST /api/webhooks/whatsapp (§15)', () => {
     expect(response.json()).toMatchObject({ status: 'ignored' })
   })
 })
+
+describe('POST /api/webhooks/mobile-money — the amount is checked, not trusted', () => {
+  // Defence in depth: the payload is signed, so this guards the two ways the figures can still
+  // diverge — a leaked webhook secret letting a token payment claim to settle a yearly plan, and
+  // a provider-side error reporting a partial collection as complete.
+  it('refuses a settlement for less than the amount charged', async () => {
+    const { app } = buildTestApp()
+    const { paymentId, subscriptionId } = await aPendingPayment()
+
+    const response = await signedPost(
+      app,
+      '/api/webhooks/mobile-money',
+      completedCallback(paymentId, { amount: 50 }),
+      TEST_KPAY_WEBHOOK_SECRET,
+    )
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'ignored', reason: 'amount-mismatch' })
+    // Left PENDING on purpose, so the reconciliation job asks KPay directly rather than this
+    // being silently dropped.
+    expect((await paymentRow(paymentId)).status).toBe('PENDING')
+    expect((await subscriptionRow(subscriptionId)).status).not.toBe('ACTIF')
+  })
+
+  it('refuses a settlement for more than the amount charged', async () => {
+    const { app } = buildTestApp()
+    const { paymentId } = await aPendingPayment()
+
+    const response = await signedPost(
+      app,
+      '/api/webhooks/mobile-money',
+      completedCallback(paymentId, { amount: 999999 }),
+      TEST_KPAY_WEBHOOK_SECRET,
+    )
+
+    expect(response.json()).toMatchObject({ reason: 'amount-mismatch' })
+    expect((await paymentRow(paymentId)).status).toBe('PENDING')
+  })
+
+  // A callback that omits the amount has nothing to disagree with, so it settles normally rather
+  // than being blocked by a check that cannot run.
+  it('still settles when the callback carries no amount', async () => {
+    const { app } = buildTestApp()
+    const { paymentId } = await aPendingPayment()
+
+    const response = await signedPost(
+      app,
+      '/api/webhooks/mobile-money',
+      completedCallback(paymentId, { amount: null }),
+      TEST_KPAY_WEBHOOK_SECRET,
+    )
+
+    expect(response.json()).toMatchObject({ status: 'paid' })
+    expect((await paymentRow(paymentId)).status).toBe('PAYE')
+  })
+
+  // KPay reports the gross figure it was asked to collect alongside the net it credits after its
+  // ~2% commission. Comparing against the net would reject every genuine payment.
+  it('compares against the gross amount, not the net of commission', async () => {
+    const { app } = buildTestApp()
+    const { paymentId } = await aPendingPayment()
+
+    const response = await signedPost(
+      app,
+      '/api/webhooks/mobile-money',
+      completedCallback(paymentId, { amount: 5000, netAmount: 4900, feeAmount: 100 }),
+      TEST_KPAY_WEBHOOK_SECRET,
+    )
+
+    expect(response.json()).toMatchObject({ status: 'paid' })
+  })
+})
+
+describe('a payment settled after being written off', () => {
+  // The reconciliation job gives up on a collection nobody approved after ABANDON_AFTER_HOURS and
+  // records it as ECHEC. If the subscriber then approves it, KPay reports it paid against a row
+  // that is no longer PENDING — money taken, nothing granted, and until now nothing said so.
+  it('is reported rather than silently swallowed', async () => {
+    const { app } = buildTestApp()
+    const { paymentId, subscriptionId } = await aPendingPayment()
+    // As the reconciliation job would leave it.
+    await testDb().query("UPDATE payments SET status = 'ECHEC', failure_code = 'TIMEOUT' WHERE id = $1", [paymentId])
+
+    const response = await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'already-settled', reason: 'settled-after-write-off' })
+    // Deliberately not auto-applied: starting a paid period hours after the fact would date it
+    // wrongly, and the attempt already counted against the two-strikes rule. A human decides.
+    expect((await paymentRow(paymentId)).status).toBe('ECHEC')
+    expect((await subscriptionRow(subscriptionId)).status).not.toBe('ACTIF')
+  })
+
+  // An ordinary redelivery of an applied callback stays an ordinary no-op — the new branch must
+  // not turn every duplicate into an alarm.
+  it('does not report a plain redelivery of a successful payment', async () => {
+    const { app } = buildTestApp()
+    const { paymentId } = await aPendingPayment()
+    await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    const second = await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    expect(second.json()).toEqual({ status: 'already-settled' })
+  })
+})
