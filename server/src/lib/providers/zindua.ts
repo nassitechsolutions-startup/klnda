@@ -25,6 +25,27 @@ export const ZINDUA_BASE_URL = 'https://zindua.run'
  */
 export const APP_NAME = 'klnda'
 
+/**
+ * Converts a §15 template key into the slug Zindua stores.
+ *
+ * `notifications.template_key` uses underscores, because it is the spec's own vocabulary and a
+ * Postgres enum-like value. Zindua's dashboard writes template names with hyphens — typing
+ * `appt_requested_client` into its "Template name (reference)" field saves
+ * `appt-requested-client` — which is why the two templates that already exist there are called
+ * `otp-verification` and `password-reset`.
+ *
+ * Without this, every §15 notification would answer TEMPLATE_NOT_FOUND: the key would be correct
+ * on our side, the template would exist on theirs, and nothing would match. Translating here
+ * rather than renaming the keys keeps the spec's vocabulary intact in the database, the matrix and
+ * the idempotency keys, and confines the provider's naming convention to the provider's client.
+ *
+ * Idempotent on a slug that is already hyphenated, so the two configured by environment variable
+ * pass through unchanged.
+ */
+export function toTemplateSlug(templateKey: string): string {
+  return templateKey.replace(/_/g, '-')
+}
+
 export interface ZinduaClientOptions {
   apiKey: string
   baseUrl?: string
@@ -112,7 +133,7 @@ export class ZinduaClient {
     const body: Record<string, unknown> = {
       to: request.to,
       channel: request.channel,
-      template: request.template,
+      template: toTemplateSlug(request.template),
       lang: request.locale,
       // appName first so an explicit caller value still wins.
       variables: { appName: APP_NAME, ...request.variables },
