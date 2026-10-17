@@ -164,6 +164,28 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
     }
 
     if (callback.status === 'paid') {
+      // The amount is checked against what was asked for, not taken on trust.
+      //
+      // The payload is signed, so this is not about a forged callback in the ordinary case — it is
+      // defence in depth for the two ways the figures can still diverge: a leaked webhook secret
+      // letting someone claim a token payment settles a yearly plan, and a provider-side error
+      // reporting a partial collection as complete. Granting a full period for less than the full
+      // amount is the kind of mistake that is only noticed at reconciliation.
+      //
+      // `amount` is the gross figure KPay was asked to collect, not the net it credits after its
+      // commission, so it matches payments.amount_xaf exactly. A callback that omits it entirely
+      // is accepted: there is nothing to disagree with.
+      if (callback.amountXaf !== null && callback.amountXaf !== payment.amount_xaf) {
+        request.log.error(
+          { webhook: 'mobile-money', paymentId: payment.id, expected: payment.amount_xaf, reported: callback.amountXaf },
+          'Refused a settlement whose amount does not match the payment',
+        )
+        // 200: retrying will not make the figures agree, and the payment stays PENDING so the
+        // reconciliation job asks KPay directly rather than this being silently dropped.
+        reply.code(200).send({ status: 'ignored', reason: 'amount-mismatch' })
+        return
+      }
+
       const applied = await applyPaymentSuccess(db, payment, { msisdn: callback.msisdn, providerRef: callback.providerRef })
       reply.code(200).send({ status: applied ? 'paid' : 'already-settled' })
       return
