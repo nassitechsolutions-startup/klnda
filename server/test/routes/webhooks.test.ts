@@ -649,3 +649,36 @@ describe('POST /api/webhooks/mobile-money — the amount is checked, not trusted
     expect(response.json()).toMatchObject({ status: 'paid' })
   })
 })
+
+describe('a payment settled after being written off', () => {
+  // The reconciliation job gives up on a collection nobody approved after ABANDON_AFTER_HOURS and
+  // records it as ECHEC. If the subscriber then approves it, KPay reports it paid against a row
+  // that is no longer PENDING — money taken, nothing granted, and until now nothing said so.
+  it('is reported rather than silently swallowed', async () => {
+    const { app } = buildTestApp()
+    const { paymentId, subscriptionId } = await aPendingPayment()
+    // As the reconciliation job would leave it.
+    await testDb().query("UPDATE payments SET status = 'ECHEC', failure_code = 'TIMEOUT' WHERE id = $1", [paymentId])
+
+    const response = await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'already-settled', reason: 'settled-after-write-off' })
+    // Deliberately not auto-applied: starting a paid period hours after the fact would date it
+    // wrongly, and the attempt already counted against the two-strikes rule. A human decides.
+    expect((await paymentRow(paymentId)).status).toBe('ECHEC')
+    expect((await subscriptionRow(subscriptionId)).status).not.toBe('ACTIF')
+  })
+
+  // An ordinary redelivery of an applied callback stays an ordinary no-op — the new branch must
+  // not turn every duplicate into an alarm.
+  it('does not report a plain redelivery of a successful payment', async () => {
+    const { app } = buildTestApp()
+    const { paymentId } = await aPendingPayment()
+    await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    const second = await signedPost(app, '/api/webhooks/mobile-money', completedCallback(paymentId), TEST_KPAY_WEBHOOK_SECRET)
+
+    expect(second.json()).toEqual({ status: 'already-settled' })
+  })
+})

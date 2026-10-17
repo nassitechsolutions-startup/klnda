@@ -152,8 +152,27 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
     await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
 
     if (isSettled(payment.status)) {
-      // Redelivery of a callback already applied: normal provider behaviour, accepted and
-      // changing nothing. This is the idempotency §119 asks for.
+      // Money taken for a payment we already wrote off. The reconciliation job gives up on a
+      // collection nobody approved after ABANDON_AFTER_HOURS and records it as ECHEC; if the
+      // subscriber then approves it, KPay reports it paid and the row is no longer PENDING, so
+      // nothing applies it. The business has paid and received nothing.
+      //
+      // This is deliberately not auto-settled: reversing a written-off payment hours later would
+      // start a subscription period from the wrong instant, and the attempt has already been
+      // counted against the two-strikes rule. It is logged at error level instead, because the
+      // one thing that must not happen is for it to pass unnoticed — it needs a human to refund
+      // or to credit the period.
+      if (callback.status === 'paid' && payment.status === 'ECHEC') {
+        request.log.error(
+          { webhook: 'mobile-money', paymentId: payment.id, businessId: payment.business_id, amountXaf: payment.amount_xaf },
+          'KPay settled a payment this deployment had already written off — needs manual reconciliation',
+        )
+        reply.code(200).send({ status: 'already-settled', reason: 'settled-after-write-off' })
+        return
+      }
+
+      // Otherwise: redelivery of a callback already applied. Normal provider behaviour, accepted
+      // and changing nothing. This is the idempotency §119 asks for.
       reply.code(200).send({ status: 'already-settled' })
       return
     }
