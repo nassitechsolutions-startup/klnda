@@ -53,7 +53,7 @@ export function AdminSettingsPage() {
   const [openMessageId, setOpenMessageId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (session.user?.role !== 'admin') return
+    if (session.user?.role !== 'admin' && session.user?.role !== 'superadmin') return
     setLoading(true)
     setLoadError(false)
     // The three tabs load together: the unread badge on the Messages tab has to be right from
@@ -114,7 +114,7 @@ export function AdminSettingsPage() {
 
   if (session.loading) return null
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
-  if (session.user.role !== 'admin') {
+  if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
     return (
       <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
         <p className="text-ink-muted">{t('admin.unauthorized')}</p>
