@@ -170,7 +170,7 @@ export async function applyPaymentSuccess(
 export async function applyPaymentFailure(
   db: Queryable,
   payment: SettleablePayment,
-  failure: { code?: string | null; message?: string | null; msisdn?: string | null },
+  failure: { code?: string | null; message?: string | null; msisdn?: string | null; countsAsAttempt?: boolean },
   logger?: NoticeLogger,
 ): Promise<boolean> {
   const updated = await db.query(
@@ -183,6 +183,23 @@ export async function applyPaymentFailure(
     [failure.code ?? normalizeFailureCode(failure.message), failure.message ?? null, failure.msisdn ?? null, payment.id],
   )
   if ((updated.rowCount ?? 0) === 0) return false
+
+  /**
+   * Not every failed row is a failed debit.
+   *
+   * §10.5's counter exists to detect a subscriber who cannot pay: "Deux prélèvements Mobile Money
+   * ont échoué" is the message it produces, and two strikes make the subscription IMPAYE. A push
+   * the subscriber never approved was never a debit — nothing was presented to an account and
+   * nothing was refused — so counting it would both say something untrue and bring forward a
+   * dunning state on evidence that does not exist. The row still becomes ECHEC, because it will
+   * never settle and the business has to be free to try again.
+   *
+   * This is only safe because access no longer depends on the counter: a period that runs out
+   * takes the subscription to IMPAYE on its own date (jobs/runJobs.ts), and lib/entitlement.ts
+   * reads the dates rather than the status. Before that, declining to count an abandonment would
+   * have widened the one road that ever led to a cut.
+   */
+  if (failure.countsAsAttempt === false) return true
 
   // Read, decide, write — with the write guarded on the value that was read.
   //

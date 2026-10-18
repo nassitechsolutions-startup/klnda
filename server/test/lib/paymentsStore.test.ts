@@ -188,6 +188,37 @@ describe('applyPaymentFailure', () => {
     expect(r.rows[0]?.paid_at).toBeNull()
   })
 
+  /**
+   * §10.5's counter is evidence that a subscriber cannot pay: two failed debits make the
+   * subscription IMPAYE, and the message it produces says so in as many words. A push nobody ever
+   * approved is not a debit — no account was asked for the money and none refused — so recording
+   * it as one would both be untrue and bring the dunning forward on evidence that does not exist.
+   *
+   * The row still has to leave PENDING: it will never settle, and §10.5 allows only one
+   * collection in flight, so leaving it would block the retry it is supposed to enable.
+   */
+  it('records an abandoned push without counting it as a failed debit', async () => {
+    const { paymentId, subscriptionId, settleable } = await aPendingPayment({ status: 'ACTIF' })
+
+    expect(await applyPaymentFailure(testDb(), settleable, { code: 'TIMEOUT', countsAsAttempt: false })).toBe(true)
+
+    expect(await paymentStatus(paymentId)).toBe('ECHEC')
+    const subscription = await subscriptionRow(subscriptionId)
+    expect(subscription.failed_attempts).toBe(0)
+    expect(subscription.status).toBe('ACTIF')
+  })
+
+  // A failure KPay itself reports is a debit that was attempted and declined, and still counts.
+  it('still counts a failure the provider reported', async () => {
+    const { subscriptionId, settleable } = await aPendingPayment({ status: 'ACTIF', failedAttempts: 1 })
+
+    await applyPaymentFailure(testDb(), settleable, { code: 'INSUFFICIENT_FUNDS' })
+
+    const subscription = await subscriptionRow(subscriptionId)
+    expect(subscription.failed_attempts).toBe(2)
+    expect(subscription.status).toBe('IMPAYE')
+  })
+
   // A failure arriving after a success must not undo the payment.
   it('cannot overturn a settled success', async () => {
     const { paymentId, subscriptionId, settleable } = await aPendingPayment()

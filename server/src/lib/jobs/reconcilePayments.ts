@@ -38,7 +38,15 @@ export const RECONCILE_AFTER_SECONDS = 120
  * A subscriber who never approved the push on their handset is not going to, hours later. The row
  * is marked ECHEC with TIMEOUT so the business sees an attempt that did not go through and can
  * press the button again — which is the §10.5 flow. Leaving it PENDING would instead show a
- * payment that looks like it might still succeed, and would never count as a failed attempt.
+ * payment that looks like it might still succeed, and would block the retry, since §10.5 allows
+ * only one collection in flight at a time.
+ *
+ * Six hours rather than something shorter, deliberately. The window is what stops a second
+ * collection being started while the first push may still be sitting on the subscriber's handset
+ * waiting to be approved; shortening it would trade a faster retry for the risk of debiting the
+ * same business twice for one period. The retry being slow is an inconvenience, being charged
+ * twice is not, so the window stays wide — and the abandonment it records does not count as one
+ * of §10.5's two failed debits.
  */
 export const ABANDON_AFTER_HOURS = 6
 
@@ -113,6 +121,9 @@ export async function reconcilePendingPayments(deps: ReconcileDeps): Promise<Rec
           await applyPaymentFailure(db, payment, {
             code: FAILURE_CODES.UNKNOWN,
             message: 'KPay has no record of this collection',
+            // Our own init never produced a transaction. Nothing was ever put to the subscriber,
+            // so this is not one of §10.5's two failed debits.
+            countsAsAttempt: false,
           })
           result.abandoned += 1
         } else {
@@ -148,6 +159,10 @@ export async function reconcilePendingPayments(deps: ReconcileDeps): Promise<Rec
           code: FAILURE_CODES.TIMEOUT,
           message: 'The Mobile Money request was not approved in time',
           msisdn: snapshot.msisdn,
+          // Abandoned, not refused: the subscriber never acted on the push, so no account was ever
+          // asked for the money. A failure KPay itself reports (the branch above) does count —
+          // that one is a debit that was actually attempted and declined.
+          countsAsAttempt: false,
         })
         result.abandoned += 1
       } else {

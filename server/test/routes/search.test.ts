@@ -68,7 +68,14 @@ async function createIndexableBusinesses(count: number, city: string): Promise<s
   )
   const ids = businesses.rows.map((row) => row.id)
 
-  await db.query(`INSERT INTO subscriptions (business_id, plan, status) SELECT id, 'trial', 'ACTIF' FROM unnest($1::uuid[]) AS id`, [ids])
+  // current_period_end, not just a status: §11.2's indexing rule reads the entitlement, and an
+  // ACTIF row with no period is a row the product never creates (applyPaymentSuccess always writes
+  // one). Without it these businesses are correctly treated as lapsed and vanish from search.
+  await db.query(
+    `INSERT INTO subscriptions (business_id, plan, status, current_period_end)
+     SELECT id, 'trial', 'ACTIF', now() + interval '30 days' FROM unnest($1::uuid[]) AS id`,
+    [ids],
+  )
   await db.query(
     `INSERT INTO services (business_id, name, duration_minutes, price_xaf, position)
      SELECT id, 'Coupe', 30, 5000, 0 FROM unnest($1::uuid[]) AS id`,
@@ -134,6 +141,46 @@ describe('GET /api/search — the indexing rule of §11.2', () => {
     const results = await search(app, `?city=${encodeURIComponent(city)}`)
 
     expect(results.businesses).toHaveLength(0)
+  })
+
+  /**
+   * The three states that used to be indexed because nothing had moved their status yet.
+   *
+   * `excludes a business whose subscription is cut` above only proves COUPE is filtered, which was
+   * true before any of this — and lib/entitlement.ts's own tests prove the SQL fragment is right
+   * without proving search *uses* it. These do: drop the predicate from CANDIDATES_SQL and they
+   * fail.
+   */
+  it.each([
+    ['a trial that has ended', { subscriptionStatus: 'ESSAI' as const, dates: { trialEndsAt: new Date(Date.now() - 86_400_000) } }],
+    ['a renewal that lapsed long ago', { subscriptionStatus: 'ACTIF' as const, dates: { currentPeriodEnd: new Date(Date.now() - 60 * 86_400_000) } }],
+    ['a cancellation past its paid period', { subscriptionStatus: 'RESILIE' as const, dates: { accessEndsAt: new Date(Date.now() - 86_400_000) } }],
+  ])('excludes %s, even though no job has moved its status', async (_name, setup) => {
+    const { app } = buildTestApp()
+    const city = `Ville-${Date.now()}-${Math.floor(Math.random() * 100000)}`
+    const business = await createTestBusiness({
+      kycStatus: 'VALIDE',
+      subscriptionStatus: setup.subscriptionStatus,
+      subscriptionDates: setup.dates,
+    })
+    await locate(business.businessId, { city, area: 'Centre' })
+
+    const results = await search(app, `?city=${encodeURIComponent(city)}`)
+
+    expect(results.businesses).toHaveLength(0)
+  })
+
+  // The same states, still inside their window, stay indexed — the rule has to be a boundary and
+  // not a blanket refusal.
+  it('still indexes a trial that is running', async () => {
+    const { app } = buildTestApp()
+    const city = `Ville-${Date.now()}-essai`
+    const business = await createTestBusiness({ kycStatus: 'VALIDE', subscriptionStatus: 'ESSAI' })
+    await locate(business.businessId, { city, area: 'Centre' })
+
+    const results = await search(app, `?city=${encodeURIComponent(city)}`)
+
+    expect(results.businesses).toHaveLength(1)
   })
 
   it('excludes a business whose only service is archived', async () => {

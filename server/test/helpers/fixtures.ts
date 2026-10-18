@@ -58,6 +58,43 @@ export interface BusinessFixtureOptions {
   // otherwise always seeds a subscription row itself, which would make that logic look like a
   // no-op.
   skipSubscription?: boolean
+  /**
+   * Override the dates the subscription is seeded with, for a test that needs a lapsed one.
+   * `null` clears a date that the status would otherwise get.
+   */
+  subscriptionDates?: {
+    trialEndsAt?: Date | null
+    currentPeriodEnd?: Date | null
+    pastDueSince?: Date | null
+    accessEndsAt?: Date | null
+  }
+}
+
+/**
+ * The dates a real subscription row carries in each status.
+ *
+ * The fixture used to insert a status and nothing else, which no production path ever produces:
+ * `ensureTrialSubscription` always writes `trial_ends_at`, `applyPaymentSuccess` always writes
+ * `current_period_end`, cancelling always writes `access_ends_at`. That did not matter while
+ * access was read from the status alone; it matters now that lib/entitlement.ts reads the dates,
+ * and a fixture that omits them would be testing a row the product cannot create.
+ */
+function subscriptionDatesFor(status: string, now = Date.now()) {
+  const inDays = (days: number) => new Date(now + days * 86_400_000)
+  switch (status) {
+    case 'ESSAI':
+      return { trialEndsAt: inDays(14), currentPeriodEnd: null, pastDueSince: null, accessEndsAt: null }
+    case 'ACTIF':
+      return { trialEndsAt: null, currentPeriodEnd: inDays(30), pastDueSince: null, accessEndsAt: null }
+    // Past due today, so still inside §9.7's "oui (jusqu'à la coupure)" window.
+    case 'IMPAYE':
+      return { trialEndsAt: null, currentPeriodEnd: inDays(-1), pastDueSince: inDays(-1), accessEndsAt: null }
+    case 'RESILIE':
+      return { trialEndsAt: null, currentPeriodEnd: inDays(30), pastDueSince: null, accessEndsAt: inDays(30) }
+    // COUPE and EXPIRE are over: no date grants anything.
+    default:
+      return { trialEndsAt: null, currentPeriodEnd: inDays(-30), pastDueSince: inDays(-30), accessEndsAt: inDays(-30) }
+  }
 }
 
 // Mon-Sat 08:00-19:00, Sunday closed — the spec's own §12.1 defaults, minus the Fri/Sat
@@ -110,10 +147,13 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
   }
 
   if (!opts.skipSubscription) {
-    await db.query(`INSERT INTO subscriptions (business_id, plan, status) VALUES ($1, 'trial', $2)`, [
-      row.id,
-      opts.subscriptionStatus ?? 'ACTIF',
-    ])
+    const status = opts.subscriptionStatus ?? 'ACTIF'
+    const dates = { ...subscriptionDatesFor(status), ...opts.subscriptionDates }
+    await db.query(
+      `INSERT INTO subscriptions (business_id, plan, status, trial_ends_at, current_period_end, past_due_since, access_ends_at)
+       VALUES ($1, 'trial', $2, $3, $4, $5, $6)`,
+      [row.id, status, dates.trialEndsAt, dates.currentPeriodEnd, dates.pastDueSince, dates.accessEndsAt],
+    )
   }
 
   // One statement rather than seven. Every integration test that creates a business paid for

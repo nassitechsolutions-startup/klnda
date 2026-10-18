@@ -1,5 +1,7 @@
 import type { Queryable } from '../db.js'
 import { buildDaySlots, fitsAt, timeToMinutes, type BookedInterval } from './availability.js'
+import { hasPaidEntitlement, type EntitlementFacts } from './entitlement.js'
+import type { SubscriptionStatus } from './payments.js'
 import { addDays, localPartsToUtc, pgDateToKey, utcToLocalParts, weekdayMondayFirst } from './timezone.js'
 
 // A business only shows a public profile / takes bookings once KYC-validated and not banned
@@ -31,6 +33,12 @@ export interface BusinessRow {
   category_name_en: string
   category_icon: string
   subscription_status: string | null
+  // The dates that bound the entitlement. Selected alongside the status because access is decided
+  // from them, not from the status having been advanced by a job — see lib/entitlement.ts.
+  trial_ends_at: Date | null
+  current_period_end: Date | null
+  past_due_since: Date | null
+  access_ends_at: Date | null
 }
 
 const BUSINESS_SELECT = `
@@ -38,7 +46,8 @@ const BUSINESS_SELECT = `
          b.logo_url, b.banner_url, b.amenities, b.timezone, b.buffer_minutes,
          b.lunch_start, b.lunch_end, b.kyc_status,
          c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en, c.icon AS category_icon,
-         s.status AS subscription_status
+         s.status AS subscription_status,
+         s.trial_ends_at, s.current_period_end, s.past_due_since, s.access_ends_at
   FROM businesses b
   JOIN business_categories c ON c.id = b.category_id
   LEFT JOIN subscriptions s ON s.business_id = b.id
@@ -54,17 +63,43 @@ export async function loadVisibleBusiness(db: Queryable, slug: string): Promise<
   return row
 }
 
-// §9.7's truth table: VALIDE with a non-COUPE subscription takes bookings; SUSPENDU and
-// VALIDE+COUPE keep the page online but stop taking new requests (§17 subtlety #12).
-export function isBookable(row: BusinessRow): boolean {
-  return row.kyc_status === 'VALIDE' && row.subscription_status !== 'COUPE'
+function entitlementOf(row: BusinessRow): EntitlementFacts {
+  return {
+    status: (row.subscription_status as SubscriptionStatus | null) ?? null,
+    trialEndsAt: row.trial_ends_at,
+    currentPeriodEnd: row.current_period_end,
+    pastDueSince: row.past_due_since,
+    accessEndsAt: row.access_ends_at,
+  }
 }
 
-// Same truth table, from the espace pro side: SUSPENDU and VALIDE+COUPE are read-only there too
-// ("lecture seule") — ATTENTE and REJETE still allow managing what few appointments could exist
-// (in practice none, since neither state was ever bookable).
-export function isWritable(row: BusinessRow): boolean {
-  return row.kyc_status !== 'SUSPENDU' && row.subscription_status !== 'COUPE'
+/**
+ * §9.7's truth table: VALIDE with a live subscription takes bookings; SUSPENDU and VALIDE+COUPE
+ * keep the page online but stop taking new requests (§17 subtlety #12).
+ *
+ * "A live subscription" used to read `status !== 'COUPE'`, which granted bookings to every status
+ * no job had moved yet — an expired trial, a cancelled subscription past its paid period, and a
+ * renewal that simply lapsed all took bookings indefinitely. It is now the entitlement itself, so
+ * the answer stays correct even if no scheduled job has run.
+ */
+export function isBookable(row: BusinessRow, now: Date = new Date()): boolean {
+  return row.kyc_status === 'VALIDE' && hasPaidEntitlement(entitlementOf(row), now)
+}
+
+/**
+ * Same truth table, from the espace pro side: SUSPENDU and a subscription past its access are
+ * read-only there too ("lecture seule") — ATTENTE and REJETE still allow managing what few
+ * appointments could exist (in practice none, since neither state was ever bookable).
+ *
+ * ATTENTE deserves a word: a business whose KYC is still pending has no subscription at all
+ * (§10.2 starts the trial at validation), so asking for an entitlement would make the onboarding
+ * read-only and lock it out of the very screens it has to fill in. Write access is therefore
+ * withheld only once there was something to lose.
+ */
+export function isWritable(row: BusinessRow, now: Date = new Date()): boolean {
+  if (row.kyc_status === 'SUSPENDU') return false
+  if (row.kyc_status !== 'VALIDE') return true
+  return hasPaidEntitlement(entitlementOf(row), now)
 }
 
 // One account owns exactly one business in V1 (§17 subtlety #31) — every /api/pro/* route needs
