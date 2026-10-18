@@ -3,7 +3,9 @@ import {
   cancelStaleReminders,
   completePastAppointments,
   cutUnpaidSubscriptions,
+  expireCancelledSubscriptions,
   expireFinishedTrials,
+  markOverdueSubscriptionsUnpaid,
   queueAppointmentReminders,
   purgeStaleOnboardingDrafts,
   queueTrialEndingWarnings,
@@ -381,7 +383,9 @@ describe('runScheduledJobs', () => {
       'queueAppointmentReminders',
       'queueTrialEndingWarnings',
       'expireFinishedTrials',
+      'markOverdueSubscriptionsUnpaid',
       'cutUnpaidSubscriptions',
+      'expireCancelledSubscriptions',
       'purgeStaleOnboardingDrafts',
     ])
     for (const result of results) {
@@ -442,5 +446,164 @@ describe('reminder content (§15)', () => {
     )
     // A formatted string rather than an ISO instant: the template inserts it as-is.
     expect(String(notices.rows[0]?.payload.slot)).not.toMatch(/T\d{2}:/)
+  })
+})
+
+/**
+ * The transitions that were missing.
+ *
+ * Both are the same defect seen twice: a subscription reaches a terminal date and no job moves it,
+ * so it keeps whatever its status grants. Access itself no longer depends on these running
+ * (lib/entitlement.ts reads the dates), but the admin screens, the dunning banner and the §15
+ * notices all read the status, so it still has to become true.
+ */
+describe('markOverdueSubscriptionsUnpaid', () => {
+  async function anActiveSubscription(periodEndsInDays: number) {
+    const { businessId } = await createTestBusiness({
+      kycStatus: 'VALIDE',
+      subscriptionStatus: 'ACTIF',
+      subscriptionDates: { currentPeriodEnd: new Date(Date.now() + periodEndsInDays * 86_400_000) },
+    })
+    const row = await testDb().query<{ id: string }>('SELECT id FROM subscriptions WHERE business_id = $1', [businessId])
+    return { businessId, subscriptionId: row.rows[0]!.id }
+  }
+
+  /**
+   * `past_due_since` is read as text on purpose. node-postgres turns a DATE column into a JS Date
+   * at *local* midnight, so `toISOString()` on a machine east of UTC reports the previous day —
+   * the stored value is correct and the readback is what shifts it. Comparing text compares what
+   * Postgres actually holds.
+   */
+  async function subscription(id: string) {
+    const r = await testDb().query<{ status: string; past_due_since: string | null }>(
+      'SELECT status, past_due_since::text FROM subscriptions WHERE id = $1',
+      [id],
+    )
+    return r.rows[0]!
+  }
+
+  /**
+   * The defect. Two failed debits were the only road to IMPAYE, and they require the business to
+   * attempt a payment: one that simply stopped paying was never asked again and stayed ACTIF,
+   * bookable and promoted in search, indefinitely.
+   */
+  it('marks a subscription whose paid period has run out, with no payment ever attempted', async () => {
+    const { subscriptionId } = await anActiveSubscription(-1)
+
+    await markOverdueSubscriptionsUnpaid(testDb())
+
+    expect((await subscription(subscriptionId)).status).toBe('IMPAYE')
+  })
+
+  it('leaves a period that is still running alone', async () => {
+    const { subscriptionId } = await anActiveSubscription(10)
+
+    await markOverdueSubscriptionsUnpaid(testDb())
+
+    expect((await subscription(subscriptionId)).status).toBe('ACTIF')
+  })
+
+  /**
+   * The arrears are stamped with the end of the paid period, not with the moment the job noticed.
+   * Stamping `now` would give a business the job reached late a fresh seven days before the cut,
+   * and the size of that gift would depend on how late the job was.
+   */
+  it('dates the arrears from the lapse, not from the pass that found it', async () => {
+    const periodEnd = new Date(Date.now() - 5 * 86_400_000)
+    const { businessId } = await createTestBusiness({
+      kycStatus: 'VALIDE',
+      subscriptionStatus: 'ACTIF',
+      subscriptionDates: { currentPeriodEnd: periodEnd },
+    })
+    const subscriptionId = (
+      await testDb().query<{ id: string }>('SELECT id FROM subscriptions WHERE business_id = $1', [businessId])
+    ).rows[0]!.id
+
+    await markOverdueSubscriptionsUnpaid(testDb())
+
+    const stamped = (await subscription(subscriptionId)).past_due_since
+    expect(stamped).toBe(periodEnd.toISOString().slice(0, 10))
+  })
+
+  // "Deux prélèvements Mobile Money ont échoué" would be a lie: nothing was charged. The past-due
+  // wording says what actually happened.
+  it('tells the business, without claiming a debit failed', async () => {
+    const { businessId } = await anActiveSubscription(-1)
+
+    await markOverdueSubscriptionsUnpaid(testDb())
+
+    const notices = await testDb().query<{ template_key: string }>(
+      'SELECT template_key FROM notifications WHERE business_id = $1',
+      [businessId],
+    )
+    expect(notices.rows.map((r) => r.template_key)).toContain('sub_past_due_reminder')
+    expect(notices.rows.map((r) => r.template_key)).not.toContain('sub_payment_failed')
+  })
+
+  /**
+   * Runs every quarter of an hour, so the business hears about one lapse once. Asserted as "the
+   * second pass adds nothing" rather than as a fixed number: the notice fans out to one row per
+   * channel (§15 routes this one to SMS and e-mail), and that count is the queue's business, not
+   * this job's.
+   */
+  it('does not repeat itself on a second pass', async () => {
+    const { businessId } = await anActiveSubscription(-1)
+    const noticeCount = async () =>
+      (
+        await testDb().query<{ count: string }>(
+          "SELECT count(*)::text FROM notifications WHERE business_id = $1 AND template_key = 'sub_past_due_reminder'",
+          [businessId],
+        )
+      ).rows[0]?.count
+
+    await markOverdueSubscriptionsUnpaid(testDb())
+    const afterFirst = await noticeCount()
+    await markOverdueSubscriptionsUnpaid(testDb())
+
+    expect(afterFirst).not.toBe('0')
+    expect(await noticeCount()).toBe(afterFirst)
+  })
+
+  // The arrears and the cut are seven days apart, so a subscription that lapsed long ago must not
+  // need two passes to be cut.
+  it('lets the same pass mark and cut a subscription that lapsed long ago', async () => {
+    const { businessId } = await createTestBusiness({
+      kycStatus: 'VALIDE',
+      subscriptionStatus: 'ACTIF',
+      subscriptionDates: { currentPeriodEnd: new Date(Date.now() - 30 * 86_400_000) },
+    })
+
+    await runScheduledJobs(testDb())
+
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE business_id = $1', [businessId])
+    expect(row.rows[0]?.status).toBe('COUPE')
+  })
+})
+
+describe('expireCancelledSubscriptions', () => {
+  // §10.6 promises access "jusqu'au <fin de période payée>" and limited visibility after. Nothing
+  // enforced the "after": RESILIE was terminal and kept its access.
+  it('expires a cancellation whose paid period has ended', async () => {
+    const { businessId } = await createTestBusiness({
+      subscriptionStatus: 'RESILIE',
+      subscriptionDates: { accessEndsAt: new Date(Date.now() - 86_400_000) },
+    })
+
+    await expireCancelledSubscriptions(testDb())
+
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE business_id = $1', [businessId])
+    expect(row.rows[0]?.status).toBe('EXPIRE')
+  })
+
+  it('leaves a cancellation still inside its paid period alone', async () => {
+    const { businessId } = await createTestBusiness({
+      subscriptionStatus: 'RESILIE',
+      subscriptionDates: { accessEndsAt: new Date(Date.now() + 10 * 86_400_000) },
+    })
+
+    await expireCancelledSubscriptions(testDb())
+
+    const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE business_id = $1', [businessId])
+    expect(row.rows[0]?.status).toBe('RESILIE')
   })
 })

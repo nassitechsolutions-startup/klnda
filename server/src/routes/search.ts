@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import { z } from 'zod'
 import type { Queryable } from '../db.js'
 import { loadVisibleBusiness } from '../lib/businesses.js'
+import { entitledSql } from '../lib/entitlement.js'
 import { isNextAvailableStale, refreshNextAvailableAt } from '../lib/nextAvailable.js'
 import {
   centroidOf,
@@ -72,7 +73,11 @@ const CANDIDATES_SQL = `
   WHERE b.deleted_at IS NULL
     AND b.banned_at IS NULL
     AND b.kyc_status = 'VALIDE'
-    AND (sub.status IS NULL OR sub.status <> 'COUPE')
+    -- Not "status <> 'COUPE'", which is what this used to say: that granted search prominence to
+    -- every state no scheduled job had moved yet — an expired trial, a cancelled subscription past
+    -- its paid period, a renewal that simply lapsed. The entitlement is read from the dates, so a
+    -- job that is late cannot keep a business discoverable for free (lib/entitlement.ts).
+    AND ${entitledSql('sub')}
     AND EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.archived_at IS NULL)
     -- unaccent on both sides so "Yaounde" finds Yaoundé. Migration 0001 enables the extension
     -- with that exact case in its comment; a phone keyboard rarely produces the accent.

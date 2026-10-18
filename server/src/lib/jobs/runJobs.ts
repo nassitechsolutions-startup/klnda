@@ -328,12 +328,129 @@ export async function purgeStaleOnboardingDrafts(db: Queryable, now = new Date()
   return { name: 'purgeStaleOnboardingDrafts', processed: result.rowCount ?? 0 }
 }
 
+interface OverdueCandidate {
+  id: string
+  business_id: string
+  amount_xaf: number
+  period_end: Date
+  owner_user_id: string
+  owner_phone: string | null
+  owner_email: string
+  locale: string
+  notify: boolean
+}
+
+/**
+ * §10.5: a subscription whose paid period has run out is in arrears, whether or not anything was
+ * ever charged.
+ *
+ * The two-strikes rule only fires when a business *attempts* to pay and the debit fails twice. A
+ * business that simply stops paying attempts nothing, so nothing was ever counted and the
+ * subscription stayed ACTIF — with full access, write access and search prominence — for as long
+ * as it liked. This is the transition that was missing; `sub_status_idx ON subscriptions (status,
+ * next_due_on)` in §5 is the index that was already there waiting for it.
+ *
+ * `past_due_since` is stamped with the end of the period that was paid for, never with `now`. The
+ * seven days before the cut run from the moment the entitlement actually lapsed, so a job that
+ * runs late cuts on the right day instead of handing out a fresh week; and because
+ * lib/entitlement.ts measures ACTIF's grace from the same instant, the answer to "does this
+ * business have access" does not change at the moment this job runs. The status becomes true
+ * without the access moving.
+ *
+ * No collection is initiated — §17 #43 is explicit that a new attempt comes from the business or
+ * from an admin, never from a silent loop. This records the arrears and lets the existing relance
+ * and the automatic cut take it from there.
+ */
+export async function markOverdueSubscriptionsUnpaid(db: Queryable, now = new Date()): Promise<JobResult> {
+  const candidates = await db.query<OverdueCandidate>(
+    `WITH overdue AS (
+       UPDATE subscriptions
+          SET status = 'IMPAYE',
+              -- AT TIME ZONE 'UTC' before the cast, not a bare ::date: casting a timestamptz to a
+              -- date resolves it in the database session's timezone, so the arrears would land a
+              -- day early or late depending on where the session happened to be configured, and
+              -- the cut is counted in whole days from this stamp. Everything else here dates in
+              -- UTC (applyPaymentFailure writes toISOString().slice(0, 10)); this matches.
+              past_due_since = COALESCE(past_due_since, (current_period_end AT TIME ZONE 'UTC')::date),
+              updated_at = now()
+        WHERE status = 'ACTIF'
+          AND current_period_end IS NOT NULL
+          AND current_period_end <= $1
+        RETURNING id, business_id, amount_xaf, current_period_end AS period_end
+     )
+     SELECT o.id, o.business_id, o.amount_xaf, o.period_end, b.owner_user_id,
+            ${OWNER_PHONE_SQL} AS owner_phone, u.email AS owner_email, u.locale,
+            (b.deleted_at IS NULL AND b.banned_at IS NULL) AS notify
+       FROM overdue o
+       JOIN businesses b ON b.id = o.business_id
+       JOIN users u ON u.id = b.owner_user_id`,
+    [now],
+  )
+
+  for (const subscription of candidates.rows) {
+    // Deleted and banned businesses are still marked — the status has to be true either way — but
+    // nobody is written to. Filtered here rather than in the query so the count below reports what
+    // the job actually did, not how many owners were reachable.
+    if (!subscription.notify) continue
+
+    /**
+     * `sub_payment_failed` would be a lie here: nothing was charged and nothing failed. The
+     * past-due wording is the one that matches what happened — the subscription is unpaid and
+     * access is cut in seven days — and it is what §10.5's own client message describes.
+     *
+     * Keyed by the period so a business that lapses, pays, and lapses again next period is told
+     * twice, while a job that runs every quarter of an hour tells it once.
+     */
+    await enqueue(db, {
+      templateKey: 'sub_past_due_reminder',
+      logicalKey: `sub:${subscription.id}:past_due:${subscription.period_end.toISOString().slice(0, 10)}`,
+      recipientUserId: subscription.owner_user_id,
+      addresses: {
+        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        email: subscription.owner_email,
+      },
+      locale: subscription.locale === 'en' ? 'en' : 'fr',
+      businessId: subscription.business_id,
+      payload: { amountXaf: subscription.amount_xaf },
+    })
+  }
+
+  return { name: 'markOverdueSubscriptionsUnpaid', processed: candidates.rowCount ?? 0 }
+}
+
+/**
+ * §10.6: a cancelled subscription keeps full access until the end of the period already paid for,
+ * and limited visibility afterwards.
+ *
+ * Nothing moved it after that date, so RESILIE was a terminal state that kept its access forever.
+ * EXPIRE is where a subscription that has simply run out belongs — the same state an unconverted
+ * trial lands in.
+ *
+ * No notice: §10.6 told the business this exact date at the moment it cancelled, and the spec
+ * defines no message for the day it arrives. Reactivation stays available, which is why
+ * `previous_plan` is left alone.
+ */
+export async function expireCancelledSubscriptions(db: Queryable, now = new Date()): Promise<JobResult> {
+  const result = await db.query(
+    `UPDATE subscriptions
+        SET status = 'EXPIRE', updated_at = now()
+      WHERE status = 'RESILIE'
+        AND access_ends_at IS NOT NULL
+        AND access_ends_at <= $1`,
+    [now],
+  )
+  return { name: 'expireCancelledSubscriptions', processed: result.rowCount ?? 0 }
+}
+
 /**
  * Everything that runs on a schedule, in dependency order.
  *
  * Completion before reminder cancellation, so an appointment that just became TERMINE has its
  * pending reminders cleared in the same pass rather than a quarter of an hour later. Trial expiry
  * after the warnings, so a trial ending today still gets its last warning before the status moves.
+ *
+ * None of these grant or withhold access on their own — lib/entitlement.ts reads the dates for
+ * that. They exist so the status an admin, a banner or a §15 notice reads is true.
  */
 export async function runScheduledJobs(db: Queryable, now = new Date()): Promise<JobResult[]> {
   return [
@@ -342,7 +459,11 @@ export async function runScheduledJobs(db: Queryable, now = new Date()): Promise
     await queueAppointmentReminders(db, now),
     await queueTrialEndingWarnings(db, now),
     await expireFinishedTrials(db, now),
+    // Arrears before the cut, so a subscription that lapsed more than seven days ago is marked
+    // and cut in the same pass rather than waiting for the next one.
+    await markOverdueSubscriptionsUnpaid(db, now),
     await cutUnpaidSubscriptions(db, now),
+    await expireCancelledSubscriptions(db, now),
     await purgeStaleOnboardingDrafts(db, now),
   ]
 }

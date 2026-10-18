@@ -148,6 +148,22 @@ Treat them as a checklist with teeth.
 - **Library defaults are written for someone else's application.** Helmet's default CSP re-added
   `script-src 'self'` and `style-src 'unsafe-inline'` on top of `default-src 'none'`. Read what a
   default expands to before trusting it.
+- **A status is not an entitlement.** Paid access was read from `subscription_status != 'COUPE'`,
+  but a status only moves when a scheduled job runs. An expired trial, a subscription cancelled
+  months ago and a renewal that simply lapsed all kept full access, write access and search
+  prominence until a cron happened to notice — and indefinitely if it never ran. Derive an
+  entitlement from the dates that bound it; let the jobs make the *status* true, and never grant
+  anything because a job updated a column.
+- **A counter is not a deadline.** The only road to "unpaid" was two failed debits, which requires
+  the customer to *try* to pay. Anyone who simply stopped paying was never asked again. If a state
+  is supposed to be reached by the passage of time, something has to watch the clock.
+- **A rule expressed twice drifts.** The same access rule lives in TypeScript and in the search
+  SQL, because filtering in the query is what stops a hidden row leaking through pagination. Two
+  copies is sometimes the right call — but then a test has to drive every case through both and
+  fail when they disagree, or the two will quietly answer differently.
+- **Not every failure is the failure you are counting.** A dunning counter meant "the debit was
+  refused" was also being incremented for a push the customer never opened, bringing forward a
+  penalty on evidence that did not exist. Check that what you increment is what the rule is about.
 
 ### Money and provider callbacks
 

@@ -168,8 +168,8 @@ describe('reconcilePendingPayments (§10.5)', () => {
   })
 
   // The reason this job is not optional: KPay documents that an abandoned transaction stays
-  // pending and sends no webhook at all. Without this the row would sit PENDING forever, never
-  // counting as a failed attempt and never letting the business try again.
+  // pending and sends no webhook at all. Without this the row would sit PENDING forever, and
+  // §10.5 allows only one collection in flight, so the business could never try again.
   it('gives up on a payment nobody ever approved', async () => {
     const { paymentId, subscriptionId, providerRef } = await aPendingPayment({
       ageSeconds: ABANDON_AFTER_HOURS * 3600 + 600,
@@ -182,8 +182,15 @@ describe('reconcilePendingPayments (§10.5)', () => {
     const payment = await statusOf(paymentId)
     expect(payment.status).toBe('ECHEC')
     expect(payment.failure_code).toBe('TIMEOUT')
-    // An attempt that did not go through, so the business can press the button again (§10.5).
-    expect((await subscriptionStatusOf(subscriptionId)).failed_attempts).toBe(1)
+    /**
+     * Not counted as one of §10.5's two failed debits. The counter is evidence that a subscriber
+     * cannot pay — "Deux prélèvements Mobile Money ont échoué" is the message two strikes produce
+     * — and a push nobody ever approved was never put to an account, so nothing refused it.
+     * Counting it would bring forward the unpaid state on evidence that does not exist.
+     *
+     * The row still becomes ECHEC, which is what frees the business to try again.
+     */
+    expect((await subscriptionStatusOf(subscriptionId)).failed_attempts).toBe(0)
   })
 
   // KPay has no such transaction: the init call probably failed before creating one. Only given up
