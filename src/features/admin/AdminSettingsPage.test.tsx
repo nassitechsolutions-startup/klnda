@@ -102,6 +102,29 @@ describe('AdminSettingsPage', () => {
     vi.unstubAllGlobals()
   })
 
+  /**
+   * The defect this guards. The server's requireAdmin accepts `admin` and `superadmin`
+   * (server/src/lib/adminAuth.ts), and so does every other admin page — this one checked for
+   * `admin` alone, so the superadmin was refused the platform's own prices and maintenance mode.
+   *
+   * It mattered more than a missing page: the superadmin is the only account that exists before
+   * any admin has been invited, so a fresh deployment had nobody who could set a price.
+   */
+  it('lets a superadmin in, like every other admin screen and like the server', async () => {
+    vi.stubGlobal('fetch', mockApi(defaultHandlers({ '/api/me': () => jsonResponse(200, { ...ADMIN, role: 'superadmin' }) })))
+    renderPage()
+
+    expect(await screen.findByLabelText('Prix mensuel')).toHaveValue('12000')
+    expect(screen.queryByText(/réservée aux comptes administrateurs/i)).not.toBeInTheDocument()
+  })
+
+  it('still refuses an account that is neither', async () => {
+    vi.stubGlobal('fetch', mockApi(defaultHandlers({ '/api/me': () => jsonResponse(200, { ...ADMIN, role: 'business_owner' }) })))
+    renderPage()
+
+    expect(await screen.findByText(/réservée aux comptes administrateurs/i)).toBeInTheDocument()
+  })
+
   it('loads the three pricing fields, the trial and the public contact details', async () => {
     renderPage()
 
