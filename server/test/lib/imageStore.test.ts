@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DataUrlImageStore, IMAGE_LIMITS, sniffImageType, validateUpload } from '../../src/lib/imageStore.js'
+import { DataUrlImageStore, IMAGE_LIMITS, ObjectImageStore, sniffImageType, validateUpload } from '../../src/lib/imageStore.js'
+import { MemoryObjectStore } from '../helpers/memoryObjectStore.js'
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff, 0xe0])
@@ -92,5 +93,42 @@ describe('DataUrlImageStore', () => {
     const stored = await new DataUrlImageStore().put({ kind: 'banner', businessId: 'b1', contentType: 'image/jpeg', bytes: JPEG_MAGIC })
 
     expect(Object.keys(stored)).toEqual(['url'])
+  })
+})
+
+describe('ObjectImageStore', () => {
+  const BUSINESS_ID = '00000000-0000-4000-8000-000000000002'
+
+  it('stores the image in the public bucket and returns its public URL', async () => {
+    const bucket = new MemoryObjectStore()
+    const store = new ObjectImageStore(bucket, 'https://media.klnda.test/')
+
+    const stored = await store.put({ kind: 'logo', businessId: BUSINESS_ID, contentType: 'image/png', bytes: png() })
+
+    expect(stored.url).toMatch(new RegExp(`^https://media\\.klnda\\.test/businesses/${BUSINESS_ID}/logo-[0-9a-f-]{36}\\.png$`))
+    const object = bucket.objects.get(stored.url.slice('https://media.klnda.test/'.length))
+    expect(object?.contentType).toBe('image/png')
+    // A new upload is a new URL, so a year-long cache never shows a stale image.
+    expect(object?.cacheControl).toBe('public, max-age=31536000, immutable')
+  })
+
+  it('refuses a type the upload checks should already have stopped', async () => {
+    const store = new ObjectImageStore(new MemoryObjectStore(), 'https://media.klnda.test')
+    await expect(store.put({ kind: 'logo', businessId: BUSINESS_ID, contentType: 'image/svg+xml', bytes: png() })).rejects.toThrow(/cannot store/)
+  })
+
+  // A data URL saved before object storage, or an address on someone else's host, is not this
+  // store's to delete — and a crafted value must not reach the bucket as a key.
+  it('deletes only images it wrote', async () => {
+    const bucket = new MemoryObjectStore()
+    const store = new ObjectImageStore(bucket, 'https://media.klnda.test')
+    const stored = await store.put({ kind: 'banner', businessId: BUSINESS_ID, contentType: 'image/jpeg', bytes: jpeg() })
+
+    await store.remove('data:image/png;base64,iVBORw0KGgo=')
+    await store.remove('https://elsewhere.test/businesses/x/logo.png')
+    expect(bucket.deleted).toEqual([])
+
+    await store.remove(stored.url)
+    expect(bucket.deleted).toEqual([stored.url.slice('https://media.klnda.test/'.length)])
   })
 })

@@ -42,3 +42,15 @@ describe('env', () => {
     expect(env.originAuthSecret).toBeUndefined()
   })
 })
+
+describe('env.storage', () => {
+  it('is not required to load, for the scheduled processes', async () => {
+    const env = await loadEnv({ ...PRODUCTION_BASE, TRUSTED_PROXY_HOPS: '1' })
+    expect(env.trustedProxyHops).toBe(1)
+  })
+
+  it('is refused missing the moment the server reads it', async () => {
+    const env = await loadEnv({ ...PRODUCTION_BASE, TRUSTED_PROXY_HOPS: '1' })
+    expect(() => env.storage).toThrow(/Object storage \(R2_\*\) is required in production/)
+  })
+})

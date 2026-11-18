@@ -1,5 +1,8 @@
-import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import { randomUUID } from 'node:crypto'
+import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import type { ImageStore } from '../lib/imageStore.js'
+import type { KycDocumentStore } from '../lib/kycDocuments.js'
 import { loadOwnedBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
@@ -9,6 +12,35 @@ import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles
 
 interface ProOnboardingRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  imageStore: ImageStore
+  kycDocumentStore: KycDocumentStore
+}
+
+/**
+ * Best effort: the submission has already failed and that is the error the caller gets. A file
+ * that cannot be deleted is logged by reference — never by content — so it can be removed by hand.
+ */
+async function discardStoredFiles({
+  imageStore,
+  kycDocumentStore,
+  images,
+  documents,
+  log,
+}: {
+  imageStore: ImageStore
+  kycDocumentStore: KycDocumentStore
+  images: string[]
+  documents: string[]
+  log: FastifyBaseLogger
+}): Promise<void> {
+  for (const url of images) {
+    await imageStore.remove(url).catch(() => log.error({ url }, 'could not delete an image left by a failed submission'))
+  }
+  for (const reference of documents) {
+    await kycDocumentStore
+      .remove(reference)
+      .catch(() => log.error({ reference }, 'could not delete a KYC document left by a failed submission'))
+  }
 }
 
 // Unlike the client phone step (§6.3, country code and 9-digit number as two separate fields),
@@ -59,7 +91,7 @@ async function generateUniqueSlug(db: Queryable, name: string): Promise<string> 
 }
 
 export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnboardingRoutesOptions) {
-  const { db } = opts
+  const { db, imageStore, kycDocumentStore } = opts
 
   // spec §9.0/§16: "POST /api/pro/onboarding -- brouillon des étapes 1 et 2".
   //
@@ -185,69 +217,103 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
 
     const rccm = requireDocument(body.rccm, 'rccm')
     const niu = requireDocument(body.niu, 'niu')
-    const rccmDataUrl = body.rccm?.dataUrl ?? ''
-    const niuDataUrl = body.niu?.dataUrl ?? ''
     if (!body.rccmNumber.trim()) throw Errors.validation('rccmNumber', 'REQUIRED')
     if (!body.niuNumber.trim()) throw Errors.validation('niuNumber', 'REQUIRED')
 
-    const logoDataUrl = validateLogo(body.logo) ? (body.logo?.dataUrl ?? null) : null
+    const logo = validateLogo(body.logo)
 
     const slug = await generateUniqueSlug(db, body.name.trim())
     const refResult = await db.query<{ n: string }>("SELECT nextval('businesses_public_ref_seq') AS n")
     const publicRef = `KL-${refResult.rows[0]?.n}`
 
-    // STUB: real object storage (S3/R2/...) isn't wired up yet — the data URL itself is stored as
-    // file_url, so kyc_documents.file_url is directly usable by an <img>/<a> today and just needs
-    // swapping for a real https URL later, no schema or consumer change required.
-    const businessResult = await db.query<{ id: string }>(
-      `INSERT INTO businesses (
-         public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-         phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'ATTENTE', now())
-       RETURNING id`,
-      [
-        publicRef,
-        slug,
-        user.id,
-        body.name.trim(),
-        categoryId,
-        body.address.trim(),
-        body.area.trim(),
-        body.city.trim(),
-        `+237${normalizedPhone}`,
-        body.email.trim(),
-        user.fullName,
-        logoDataUrl,
-        body.rccmNumber.trim(),
-        body.niuNumber.trim(),
-      ],
-    )
-    const businessId = businessResult.rows[0]?.id
-    if (!businessId) throw new Error('business insert returned no row')
+    // The id is chosen here rather than by the database so the files can be stored under it
+    // *before* any row exists. The other order would leave a business without its documents when
+    // an upload fails — and one business per owner means the owner could never submit again.
+    const businessId = randomUUID()
 
-    await db.query(
-      `INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes) VALUES
-         ($1, 'RCCM', $2, $3, $4), ($1, 'NIU', $5, $6, $7)`,
-      [businessId, rccmDataUrl, rccm.mimeType, rccm.bytes.length, niuDataUrl, niu.mimeType, niu.bytes.length],
-    )
+    // Uploaded first, then written. The three uploads are independent, so they run together, and
+    // every one that succeeded is recorded before anything is decided: if any of them failed, or
+    // the write below fails, all the stored files are deleted. A refused submission therefore never
+    // leaves an identity document in the bucket with no row pointing at it, and so no retention
+    // rule ever reaching it.
+    const uploads = await Promise.allSettled([
+      kycDocumentStore.save({ businessId, kind: 'RCCM', mimeType: rccm.mimeType, bytes: rccm.bytes }),
+      kycDocumentStore.save({ businessId, kind: 'NIU', mimeType: niu.mimeType, bytes: niu.bytes }),
+      logo ? imageStore.put({ kind: 'logo', businessId, contentType: logo.mimeType, bytes: logo.bytes }).then((stored) => stored.url) : null,
+    ])
+    const [rccmUpload, niuUpload, logoUpload] = uploads
+    const storedDocuments = [rccmUpload, niuUpload].flatMap((upload) => (upload.status === 'fulfilled' ? [upload.value] : []))
+    const storedImages = logoUpload.status === 'fulfilled' && logoUpload.value ? [logoUpload.value] : []
+    const discard = () => discardStoredFiles({ imageStore, kycDocumentStore, images: storedImages, documents: storedDocuments, log: request.log })
 
-    // spec §8.3 defaults: Mon-Sat 08:00-19:00, Sunday closed — reopening a closed day already
-    // resets to this same default, so the initial row and that reset share one constant shape.
-    for (let weekday = 0; weekday <= 6; weekday++) {
-      const isClosed = weekday === 6
-      await db.query(`INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at) VALUES ($1, $2, $3, $4, $5)`, [
-        businessId,
-        weekday,
-        isClosed,
-        isClosed ? null : '08:00',
-        isClosed ? null : '19:00',
-      ])
+    if (rccmUpload.status !== 'fulfilled' || niuUpload.status !== 'fulfilled' || logoUpload.status !== 'fulfilled') {
+      await discard()
+      throw uploads.find((upload) => upload.status === 'rejected')?.reason
     }
 
-    // The draft has served its purpose. Leaving it would keep a second copy of both KYC
-    // documents for a dossier already under review, and the owner can no longer reach it anyway.
-    await db.query('DELETE FROM onboarding_drafts WHERE owner_user_id = $1', [user.id])
+    // Every row of the submission in ONE statement, which Postgres runs as a single implicit
+    // transaction: the business, its two documents, its default hours, and the draft's removal.
+    // As separate statements, a failure after the business row left a business without its
+    // documents — and one business per owner meant that owner could never submit again. Same
+    // pattern, and same reason not to use BEGIN/COMMIT, as lib/paymentsStore.ts.
+    //
+    // spec §8.3 defaults for the hours: Mon-Sat 08:00-19:00, Sunday (weekday 6) closed. Reopening a
+    // closed day resets to this same default, so the two share one shape.
+    try {
+      await db.query(
+        `WITH business AS (
+           INSERT INTO businesses (
+             id, public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
+             phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now())
+           RETURNING id
+         ), documents AS (
+           INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes)
+           SELECT business.id, d.kind::kyc_doc_kind, d.file_url, d.mime_type, d.size_bytes
+             FROM business,
+                  (VALUES ('RCCM', $16::text, $17::text, $18::int), ('NIU', $19::text, $20::text, $21::int))
+                    AS d (kind, file_url, mime_type, size_bytes)
+         ), hours AS (
+           INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at)
+           SELECT business.id, weekday, weekday = 6,
+                  CASE WHEN weekday = 6 THEN NULL ELSE TIME '08:00' END,
+                  CASE WHEN weekday = 6 THEN NULL ELSE TIME '19:00' END
+             FROM business, generate_series(0, 6) AS weekday
+         ), draft AS (
+           -- Served its purpose: leaving it would keep a second copy of both documents for a
+           -- dossier already under review, which the owner can no longer reach anyway.
+           DELETE FROM onboarding_drafts WHERE owner_user_id = $4
+         )
+         SELECT id FROM business`,
+        [
+          businessId,
+          publicRef,
+          slug,
+          user.id,
+          body.name.trim(),
+          categoryId,
+          body.address.trim(),
+          body.area.trim(),
+          body.city.trim(),
+          `+237${normalizedPhone}`,
+          body.email.trim(),
+          user.fullName,
+          logoUpload.value,
+          body.rccmNumber.trim(),
+          body.niuNumber.trim(),
+          rccmUpload.value,
+          rccm.mimeType,
+          rccm.bytes.length,
+          niuUpload.value,
+          niu.mimeType,
+          niu.bytes.length,
+        ],
+      )
+    } catch (err) {
+      await discard()
+      throw err
+    }
 
     // §15/§9.0: the acknowledgement that makes the "réponse sous 48 heures ouvrées" promise
     // somewhere the owner can find it again after closing the confirmation screen. First

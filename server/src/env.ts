@@ -1,5 +1,6 @@
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
+import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -35,17 +36,21 @@ const isProduction = process.env.NODE_ENV === 'production'
  * use, and so be handed secrets they do not need. The server still fails at start-up, because
  * buildApp reads them before it listens.
  */
-let httpSettings: { trustedProxyHops: number; originAuthSecret: string | undefined } | undefined
-function readHttpSettings() {
-  if (!httpSettings) {
-    const trustedProxyHops = parseTrustedProxyHops(optional('TRUSTED_PROXY_HOPS'), isProduction)
-    httpSettings = {
-      trustedProxyHops,
-      originAuthSecret: parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), trustedProxyHops, isProduction),
+function lazy<T>(read: () => T): () => T {
+  let read_ = false
+  let value: T
+  return () => {
+    if (!read_) {
+      value = read()
+      read_ = true
     }
+    return value
   }
-  return httpSettings
 }
+
+const readTrustedProxyHops = lazy(() => parseTrustedProxyHops(optional('TRUSTED_PROXY_HOPS'), isProduction))
+const readOriginAuthSecret = lazy(() => parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), readTrustedProxyHops(), isProduction))
+const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
 
 export const env = {
   databaseUrl: required('DATABASE_URL'),
@@ -58,12 +63,19 @@ export const env = {
   // Reverse proxies in front of the API, which decides how the client address is read. Required
   // in production; see lib/proxyTrust.ts for why there is no safe default. Read lazily, see above.
   get trustedProxyHops(): number {
-    return readHttpSettings().trustedProxyHops
+    return readTrustedProxyHops()
   },
   // Secret the outer proxy adds to every request; requests without it are refused. Required in
   // production when more than one proxy is trusted (lib/proxyTrust.ts).
   get originAuthSecret(): string | undefined {
-    return readHttpSettings().originAuthSecret
+    return readOriginAuthSecret()
+  },
+
+  // Cloudflare R2 for images and KYC documents. Unset locally, where files fall back to data URLs;
+  // required in production (lib/storageConfig.ts). Read lazily like the proxy settings: only the
+  // API stores files, so the scheduled processes are never handed the bucket credentials.
+  get storage(): StorageConfig | undefined {
+    return readStorage()
   },
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the

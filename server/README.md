@@ -81,6 +81,22 @@ without the first:
 - `ORIGIN_AUTH_SECRET`: the secret Cloudflare adds in the `x-klnda-origin-auth` header. Required
   above one hop, because the platform's own URL otherwise bypasses Cloudflare.
 
+## File storage
+
+Logos, banners and KYC documents go to Cloudflare R2 when the `R2_*` variables are set, and are
+inlined as data URLs when they are not (local development only; production refuses to start
+without R2). Two buckets, because R2 makes a bucket public as a whole:
+
+- **public** (`R2_PUBLIC_BUCKET`): logos and banners, served from `R2_PUBLIC_BASE_URL`. Each
+  upload gets a new random key, so the images are cached for a year without ever going stale, and
+  a replaced image is deleted (`src/lib/imageStore.ts`).
+- **private** (`R2_KYC_BUCKET`): the RCCM and NIU. The database keeps an `object:<key>`
+  reference, and the API hands the owner or a reviewing admin a signed URL valid for 5 minutes on
+  each request (`src/lib/kycDocuments.ts`). Documents stored as data URLs before R2 keep working.
+
+A submission whose upload fails part-way deletes what it had already stored, so no identity
+document is left in the bucket without a row pointing at it.
+
 ## Outbound messaging
 
 SMS goes out through MboaSMS, WhatsApp and transactional e-mail through Zindua. The clients, the

@@ -138,8 +138,29 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
 
       const stored = await imageStore.put({ kind, businessId: business.id, contentType, bytes })
 
+      // The previous image is read in the same statement that replaces it, so two uploads racing
+      // each delete the image they actually replaced and never the one that won.
       const column = kind === 'logo' ? 'logo_url' : 'banner_url'
-      await db.query(`UPDATE businesses SET ${column} = $2, updated_at = now() WHERE id = $1`, [business.id, stored.url])
+      let previous: string | null
+      try {
+        const replaced = await db.query<{ previous: string | null }>(
+          `WITH old AS (SELECT ${column} AS previous FROM businesses WHERE id = $1 FOR UPDATE)
+           UPDATE businesses SET ${column} = $2, updated_at = now() FROM old WHERE id = $1
+           RETURNING old.previous`,
+          [business.id, stored.url],
+        )
+        previous = replaced.rows[0]?.previous ?? null
+      } catch (err) {
+        // Not saved, so nothing points at the new image: it goes rather than lingering forever.
+        await imageStore.remove(stored.url).catch(() => request.log.error({ url: stored.url }, 'could not delete an unsaved image'))
+        throw err
+      }
+
+      // After the change is saved, and best effort: the upload succeeded, and a leftover file is a
+      // storage cost rather than a failure the business should see.
+      if (previous && previous !== stored.url) {
+        await imageStore.remove(previous).catch(() => request.log.error({ url: previous }, 'could not delete a replaced image'))
+      }
 
       reply.send(kind === 'logo' ? { logoUrl: stored.url } : { bannerUrl: stored.url })
     })
