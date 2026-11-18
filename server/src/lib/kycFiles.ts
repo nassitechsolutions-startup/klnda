@@ -7,14 +7,20 @@
  * copy of the limits is how the two quietly drift apart.
  */
 import { Errors } from './errors.js'
-import { sniffImageType } from './imageStore.js'
+import { ACCEPTED_IMAGE_TYPES, sniffImageType } from './imageStore.js'
 
 /** §9.0: "PDF ou JPG, 5 Mo maximum par pièce". */
 export const MAX_DOC_BYTES = 5 * 1024 * 1024
-export const ALLOWED_DOC_MIME_TYPES = new Set(['application/pdf', 'image/jpeg'])
+/**
+ * The document types §9.0 accepts and the extension each is stored under: one table, so the
+ * validation here and the storage in kycDocuments.ts cannot accept different things.
+ */
+export const DOC_EXTENSION_BY_TYPE: Readonly<Record<string, string>> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg' }
+export const ALLOWED_DOC_MIME_TYPES: ReadonlySet<string> = new Set(Object.keys(DOC_EXTENSION_BY_TYPE))
 /** §9.1: the logo is JPG/PNG, max 2 MB. */
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024
-export const ALLOWED_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png'])
+/** The same set as the profile image upload (imageStore.ts), rather than a second copy of it. */
+export const ALLOWED_LOGO_MIME_TYPES: ReadonlySet<string> = new Set(ACCEPTED_IMAGE_TYPES)
 
 const DATA_URL_RE = /^data:([^;]+);base64,(.+)$/
 
@@ -35,8 +41,12 @@ export function parseDataUrl(dataUrl: string): ParsedDataUrl | null {
   }
 }
 
-/** Magic numbers of the two document formats §9.0 accepts. */
+/**
+ * The PDF header. The format allows it anywhere in the first 1024 bytes, and readers accept it
+ * there, so some scanners and generators write a few bytes before it.
+ */
 const PDF_MAGIC = Buffer.from('%PDF-', 'ascii')
+const PDF_HEADER_WINDOW_BYTES = 1024
 
 /**
  * What the bytes actually are, whatever the data URL claims. The data URL's type is written by the
@@ -44,7 +54,7 @@ const PDF_MAGIC = Buffer.from('%PDF-', 'ascii')
  * application/pdf has to start like one.
  */
 export function sniffDocumentType(bytes: Buffer): string | null {
-  if (bytes.subarray(0, PDF_MAGIC.length).equals(PDF_MAGIC)) return 'application/pdf'
+  if (bytes.subarray(0, PDF_HEADER_WINDOW_BYTES).includes(PDF_MAGIC)) return 'application/pdf'
   if (sniffImageType(bytes) === 'image/jpeg') return 'image/jpeg'
   return null
 }

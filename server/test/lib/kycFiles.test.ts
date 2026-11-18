@@ -47,3 +47,14 @@ describe('validateLogo', () => {
     expect(() => validateLogo(dataUrl('image/png', JPEG))).toThrow()
   })
 })
+
+describe('sniffDocumentType and the PDF header window', () => {
+  // The format allows the header anywhere in the first 1024 bytes, and some scanners use that.
+  it('accepts a PDF whose header follows a short preamble', () => {
+    expect(sniffDocumentType(Buffer.concat([Buffer.from('\xEF\xBB\xBF\r\n'), PDF]))).toBe('application/pdf')
+  })
+
+  it('does not look for the header past the first 1024 bytes', () => {
+    expect(sniffDocumentType(Buffer.concat([Buffer.alloc(1024, 0x20), PDF]))).toBeNull()
+  })
+})

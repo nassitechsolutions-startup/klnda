@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { DOC_EXTENSION_BY_TYPE } from './kycFiles.js'
 import type { ObjectStore } from './objectStorage.js'
 
 /**
@@ -36,8 +37,6 @@ export const KYC_READ_URL_TTL_SECONDS = 5 * 60
 
 const OBJECT_PREFIX = 'object:'
 
-const EXTENSION_BY_TYPE: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg' }
-
 /** Pre-object-storage behaviour, kept for local development and the tests: the reference is the document. */
 export class InlineKycDocumentStore implements KycDocumentStore {
   async save({ mimeType, bytes }: { businessId: string; kind: KycDocumentKind; mimeType: string; bytes: Buffer }): Promise<string> {
@@ -63,7 +62,7 @@ export class ObjectKycDocumentStore implements KycDocumentStore {
   ) {}
 
   async save({ businessId, kind, mimeType, bytes }: { businessId: string; kind: KycDocumentKind; mimeType: string; bytes: Buffer }): Promise<string> {
-    const extension = EXTENSION_BY_TYPE[mimeType]
+    const extension = DOC_EXTENSION_BY_TYPE[mimeType]
     if (!extension) throw new Error(`ObjectKycDocumentStore cannot store ${mimeType}: validate the document first`)
 
     // A random component, so a key cannot be derived from a business id and a kind.
@@ -75,7 +74,7 @@ export class ObjectKycDocumentStore implements KycDocumentStore {
   async readUrl({ reference, mimeType }: { reference: string; mimeType: string }): Promise<string> {
     if (!reference.startsWith(OBJECT_PREFIX)) return reference
     const key = reference.slice(OBJECT_PREFIX.length)
-    const extension = EXTENSION_BY_TYPE[mimeType] ?? 'bin'
+    const extension = DOC_EXTENSION_BY_TYPE[mimeType] ?? 'bin'
     return this.store.signedReadUrl({
       key,
       expiresInSeconds: this.ttlSeconds,

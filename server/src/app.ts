@@ -46,7 +46,7 @@ export interface BuildAppOptions {
   db: Queryable
   otpProvider: OtpProvider
   emailProvider: EmailProvider
-  /** Defaults to the data-URL stopgap; swapped for the S3/R2 store when that lands. */
+  /** Defaults to the public R2 bucket when configured, data URLs otherwise (lib/imageStore.ts). */
   imageStore?: ImageStore
   /** Defaults to the private R2 bucket when configured, data URLs otherwise (lib/kycDocuments.ts). */
   kycDocumentStore?: KycDocumentStore

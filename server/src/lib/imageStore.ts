@@ -82,11 +82,9 @@ export function validateUpload(params: { kind: ImageKind; contentType: string; b
 }
 
 /**
- * Stopgap store: the image becomes a `data:` URL held in the column it is assigned to.
- *
- * Same approach as the KYC documents of §9.0, and the same note applies — `businesses.logo_url`
- * is usable by an <img> today and only needs swapping for an https URL later, with no schema or
- * consumer change.
+ * Local development and tests only: the image becomes a `data:` URL held in the column it is
+ * assigned to. Production refuses to start without object storage (lib/storageConfig.ts), so it
+ * never reaches this store.
  */
 export class DataUrlImageStore implements ImageStore {
   async put(params: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
@@ -97,7 +95,8 @@ export class DataUrlImageStore implements ImageStore {
   async remove(): Promise<void> {}
 }
 
-const EXTENSION_BY_TYPE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
+/** Keyed by ACCEPTED_IMAGE_TYPES itself, so a type added there cannot be missing here. */
+const EXTENSION_BY_TYPE: Readonly<Record<(typeof ACCEPTED_IMAGE_TYPES)[number], string>> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
 
 /**
  * Images in a public bucket, served from `publicBaseUrl` (the bucket's custom domain).
@@ -116,7 +115,7 @@ export class ObjectImageStore implements ImageStore {
   }
 
   async put({ kind, businessId, contentType, bytes }: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
-    const extension = EXTENSION_BY_TYPE[contentType]
+    const extension = (EXTENSION_BY_TYPE as Readonly<Record<string, string>>)[contentType]
     if (!extension) throw new Error(`ObjectImageStore cannot store ${contentType}: validate the upload first`)
 
     const key = `businesses/${businessId}/${kind}-${randomUUID()}.${extension}`
