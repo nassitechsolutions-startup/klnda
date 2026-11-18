@@ -1,16 +1,18 @@
+import { randomUUID } from 'node:crypto'
+import type { ObjectStore } from './objectStorage.js'
+
 /**
- * Where business images live.
+ * Where business images live: logos and banners, which are public by nature — they are shown on
+ * the business's public page to anyone.
  *
- * This interface is the seam for object storage. Today the only implementation inlines the bytes
- * as a `data:` URL, which is what the KYC documents of §9.0 already do, so nothing new is being
- * invented here. It is a stopgap with a known ceiling: a 4 MB banner becomes about 5.3 MB of
- * base64 text in Postgres, so the database grows by megabytes per business and every page load
- * carries that payload out of it again.
+ * Two implementations. ObjectImageStore is the real one: the image goes to a public R2 bucket
+ * served from its own domain, and the database keeps only its https URL. DataUrlImageStore inlines
+ * the bytes as a `data:` URL; it remains for local development and the tests, and production
+ * refuses it (env.ts), because a 4 MB banner becomes about 5.3 MB of base64 text in Postgres and
+ * every page load carries it out again.
  *
- * The replacement is an S3-compatible store, Cloudflare R2 being the intended one. When it
- * arrives only this file changes: callers store whatever string `put` returns and never look
- * inside it, which is exactly why the return type is an opaque URL rather than a key plus a
- * bucket.
+ * Callers store whatever string `put` returns and never look inside it, so images saved as data
+ * URLs before object storage existed keep displaying.
  */
 export interface StoredImage {
   /** Directly usable as an <img> src, whatever the backing store is. */
@@ -19,6 +21,11 @@ export interface StoredImage {
 
 export interface ImageStore {
   put(params: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage>
+  /**
+   * Deletes an image this store wrote, once nothing points at it any more. A URL from elsewhere
+   * — a data URL saved before object storage existed, another store's — is left alone.
+   */
+  remove(url: string): Promise<void>
 }
 
 export type ImageKind = 'logo' | 'banner'
@@ -84,5 +91,42 @@ export function validateUpload(params: { kind: ImageKind; contentType: string; b
 export class DataUrlImageStore implements ImageStore {
   async put(params: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
     return { url: `data:${params.contentType};base64,${params.bytes.toString('base64')}` }
+  }
+
+  /** Nothing to delete: the bytes live in the column, and go when the column is overwritten. */
+  async remove(): Promise<void> {}
+}
+
+const EXTENSION_BY_TYPE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
+
+/**
+ * Images in a public bucket, served from `publicBaseUrl` (the bucket's custom domain).
+ *
+ * The key carries a random UUID, so a new upload is a new URL: caches can keep an image for a
+ * year without ever showing a stale one, and nobody can list a business's images by guessing.
+ */
+export class ObjectImageStore implements ImageStore {
+  private readonly baseUrl: string
+
+  constructor(
+    private readonly store: ObjectStore,
+    publicBaseUrl: string,
+  ) {
+    this.baseUrl = publicBaseUrl.replace(/\/+$/, '')
+  }
+
+  async put({ kind, businessId, contentType, bytes }: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
+    const extension = EXTENSION_BY_TYPE[contentType]
+    if (!extension) throw new Error(`ObjectImageStore cannot store ${contentType}: validate the upload first`)
+
+    const key = `businesses/${businessId}/${kind}-${randomUUID()}.${extension}`
+    await this.store.put({ key, body: bytes, contentType, cacheControl: 'public, max-age=31536000, immutable' })
+    return { url: `${this.baseUrl}/${key}` }
+  }
+
+  async remove(url: string): Promise<void> {
+    const prefix = `${this.baseUrl}/`
+    if (!url.startsWith(prefix)) return
+    await this.store.delete(url.slice(prefix.length))
   }
 }

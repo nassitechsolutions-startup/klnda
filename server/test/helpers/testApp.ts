@@ -1,4 +1,7 @@
 import { buildApp } from '../../src/app.js'
+import { DataUrlImageStore, ObjectImageStore } from '../../src/lib/imageStore.js'
+import { InlineKycDocumentStore, ObjectKycDocumentStore } from '../../src/lib/kycDocuments.js'
+import { MemoryObjectStore } from './memoryObjectStore.js'
 import type { CollectionRequest, CollectionResult, KpayProvider, PaymentGateway, PaymentSnapshot } from '../../src/lib/providers/kpay.js'
 import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
@@ -86,23 +89,51 @@ export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
  */
 export const TEST_TRUSTED_PROXY_HOPS = 1
 
+/** Public base URL of the in-memory public bucket the storage tests use. */
+export const TEST_MEDIA_BASE_URL = 'https://media.klnda.test'
+
+/**
+ * The file stores a test app uses. Always explicit: left to the environment, a developer whose
+ * .env holds R2 credentials would have the suite writing to a real bucket.
+ *
+ * Without `objectStorage`, files are inlined as data URLs, the local-development behaviour. With
+ * it, the real R2-backed stores run against in-memory buckets the test can inspect.
+ */
+function testStores(objectStorage: boolean) {
+  if (!objectStorage) {
+    return { imageStore: new DataUrlImageStore(), kycDocumentStore: new InlineKycDocumentStore(), publicBucket: undefined, kycBucket: undefined }
+  }
+  const publicBucket = new MemoryObjectStore()
+  const kycBucket = new MemoryObjectStore()
+  return {
+    imageStore: new ObjectImageStore(publicBucket, TEST_MEDIA_BASE_URL),
+    kycDocumentStore: new ObjectKycDocumentStore(kycBucket),
+    publicBucket,
+    kycBucket,
+  }
+}
+
 export function buildTestApp({
   trustedProxyHops = TEST_TRUSTED_PROXY_HOPS,
   originAuthSecret,
-}: { trustedProxyHops?: number; originAuthSecret?: string | null } = {}) {
+  objectStorage = false,
+}: { trustedProxyHops?: number; originAuthSecret?: string | null; objectStorage?: boolean } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
   const paymentGateway = new RecordingPaymentGateway()
+  const { imageStore, kycDocumentStore, publicBucket, kycBucket } = testStores(objectStorage)
   const app = buildApp({
     db: testDb(),
     otpProvider,
     emailProvider,
     paymentGateway,
+    imageStore,
+    kycDocumentStore,
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
     trustedProxyHops,
     originAuthSecret: originAuthSecret ?? null,
   })
-  return { app, otpProvider, emailProvider, paymentGateway }
+  return { app, otpProvider, emailProvider, paymentGateway, publicBucket, kycBucket }
 }
 
 /**
@@ -117,6 +148,7 @@ export function buildTestAppWithoutPayments() {
     otpProvider: new RecordingOtpProvider(),
     emailProvider: new RecordingEmailProvider(),
     paymentGateway: null,
+    ...testStores(false),
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
     trustedProxyHops: TEST_TRUSTED_PROXY_HOPS,
     originAuthSecret: null,

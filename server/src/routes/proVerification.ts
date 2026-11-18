@@ -6,6 +6,7 @@ import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requirePro } from '../lib/proAuth.js'
 import { canResubmit, isBusinessFacingStatus, showsReason, statusDateFor } from '../lib/verification.js'
 import { env } from '../env.js'
+import type { KycDocumentStore } from '../lib/kycDocuments.js'
 
 interface VerificationRow {
   kyc_status: string
@@ -40,10 +41,26 @@ const DOCUMENTS_SQL = `
 
 export interface ProVerificationRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  kycDocumentStore: KycDocumentStore
+}
+
+/**
+ * The business's own documents, each as a URL its browser can open right now: a short-lived
+ * signed URL for a stored document (lib/kycDocuments.ts). Only ever called after requirePro, with
+ * rows already scoped to that business.
+ */
+async function documentsForOwner(store: KycDocumentStore, rows: DocumentRow[]) {
+  return Promise.all(
+    rows.map(async (document) => ({
+      kind: document.kind,
+      url: await store.readUrl({ reference: document.file_url, mimeType: document.mime_type }),
+      mimeType: document.mime_type,
+    })),
+  )
 }
 
 export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProVerificationRoutesOptions) {
-  const { db } = opts
+  const { db, kycDocumentStore } = opts
 
   /**
    * GET /api/pro/booking-link (spec §9.2, §16).
@@ -101,13 +118,9 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
       reason: showsReason(status) ? verification.kyc_reason : null,
       statusDate: statusDate?.toISOString() ?? null,
       canResubmit: canResubmit(status),
-      documents: documents.rows.map((document) => ({
-        kind: document.kind,
-        // The stored value is a data URL today and an https URL once object storage lands
-        // (lib/imageStore.ts). Either way the client treats it as opaque and only follows it.
-        url: document.file_url,
-        mimeType: document.mime_type,
-      })),
+      // A signed URL valid for minutes, or a legacy data URL: the client treats it as opaque and
+      // only follows it.
+      documents: await documentsForOwner(kycDocumentStore, documents.rows),
     })
   })
 
@@ -165,7 +178,7 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
       reason: null,
       statusDate: refreshed.kyc_submitted_at?.toISOString() ?? null,
       canResubmit: false,
-      documents: documents.rows.map((document) => ({ kind: document.kind, url: document.file_url, mimeType: document.mime_type })),
+      documents: await documentsForOwner(kycDocumentStore, documents.rows),
     })
   })
 }

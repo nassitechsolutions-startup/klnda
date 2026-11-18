@@ -9,11 +9,13 @@ import {
   notifyKycApproved,
   notifyKycRejected,
 } from '../lib/notifications/businessNotices.js'
+import type { KycDocumentStore } from '../lib/kycDocuments.js'
 import { ensureTrialSubscription } from '../lib/subscriptions.js'
 import { rejectBusinessBodySchema, suspendBusinessBodySchema } from '../lib/validation.js'
 
 interface AdminBusinessRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  kycDocumentStore: KycDocumentStore
 }
 
 type KycStatus = 'ATTENTE' | 'VALIDE' | 'REJETE' | 'SUSPENDU' | 'BANNI'
@@ -84,7 +86,7 @@ async function logModerationAction(
 }
 
 export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminBusinessRoutesOptions) {
-  const { db } = opts
+  const { db, kycDocumentStore } = opts
 
   // spec §9.4: "File d'attente triée, filtres par statut, recherche par nom/ville/catégorie."
   // Counts are computed over the whole (unsearched) set so the status pills stay stable while
@@ -163,14 +165,18 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
       kycReviewedAt: business.kyc_reviewed_at?.toISOString() ?? null,
       kycReason: business.kyc_reason,
       suspendedUntil: business.suspended_until?.toISOString() ?? null,
-      documents: docsResult.rows.map((d) => ({
-        kind: d.kind,
-        fileUrl: d.file_url,
-        mimeType: d.mime_type,
-        sizeBytes: d.size_bytes,
-        submissionNo: d.submission_no,
-        uploadedAt: d.uploaded_at.toISOString(),
-      })),
+      // Signed URLs valid for a few minutes (lib/kycDocuments.ts): the review screen fetches fresh
+      // ones on every load, and a link copied out of it stops working on its own.
+      documents: await Promise.all(
+        docsResult.rows.map(async (d) => ({
+          kind: d.kind,
+          fileUrl: await kycDocumentStore.readUrl({ reference: d.file_url, mimeType: d.mime_type }),
+          mimeType: d.mime_type,
+          sizeBytes: d.size_bytes,
+          submissionNo: d.submission_no,
+          uploadedAt: d.uploaded_at.toISOString(),
+        })),
+      ),
     })
   })
 

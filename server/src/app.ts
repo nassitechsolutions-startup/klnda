@@ -9,7 +9,9 @@ import type { Queryable } from './db.js'
 import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
-import { DataUrlImageStore, type ImageStore } from './lib/imageStore.js'
+import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
+import { InlineKycDocumentStore, ObjectKycDocumentStore, type KycDocumentStore } from './lib/kycDocuments.js'
+import { R2ObjectStore } from './lib/objectStorage.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
 import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
@@ -46,6 +48,8 @@ export interface BuildAppOptions {
   emailProvider: EmailProvider
   /** Defaults to the data-URL stopgap; swapped for the S3/R2 store when that lands. */
   imageStore?: ImageStore
+  /** Defaults to the private R2 bucket when configured, data URLs otherwise (lib/kycDocuments.ts). */
+  kycDocumentStore?: KycDocumentStore
   /**
    * Webhook signing secrets, defaulting to the environment.
    *
@@ -99,6 +103,23 @@ function defaultPaymentGateway(): PaymentGateway | undefined {
   return new KpayClient({ apiKey, secretKey, baseUrl })
 }
 
+/**
+ * The public R2 bucket when storage is configured; data URLs otherwise. Production never reaches
+ * the fallback: env.ts refuses to start without storage there.
+ */
+function defaultImageStore(): ImageStore {
+  const storage = env.storage
+  if (!storage) return new DataUrlImageStore()
+  return new ObjectImageStore(new R2ObjectStore({ ...storage, bucket: storage.publicBucket }), storage.publicBaseUrl)
+}
+
+/** The private R2 bucket when storage is configured; data URLs otherwise. */
+function defaultKycDocumentStore(): KycDocumentStore {
+  const storage = env.storage
+  if (!storage) return new InlineKycDocumentStore()
+  return new ObjectKycDocumentStore(new R2ObjectStore({ ...storage, bucket: storage.kycBucket }))
+}
+
 // Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
 // base64 data URLs inline in the JSON body (spec §9.0: 5 MB max per document; base64 inflates
 // that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
@@ -108,7 +129,8 @@ export function buildApp({
   db,
   otpProvider,
   emailProvider,
-  imageStore = new DataUrlImageStore(),
+  imageStore = defaultImageStore(),
+  kycDocumentStore = defaultKycDocumentStore(),
   webhookSecrets,
   paymentGateway,
   trustedProxyHops = env.trustedProxyHops,
@@ -203,14 +225,14 @@ export function buildApp({
     scope.register(appointmentRoutes, { prefix: '/api/appointments', db })
     scope.register(proRoutes, { prefix: '/api/pro', db })
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
-    scope.register(proVerificationRoutes, { prefix: '/api/pro', db })
+    scope.register(proVerificationRoutes, { prefix: '/api/pro', db, kycDocumentStore })
     scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway: gateway })
-    scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db })
+    scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db, imageStore, kycDocumentStore })
     scope.register(adminRoutes, { prefix: '/api/admin', db })
     scope.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })
     scope.register(adminContactRoutes, { prefix: '/api/admin', db, requireAdmin })
     scope.register(adminTeamRoutes, { prefix: '/api/admin', db, requireAdmin })
-    scope.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db })
+    scope.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db, kycDocumentStore })
     scope.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
     scope.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
   })

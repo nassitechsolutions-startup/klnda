@@ -1,5 +1,6 @@
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
+import { parseStorageConfig } from './lib/storageConfig.js'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -65,6 +66,10 @@ export const env = {
   get originAuthSecret(): string | undefined {
     return readHttpSettings().originAuthSecret
   },
+
+  // Cloudflare R2 for images and KYC documents. Unset locally, where files fall back to data URLs;
+  // required in production (lib/storageConfig.ts).
+  storage: parseStorageConfig(optional, isProduction),
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the
   // console providers; required in production, where it refuses to start without them.

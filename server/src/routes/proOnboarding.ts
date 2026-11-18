@@ -1,5 +1,8 @@
-import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import { randomUUID } from 'node:crypto'
+import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import type { ImageStore } from '../lib/imageStore.js'
+import type { KycDocumentStore } from '../lib/kycDocuments.js'
 import { loadOwnedBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
@@ -9,6 +12,35 @@ import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles
 
 interface ProOnboardingRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  imageStore: ImageStore
+  kycDocumentStore: KycDocumentStore
+}
+
+/**
+ * Best effort: the submission has already failed and that is the error the caller gets. A file
+ * that cannot be deleted is logged by reference — never by content — so it can be removed by hand.
+ */
+async function discardStoredFiles({
+  imageStore,
+  kycDocumentStore,
+  images,
+  documents,
+  log,
+}: {
+  imageStore: ImageStore
+  kycDocumentStore: KycDocumentStore
+  images: string[]
+  documents: string[]
+  log: FastifyBaseLogger
+}): Promise<void> {
+  for (const url of images) {
+    await imageStore.remove(url).catch(() => log.error({ url }, 'could not delete an image left by a failed submission'))
+  }
+  for (const reference of documents) {
+    await kycDocumentStore
+      .remove(reference)
+      .catch(() => log.error({ reference }, 'could not delete a KYC document left by a failed submission'))
+  }
 }
 
 // Unlike the client phone step (§6.3, country code and 9-digit number as two separate fields),
@@ -59,7 +91,7 @@ async function generateUniqueSlug(db: Queryable, name: string): Promise<string> 
 }
 
 export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnboardingRoutesOptions) {
-  const { db } = opts
+  const { db, imageStore, kycDocumentStore } = opts
 
   // spec §9.0/§16: "POST /api/pro/onboarding -- brouillon des étapes 1 et 2".
   //
@@ -185,52 +217,67 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
 
     const rccm = requireDocument(body.rccm, 'rccm')
     const niu = requireDocument(body.niu, 'niu')
-    const rccmDataUrl = body.rccm?.dataUrl ?? ''
-    const niuDataUrl = body.niu?.dataUrl ?? ''
     if (!body.rccmNumber.trim()) throw Errors.validation('rccmNumber', 'REQUIRED')
     if (!body.niuNumber.trim()) throw Errors.validation('niuNumber', 'REQUIRED')
 
-    const logoDataUrl = validateLogo(body.logo) ? (body.logo?.dataUrl ?? null) : null
+    const logo = validateLogo(body.logo)
 
     const slug = await generateUniqueSlug(db, body.name.trim())
     const refResult = await db.query<{ n: string }>("SELECT nextval('businesses_public_ref_seq') AS n")
     const publicRef = `KL-${refResult.rows[0]?.n}`
 
-    // STUB: real object storage (S3/R2/...) isn't wired up yet — the data URL itself is stored as
-    // file_url, so kyc_documents.file_url is directly usable by an <img>/<a> today and just needs
-    // swapping for a real https URL later, no schema or consumer change required.
-    const businessResult = await db.query<{ id: string }>(
-      `INSERT INTO businesses (
-         public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-         phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'ATTENTE', now())
-       RETURNING id`,
-      [
-        publicRef,
-        slug,
-        user.id,
-        body.name.trim(),
-        categoryId,
-        body.address.trim(),
-        body.area.trim(),
-        body.city.trim(),
-        `+237${normalizedPhone}`,
-        body.email.trim(),
-        user.fullName,
-        logoDataUrl,
-        body.rccmNumber.trim(),
-        body.niuNumber.trim(),
-      ],
-    )
-    const businessId = businessResult.rows[0]?.id
-    if (!businessId) throw new Error('business insert returned no row')
+    // The id is chosen here rather than by the database so the files can be stored under it
+    // *before* any row exists. The other order would leave a business without its documents when
+    // an upload fails — and one business per owner means the owner could never submit again.
+    const businessId = randomUUID()
 
-    await db.query(
-      `INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes) VALUES
-         ($1, 'RCCM', $2, $3, $4), ($1, 'NIU', $5, $6, $7)`,
-      [businessId, rccmDataUrl, rccm.mimeType, rccm.bytes.length, niuDataUrl, niu.mimeType, niu.bytes.length],
-    )
+    // Uploaded first, every one of them, then written. Whatever was already stored is deleted if
+    // anything fails, so a refused submission never leaves an identity document in the bucket
+    // with no row pointing at it and therefore no retention rule ever reaching it.
+    const storedImages: string[] = []
+    const storedDocuments: string[] = []
+    try {
+      const rccmReference = await kycDocumentStore.save({ businessId, kind: 'RCCM', mimeType: rccm.mimeType, bytes: rccm.bytes })
+      storedDocuments.push(rccmReference)
+      const niuReference = await kycDocumentStore.save({ businessId, kind: 'NIU', mimeType: niu.mimeType, bytes: niu.bytes })
+      storedDocuments.push(niuReference)
+      const logoUrl = logo ? (await imageStore.put({ kind: 'logo', businessId, contentType: logo.mimeType, bytes: logo.bytes })).url : null
+      if (logoUrl) storedImages.push(logoUrl)
+
+      await db.query(
+        `INSERT INTO businesses (
+           id, public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
+           phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now())`,
+        [
+          businessId,
+          publicRef,
+          slug,
+          user.id,
+          body.name.trim(),
+          categoryId,
+          body.address.trim(),
+          body.area.trim(),
+          body.city.trim(),
+          `+237${normalizedPhone}`,
+          body.email.trim(),
+          user.fullName,
+          logoUrl,
+          body.rccmNumber.trim(),
+          body.niuNumber.trim(),
+        ],
+      )
+
+      await db.query(
+        `INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes) VALUES
+           ($1, 'RCCM', $2, $3, $4), ($1, 'NIU', $5, $6, $7)`,
+        [businessId, rccmReference, rccm.mimeType, rccm.bytes.length, niuReference, niu.mimeType, niu.bytes.length],
+      )
+    } catch (err) {
+      await discardStoredFiles({ imageStore, kycDocumentStore, images: storedImages, documents: storedDocuments, log: request.log })
+      throw err
+    }
 
     // spec §8.3 defaults: Mon-Sat 08:00-19:00, Sunday closed — reopening a closed day already
     // resets to this same default, so the initial row and that reset share one constant shape.
