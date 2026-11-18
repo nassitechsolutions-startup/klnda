@@ -7,6 +7,7 @@ import { MboaSmsClient } from './lib/providers/mboaSms.js'
 import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider } from './lib/providers/otpRouting.js'
 import { ZinduaClient } from './lib/providers/zindua.js'
 import { ZinduaEmailProvider } from './lib/providers/zinduaEmail.js'
+import { installGracefulShutdown } from './lib/shutdown.js'
 import { OTP_TTL_MINUTES } from './routes/auth.js'
 
 // Both API keys have to be present for the real providers to be used: the WhatsApp-first routing
@@ -60,7 +61,16 @@ function buildProviders(): { otpProvider: OtpProvider; emailProvider: EmailProvi
 }
 
 const { otpProvider, emailProvider } = buildProviders()
-const app = buildApp({ db: getPool(), otpProvider, emailProvider })
+const pool = getPool()
+const app = buildApp({ db: pool, otpProvider, emailProvider })
+
+// Lets a deploy or a scale-down finish the requests in flight instead of cutting them
+// (lib/shutdown.ts).
+installGracefulShutdown({
+  closeServer: () => app.close(),
+  closeResources: () => pool.end(),
+  log: { info: (message) => app.log.info(message), error: (message) => app.log.error(message) },
+})
 
 // The routing policy logs WhatsApp failures through Fastify's logger once the app exists, so the
 // warning lands in the same event stream as every other server log (Twelve-Factor, factor 11).
