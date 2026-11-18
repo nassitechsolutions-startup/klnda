@@ -1,5 +1,5 @@
 /**
- * Security headers and rate limiting for the API (CLAUDE.md's ASVS L3 baseline, chapters V3 and
+ * Security headers and rate limiting for the API (CONTRIBUTING.md's ASVS L3 baseline, chapters V3 and
  * V13).
  *
  * The configuration lives here as data rather than inline in app.ts so each choice can carry its

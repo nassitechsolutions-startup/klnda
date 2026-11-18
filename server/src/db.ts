@@ -3,8 +3,8 @@ import { resolveSsl } from './lib/dbSsl.js'
 
 // The subset of Pool/PoolClient that route handlers actually need — lets tests inject a single
 // client wrapped in a rolled-back transaction (see test/helpers/testDb.ts) instead of the real
-// pool, per CLAUDE.md's testing baseline ("dependency injection ... so tests can substitute
-// fakes ... instead of hitting real services").
+// pool, per CONTRIBUTING.md's testing baseline (injected dependencies, so tests substitute fakes
+// rather than reaching real services).
 export interface Queryable {
   query<T extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<T>>
 }

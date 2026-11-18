@@ -1,0 +1,6 @@
+# Files that stay in this repository but are left out of the code delivered to the client.
+# `git archive` honours export-ignore, and the delivery is built with it (see CLAUDE.md).
+CLAUDE.md export-ignore
+.claude export-ignore
+.claude/** export-ignore
+.gitattributes export-ignore
