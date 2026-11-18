@@ -28,6 +28,28 @@ export const CUT_AFTER_UNPAID_DAYS = 7
 export const ONBOARDING_DRAFT_TTL_DAYS = 30
 
 /**
+ * How long a KYC document is kept once nothing needs it any more: one year, decided with the client
+ * (CLAUDE.md: anything holding identity documents gets a retention limit and a job enforcing it).
+ *
+ * "Nothing needs it" means the dossier was rejected and never sent again, the document was replaced
+ * by a newer one, or the business was closed. A document of a business under review or approved is
+ * still in use and kept. The clock starts at that event — the rejection, the replacement, the
+ * closure — not at the upload.
+ */
+export const KYC_RETENTION_DAYS = 365
+
+/**
+ * How old a stored KYC file with no row pointing at it must be before the sweep deletes it.
+ *
+ * A submission stores its files before it writes its rows (routes/proOnboarding.ts), so for a few
+ * seconds a legitimate file has no row yet. A day is far beyond any submission in flight.
+ */
+export const KYC_ORPHAN_GRACE_HOURS = 24
+
+/** Documents purged per run, so one pass stays short; the next run picks up the rest. */
+export const KYC_PURGE_BATCH_SIZE = 500
+
+/**
  * When a reminder should leave for an appointment starting at `startsAt`.
  *
  * Computed from the appointment rather than from "now" so rescheduling an appointment moves its

@@ -1,8 +1,12 @@
 import type { Queryable } from '../../db.js'
+import type { KycDocumentStore } from '../kycDocuments.js'
 import { cancelForAppointment, enqueue } from '../notifications/queue.js'
 import {
   completionCutoff,
   cutIsDue,
+  KYC_ORPHAN_GRACE_HOURS,
+  KYC_PURGE_BATCH_SIZE,
+  KYC_RETENTION_DAYS,
   ONBOARDING_DRAFT_TTL_DAYS,
   REMINDER_OFFSETS,
   reminderInstant,
@@ -443,6 +447,64 @@ export async function expireCancelledSubscriptions(db: Queryable, now = new Date
 }
 
 /**
+ * Deletes the KYC documents nothing needs any more, a year after they stopped being needed
+ * (KYC_RETENTION_DAYS): a rejected dossier never sent again, a document replaced by a newer one, a
+ * closed business.
+ *
+ * The stored file goes first, then its row. If the file cannot be deleted the row stays, so the
+ * next run tries again; if the row cannot be deleted after the file went, the next run deletes the
+ * file again, which the bucket treats as done. Either way nothing is left that no run would reach.
+ */
+export async function purgeExpiredKycDocuments(db: Queryable, store: KycDocumentStore, now = new Date()): Promise<JobResult> {
+  const cutoff = new Date(now.getTime() - KYC_RETENTION_DAYS * 86_400_000)
+  const expired = await db.query<{ id: string; file_url: string }>(
+    `SELECT d.id, d.file_url
+       FROM kyc_documents d
+       JOIN businesses b ON b.id = d.business_id
+      WHERE (d.superseded_at IS NOT NULL AND d.superseded_at < $1)
+         OR (b.deleted_at IS NOT NULL AND b.deleted_at < $1)
+         OR (b.kyc_status = 'REJETE' AND b.kyc_reviewed_at < $1)
+      LIMIT $2`,
+    [cutoff.toISOString(), KYC_PURGE_BATCH_SIZE],
+  )
+
+  let processed = 0
+  for (const document of expired.rows) {
+    await store.remove(document.file_url)
+    await db.query('DELETE FROM kyc_documents WHERE id = $1', [document.id])
+    processed += 1
+  }
+  return { name: 'purgeExpiredKycDocuments', processed }
+}
+
+/**
+ * Deletes stored KYC files that no row points at, once they are KYC_ORPHAN_GRACE_HOURS old.
+ *
+ * Every path that removes a row also removes its file, so in the normal course there is nothing to
+ * find. This catches what a normal course cannot: an upload that reached the bucket after its
+ * request had already given up, a clean-up that failed, a row removed by a cascade. Without it such
+ * a file would hold someone's identity papers with no rule ever reaching it.
+ */
+export async function purgeOrphanKycDocuments(db: Queryable, store: KycDocumentStore, now = new Date()): Promise<JobResult> {
+  const graceCutoff = now.getTime() - KYC_ORPHAN_GRACE_HOURS * 3_600_000
+  const candidates = (await store.listStored()).filter((stored) => stored.storedAt.getTime() < graceCutoff)
+  if (candidates.length === 0) return { name: 'purgeOrphanKycDocuments', processed: 0 }
+
+  const referenced = await db.query<{ file_url: string }>('SELECT file_url FROM kyc_documents WHERE file_url = ANY($1)', [
+    candidates.map((candidate) => candidate.reference),
+  ])
+  const stillReferenced = new Set(referenced.rows.map((row) => row.file_url))
+
+  let processed = 0
+  for (const candidate of candidates) {
+    if (stillReferenced.has(candidate.reference)) continue
+    await store.remove(candidate.reference)
+    processed += 1
+  }
+  return { name: 'purgeOrphanKycDocuments', processed }
+}
+
+/**
  * Everything that runs on a schedule, in dependency order.
  *
  * Completion before reminder cancellation, so an appointment that just became TERMINE has its
@@ -452,7 +514,7 @@ export async function expireCancelledSubscriptions(db: Queryable, now = new Date
  * None of these grant or withhold access on their own — lib/entitlement.ts reads the dates for
  * that. They exist so the status an admin, a banner or a §15 notice reads is true.
  */
-export async function runScheduledJobs(db: Queryable, now = new Date()): Promise<JobResult[]> {
+export async function runScheduledJobs(db: Queryable, kycDocumentStore: KycDocumentStore, now = new Date()): Promise<JobResult[]> {
   return [
     await completePastAppointments(db, now),
     await cancelStaleReminders(db),
@@ -465,6 +527,10 @@ export async function runScheduledJobs(db: Queryable, now = new Date()): Promise
     await cutUnpaidSubscriptions(db, now),
     await expireCancelledSubscriptions(db, now),
     await purgeStaleOnboardingDrafts(db, now),
+    // Expired documents before orphans: the first deletes rows and their files together, so the
+    // sweep then only sees what genuinely has no row.
+    await purgeExpiredKycDocuments(db, kycDocumentStore, now),
+    await purgeOrphanKycDocuments(db, kycDocumentStore, now),
   ]
 }
 

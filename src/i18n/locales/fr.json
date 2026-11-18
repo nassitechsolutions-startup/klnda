@@ -1012,6 +1012,10 @@
         "copied": { "title": "Lien copié.", "body": "Collez-le dans votre bio Instagram ou vos messages WhatsApp." },
         "qr": { "title": "QR code téléchargé.", "body": "Format PNG, prêt pour l'impression." },
         "resubmitted": { "title": "Dossier renvoyé — examen en cours.", "body": "Réponse sous 48 heures ouvrées." },
+        "documentsExpired": {
+          "title": "Justificatifs supprimés.",
+          "body": "Votre dossier a été refusé il y a plus d'un an : vos justificatifs ont été supprimés. Contactez le support pour reprendre votre inscription."
+        },
         "calendarOn": { "title": "Google Calendar connecté.", "body": "Vos RDV confirmés y sont ajoutés automatiquement." },
         "calendarOff": { "title": "Google Calendar déconnecté.", "body": "Vos rendez-vous restent dans klnda." },
         "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },

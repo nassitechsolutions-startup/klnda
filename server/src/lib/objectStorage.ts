@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 /**
@@ -12,12 +12,19 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 export interface ObjectStore {
   put(params: { key: string; body: Buffer; contentType: string; cacheControl?: string }): Promise<void>
   delete(key: string): Promise<void>
+  /** Every object under a prefix, with when it was last written. Used to find orphans. */
+  list(prefix: string): Promise<StoredObject[]>
   /**
    * A URL that reads one object for a limited time, for a bucket nobody can read publicly. The
    * response headers are fixed in the signature, so the browser renders the file as its stored
    * type and cannot be talked into another.
    */
   signedReadUrl(params: { key: string; expiresInSeconds: number; contentType: string; contentDisposition: string }): Promise<string>
+}
+
+export interface StoredObject {
+  key: string
+  lastModified: Date
 }
 
 export interface R2BucketConfig {
@@ -54,6 +61,21 @@ export class R2ObjectStore implements ObjectStore {
 
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }))
+  }
+
+  async list(prefix: string): Promise<StoredObject[]> {
+    const objects: StoredObject[] = []
+    let continuationToken: string | undefined
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: continuationToken }),
+      )
+      for (const object of page.Contents ?? []) {
+        if (object.Key && object.LastModified) objects.push({ key: object.Key, lastModified: object.LastModified })
+      }
+      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined
+    } while (continuationToken)
+    return objects
   }
 
   async signedReadUrl({

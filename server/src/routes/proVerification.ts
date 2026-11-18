@@ -141,6 +141,11 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
     // Rejected only. Anything else is a transition the state machine does not have, so it is a
     // 409 rather than a silent no-op that would leave the screen claiming success.
     if (!canResubmit(status)) throw Errors.invalidTransition()
+    // A resubmission sends the same documents back for review. Once the retention rule has
+    // deleted them (lib/jobs/runJobs.ts, a year after the rejection) there is nothing to review,
+    // and putting the dossier back in the queue would show an admin an empty file.
+    const currentDocuments = await db.query('SELECT 1 FROM kyc_documents WHERE business_id = $1 AND superseded_at IS NULL LIMIT 1', [business.id])
+    if (currentDocuments.rows.length === 0) throw Errors.kycDocumentsExpired()
 
     await db.query(
       `UPDATE businesses

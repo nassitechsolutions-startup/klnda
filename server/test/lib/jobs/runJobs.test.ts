@@ -12,6 +12,7 @@ import {
   runScheduledJobs,
 } from '../../../src/lib/jobs/runJobs.js'
 import { ONBOARDING_DRAFT_TTL_DAYS } from '../../../src/lib/jobs/schedule.js'
+import { InlineKycDocumentStore } from '../../../src/lib/kycDocuments.js'
 import { createBusinessOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../../helpers/fixtures.js'
 import { buildTestApp } from '../../helpers/testApp.js'
 import { testDb } from '../../helpers/testDb.js'
@@ -375,7 +376,7 @@ describe('purgeStaleOnboardingDrafts', () => {
 
 describe('runScheduledJobs', () => {
   it('runs every job and reports what each processed', async () => {
-    const results = await runScheduledJobs(testDb())
+    const results = await runScheduledJobs(testDb(), new InlineKycDocumentStore())
 
     expect(results.map((r) => r.name)).toEqual([
       'completePastAppointments',
@@ -387,6 +388,8 @@ describe('runScheduledJobs', () => {
       'cutUnpaidSubscriptions',
       'expireCancelledSubscriptions',
       'purgeStaleOnboardingDrafts',
+      'purgeExpiredKycDocuments',
+      'purgeOrphanKycDocuments',
     ])
     for (const result of results) {
       expect(result.processed).toBeGreaterThanOrEqual(0)
@@ -402,7 +405,7 @@ describe('runScheduledJobs', () => {
       appointmentId,
     ])
 
-    await runScheduledJobs(testDb())
+    await runScheduledJobs(testDb(), new InlineKycDocumentStore())
 
     expect((await statusOf(appointmentId)).status).toBe('TERMINE')
     expect((await notificationsFor(appointmentId)).every((n) => n.status === 'cancelled')).toBe(true)
@@ -573,7 +576,7 @@ describe('markOverdueSubscriptionsUnpaid', () => {
       subscriptionDates: { currentPeriodEnd: new Date(Date.now() - 30 * 86_400_000) },
     })
 
-    await runScheduledJobs(testDb())
+    await runScheduledJobs(testDb(), new InlineKycDocumentStore())
 
     const row = await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE business_id = $1', [businessId])
     expect(row.rows[0]?.status).toBe('COUPE')

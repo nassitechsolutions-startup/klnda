@@ -97,6 +97,12 @@ without R2). Two buckets, because R2 makes a bucket public as a whole:
 A submission whose upload fails part-way deletes what it had already stored, so no identity
 document is left in the bucket without a row pointing at it.
 
+KYC documents are kept for **one year** after they stop being needed: a dossier rejected and never
+sent again, a document replaced by a newer one, a closed business (`KYC_RETENTION_DAYS` in
+`src/lib/jobs/schedule.ts`). `npm run jobs` enforces it, and also deletes any stored file no row
+points at once it is a day old. That makes the jobs process the one scheduled process that needs the
+`R2_*` settings; the worker and the reconciliation do not.
+
 ## Outbound messaging
 
 SMS goes out through MboaSMS, WhatsApp and transactional e-mail through Zindua. The clients, the
