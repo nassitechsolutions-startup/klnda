@@ -26,5 +26,9 @@ export default defineConfig({
     // A form-filling test is several seconds of genuine work, so on a loaded machine the slower
     // ones time out while behaving correctly — a false red that says nothing about the code.
     testTimeout: 30000,
+    // Node 25+ ships its own Web Storage. Without --localstorage-file, its global `localStorage`
+    // is an empty stub that shadows jsdom's working one, so every component that reads a stored
+    // preference crashes on `localStorage.getItem`. Turning Node's off lets jsdom's through.
+    execArgv: ['--no-webstorage'],
   },
 })
