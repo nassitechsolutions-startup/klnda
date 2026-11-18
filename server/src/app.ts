@@ -172,6 +172,9 @@ export function buildApp({
     if (originAuthSecret !== undefined) {
       const secret = originAuthSecret
       scope.addHook('onRequest', async (request, reply) => {
+        // The liveness check is answered for anyone: it says nothing beyond "the process is up",
+        // and the platform's own probes reach the instance directly, never through Cloudflare.
+        if (request.routeOptions.url === '/health') return
         if (!hasValidOriginAuth(request.headers[ORIGIN_AUTH_HEADER], secret)) {
           request.log.warn('refused a request that did not come through the outer proxy')
           await reply.code(403).send({ error: { code: 'FORBIDDEN' } })

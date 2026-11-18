@@ -165,7 +165,7 @@ describe('the origin lock (ASVS L3 V13)', () => {
     const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
 
     for (const guess of ['wrong', 'y'.repeat(MIN_ORIGIN_AUTH_SECRET_LENGTH)]) {
-      const response = await app.inject({ method: 'GET', url: '/health', headers: { [ORIGIN_AUTH_HEADER]: guess } })
+      const response = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { [ORIGIN_AUTH_HEADER]: guess } })
       expect(response.statusCode).toBe(403)
     }
   })
@@ -173,7 +173,17 @@ describe('the origin lock (ASVS L3 V13)', () => {
   it('lets a request through with the secret the proxy adds', async () => {
     const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
 
-    const response = await app.inject({ method: 'GET', url: '/health', headers: { [ORIGIN_AUTH_HEADER]: secret } })
+    const response = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { [ORIGIN_AUTH_HEADER]: secret } })
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  // The platform's probes reach the instance directly, never through Cloudflare. Locking them out
+  // would keep a healthy revision from ever being marked ready.
+  it('answers the liveness check without the secret', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+
+    const response = await app.inject({ method: 'GET', url: '/health' })
 
     expect(response.statusCode).toBe(200)
   })
@@ -185,10 +195,10 @@ describe('the origin lock (ASVS L3 V13)', () => {
     const headers = { 'x-forwarded-for': '198.51.100.40, 192.0.2.10' }
 
     for (let attempt = 0; attempt < GLOBAL_RATE_LIMIT.max + 1; attempt++) {
-      await app.inject({ method: 'GET', url: '/health', headers })
+      await app.inject({ method: 'GET', url: '/api/settings/public', headers })
     }
 
-    const legitimate = await app.inject({ method: 'GET', url: '/health', headers: { ...headers, [ORIGIN_AUTH_HEADER]: secret } })
+    const legitimate = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { ...headers, [ORIGIN_AUTH_HEADER]: secret } })
     expect(legitimate.statusCode).toBe(200)
   })
 })
