@@ -1,4 +1,5 @@
 import { buildApp } from '../../src/app.js'
+import type { Queryable } from '../../src/db.js'
 import { DataUrlImageStore, ObjectImageStore } from '../../src/lib/imageStore.js'
 import { InlineKycDocumentStore, ObjectKycDocumentStore } from '../../src/lib/kycDocuments.js'
 import { MemoryObjectStore } from './memoryObjectStore.js'
@@ -117,13 +118,20 @@ export function buildTestApp({
   trustedProxyHops = TEST_TRUSTED_PROXY_HOPS,
   originAuthSecret,
   objectStorage = false,
-}: { trustedProxyHops?: number; originAuthSecret?: string | null; objectStorage?: boolean } = {}) {
+  wrapDb = (db) => db,
+}: {
+  trustedProxyHops?: number
+  originAuthSecret?: string | null
+  objectStorage?: boolean
+  /** Lets a test make a chosen statement fail, to exercise a failure path with real data. */
+  wrapDb?: (db: Queryable) => Queryable
+} = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
   const paymentGateway = new RecordingPaymentGateway()
   const { imageStore, kycDocumentStore, publicBucket, kycBucket } = testStores(objectStorage)
   const app = buildApp({
-    db: testDb(),
+    db: wrapDb(testDb()),
     otpProvider,
     emailProvider,
     paymentGateway,

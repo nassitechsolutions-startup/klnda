@@ -109,6 +109,39 @@ describe('onboarding submit with object storage (§9.0)', () => {
   })
 })
 
+describe('onboarding submit when the write fails (§9.0)', () => {
+  // The defect the single statement closes: the business row written, its documents not, and the
+  // owner shut out for good by one-business-per-owner. Now the write is all or nothing, and the
+  // files it would have pointed at are deleted.
+  it('writes nothing, keeps no file, and lets the owner submit again', async () => {
+    let failWrites = true
+    const { app, publicBucket, kycBucket } = buildTestApp({
+      objectStorage: true,
+      wrapDb: (db) => ({
+        query: (text, params) =>
+          failWrites && text.includes('INSERT INTO kyc_documents') ? Promise.reject(new Error('simulated database failure')) : db.query(text, params),
+      }),
+    })
+    const owner = await createBusinessOwnerSession(app)
+    const categorySlug = await insertCategory()
+
+    const failed = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie: owner.cookie }, payload: submission(categorySlug) })
+
+    expect(failed.statusCode).toBe(500)
+    const businesses = await testDb().query('SELECT 1 FROM businesses b JOIN users u ON u.id = b.owner_user_id WHERE u.email = $1', [owner.email])
+    expect(businesses.rows).toHaveLength(0)
+    expect(kycBucket!.objects.size).toBe(0)
+    expect(publicBucket!.objects.size).toBe(0)
+
+    failWrites = false
+    const retried = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie: owner.cookie }, payload: submission(categorySlug) })
+    expect(retried.statusCode).toBe(201)
+    const { id } = retried.json()
+    const hours = await testDb().query('SELECT 1 FROM business_hours WHERE business_id = $1', [id])
+    expect(hours.rows).toHaveLength(7)
+  })
+})
+
 describe('reading the KYC documents', () => {
   async function businessWithStoredDocuments(app: ReturnType<typeof buildTestApp>['app']) {
     const { cookie } = await createBusinessOwnerSession(app)

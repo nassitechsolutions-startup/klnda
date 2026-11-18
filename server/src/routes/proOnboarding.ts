@@ -231,25 +231,61 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     // an upload fails — and one business per owner means the owner could never submit again.
     const businessId = randomUUID()
 
-    // Uploaded first, every one of them, then written. Whatever was already stored is deleted if
-    // anything fails, so a refused submission never leaves an identity document in the bucket
-    // with no row pointing at it and therefore no retention rule ever reaching it.
-    const storedImages: string[] = []
-    const storedDocuments: string[] = []
-    try {
-      const rccmReference = await kycDocumentStore.save({ businessId, kind: 'RCCM', mimeType: rccm.mimeType, bytes: rccm.bytes })
-      storedDocuments.push(rccmReference)
-      const niuReference = await kycDocumentStore.save({ businessId, kind: 'NIU', mimeType: niu.mimeType, bytes: niu.bytes })
-      storedDocuments.push(niuReference)
-      const logoUrl = logo ? (await imageStore.put({ kind: 'logo', businessId, contentType: logo.mimeType, bytes: logo.bytes })).url : null
-      if (logoUrl) storedImages.push(logoUrl)
+    // Uploaded first, then written. The three uploads are independent, so they run together, and
+    // every one that succeeded is recorded before anything is decided: if any of them failed, or
+    // the write below fails, all the stored files are deleted. A refused submission therefore never
+    // leaves an identity document in the bucket with no row pointing at it, and so no retention
+    // rule ever reaching it.
+    const uploads = await Promise.allSettled([
+      kycDocumentStore.save({ businessId, kind: 'RCCM', mimeType: rccm.mimeType, bytes: rccm.bytes }),
+      kycDocumentStore.save({ businessId, kind: 'NIU', mimeType: niu.mimeType, bytes: niu.bytes }),
+      logo ? imageStore.put({ kind: 'logo', businessId, contentType: logo.mimeType, bytes: logo.bytes }).then((stored) => stored.url) : null,
+    ])
+    const [rccmUpload, niuUpload, logoUpload] = uploads
+    const storedDocuments = [rccmUpload, niuUpload].flatMap((upload) => (upload.status === 'fulfilled' ? [upload.value] : []))
+    const storedImages = logoUpload.status === 'fulfilled' && logoUpload.value ? [logoUpload.value] : []
+    const discard = () => discardStoredFiles({ imageStore, kycDocumentStore, images: storedImages, documents: storedDocuments, log: request.log })
 
+    if (rccmUpload.status !== 'fulfilled' || niuUpload.status !== 'fulfilled' || logoUpload.status !== 'fulfilled') {
+      await discard()
+      throw uploads.find((upload) => upload.status === 'rejected')?.reason
+    }
+
+    // Every row of the submission in ONE statement, which Postgres runs as a single implicit
+    // transaction: the business, its two documents, its default hours, and the draft's removal.
+    // As separate statements, a failure after the business row left a business without its
+    // documents — and one business per owner meant that owner could never submit again. Same
+    // pattern, and same reason not to use BEGIN/COMMIT, as lib/paymentsStore.ts.
+    //
+    // spec §8.3 defaults for the hours: Mon-Sat 08:00-19:00, Sunday (weekday 6) closed. Reopening a
+    // closed day resets to this same default, so the two share one shape.
+    try {
       await db.query(
-        `INSERT INTO businesses (
-           id, public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-           phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
+        `WITH business AS (
+           INSERT INTO businesses (
+             id, public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
+             phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now())
+           RETURNING id
+         ), documents AS (
+           INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes)
+           SELECT business.id, d.kind::kyc_doc_kind, d.file_url, d.mime_type, d.size_bytes
+             FROM business,
+                  (VALUES ('RCCM', $16::text, $17::text, $18::int), ('NIU', $19::text, $20::text, $21::int))
+                    AS d (kind, file_url, mime_type, size_bytes)
+         ), hours AS (
+           INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at)
+           SELECT business.id, weekday, weekday = 6,
+                  CASE WHEN weekday = 6 THEN NULL ELSE TIME '08:00' END,
+                  CASE WHEN weekday = 6 THEN NULL ELSE TIME '19:00' END
+             FROM business, generate_series(0, 6) AS weekday
+         ), draft AS (
+           -- Served its purpose: leaving it would keep a second copy of both documents for a
+           -- dossier already under review, which the owner can no longer reach anyway.
+           DELETE FROM onboarding_drafts WHERE owner_user_id = $4
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now())`,
+         SELECT id FROM business`,
         [
           businessId,
           publicRef,
@@ -263,38 +299,21 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
           `+237${normalizedPhone}`,
           body.email.trim(),
           user.fullName,
-          logoUrl,
+          logoUpload.value,
           body.rccmNumber.trim(),
           body.niuNumber.trim(),
+          rccmUpload.value,
+          rccm.mimeType,
+          rccm.bytes.length,
+          niuUpload.value,
+          niu.mimeType,
+          niu.bytes.length,
         ],
       )
-
-      await db.query(
-        `INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes) VALUES
-           ($1, 'RCCM', $2, $3, $4), ($1, 'NIU', $5, $6, $7)`,
-        [businessId, rccmReference, rccm.mimeType, rccm.bytes.length, niuReference, niu.mimeType, niu.bytes.length],
-      )
     } catch (err) {
-      await discardStoredFiles({ imageStore, kycDocumentStore, images: storedImages, documents: storedDocuments, log: request.log })
+      await discard()
       throw err
     }
-
-    // spec §8.3 defaults: Mon-Sat 08:00-19:00, Sunday closed — reopening a closed day already
-    // resets to this same default, so the initial row and that reset share one constant shape.
-    for (let weekday = 0; weekday <= 6; weekday++) {
-      const isClosed = weekday === 6
-      await db.query(`INSERT INTO business_hours (business_id, weekday, is_closed, opens_at, closes_at) VALUES ($1, $2, $3, $4, $5)`, [
-        businessId,
-        weekday,
-        isClosed,
-        isClosed ? null : '08:00',
-        isClosed ? null : '19:00',
-      ])
-    }
-
-    // The draft has served its purpose. Leaving it would keep a second copy of both KYC
-    // documents for a dossier already under review, and the owner can no longer reach it anyway.
-    await db.query('DELETE FROM onboarding_drafts WHERE owner_user_id = $1', [user.id])
 
     // §15/§9.0: the acknowledgement that makes the "réponse sous 48 heures ouvrées" promise
     // somewhere the owner can find it again after closing the confirmation screen. First
