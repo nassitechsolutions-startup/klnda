@@ -29,7 +29,7 @@ export const ONBOARDING_DRAFT_TTL_DAYS = 30
 
 /**
  * How long a KYC document is kept once nothing needs it any more: one year, decided with the client
- * (CLAUDE.md: anything holding identity documents gets a retention limit and a job enforcing it).
+ * (CONTRIBUTING.md: anything holding identity documents gets a retention limit and a job enforcing it).
  *
  * "Nothing needs it" means the dossier was rejected and never sent again, the document was replaced
  * by a newer one, or the business was closed. A document of a business under review or approved is

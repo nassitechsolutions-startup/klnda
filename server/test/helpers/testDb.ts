@@ -2,8 +2,8 @@ import type { PoolClient, QueryResult, QueryResultRow } from 'pg'
 import { afterEach, beforeEach } from 'vitest'
 import { getPool, type Queryable } from '../../src/db.js'
 
-// Integration tests run against the real Neon database (CLAUDE.md's testing baseline: "a
-// disposable test database or a throwaway Neon branch ... not mocked into meaninglessness"),
+// Integration tests run against a real Postgres (CONTRIBUTING.md's testing baseline: a local
+// container in CI or a disposable Neon branch, not mocked into meaninglessness),
 // wrapped in one transaction per test that's always rolled back — real Postgres behavior
 // (unique/exclusion constraints, citext, …) without leaving any row behind.
 let client: PoolClient

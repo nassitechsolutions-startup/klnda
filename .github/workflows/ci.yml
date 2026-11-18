@@ -3,7 +3,7 @@ name: CI
 on:
   # Every pull request, whatever it targets. Restricting this to `branches: [main]` meant a
   # stacked pull request — one based on another feature branch rather than on main — ran no
-  # checks at all, so the "merges once CI is green" rule in CLAUDE.md silently did not apply to
+  # checks at all, so the "merges once CI is green" rule in CONTRIBUTING.md silently did not apply to
   # it. A branch only reaches main through a pull request, so running on all of them costs one
   # extra run per stack level and closes that gap.
   pull_request:
