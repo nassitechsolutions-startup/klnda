@@ -1,0 +1,13 @@
+{
+  // Production build: compiles the API and the one-off processes to plain JavaScript, so the
+  // container runs `node` and nothing compiles at start-up (Twelve-Factor, factor 5: build, release
+  // and run are separate stages). Tests and seed data are left out of the image.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "dist",
+    "sourceMap": true
+  },
+  "include": ["src", "scripts"]
+}

@@ -1,0 +1,14 @@
+# Secrets never enter the image: configuration comes from the environment at run time.
+.env
+.env.*
+
+# Rebuilt inside the image.
+node_modules
+dist
+*.tsbuildinfo
+
+# Not part of the running service.
+test
+seed
+coverage
+vitest.config.ts
