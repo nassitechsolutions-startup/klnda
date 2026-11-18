@@ -12,12 +12,15 @@ on:
   # Nightly, for the Neon parity job below.
   schedule:
     - cron: '0 3 * * *'
+  # The same Neon parity run on demand (Actions -> CI -> Run workflow), to check a database change
+  # or a rotated DATABASE_URL secret without waiting for the night.
+  workflow_dispatch:
 
 jobs:
   build-and-test:
     name: Lint, build, test
     runs-on: ubuntu-latest
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -43,7 +46,7 @@ jobs:
   server-tests:
     name: Server tests
     runs-on: ubuntu-latest
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
 
     # Postgres on the runner itself, rather than the Neon branch this job first used.
     #
@@ -133,7 +136,7 @@ jobs:
   server-image:
     name: Server image
     runs-on: ubuntu-latest
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
 
     services:
       postgres:
@@ -191,7 +194,7 @@ jobs:
           docker logs api | tail -n 5
           test "$code" = "0"
 
-  # Nightly only. The per-pull-request job above runs against a local Postgres for speed, which
+  # Nightly, and on demand. The per-pull-request job above runs against a local Postgres for speed, which
   # means nothing routinely exercises Neon itself: its pooler, its connection limits, its TLS. This
   # job does, once a day, where a 20-minute run costs nobody their attention.
   #
@@ -201,7 +204,7 @@ jobs:
   neon-parity:
     name: Server tests against Neon
     runs-on: ubuntu-latest
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
