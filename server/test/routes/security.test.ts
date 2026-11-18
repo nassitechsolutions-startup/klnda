@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MIN_ORIGIN_AUTH_SECRET_LENGTH, ORIGIN_AUTH_HEADER } from '../../src/lib/proxyTrust.js'
 import { GLOBAL_RATE_LIMIT, isRateLimitExempt } from '../../src/lib/security.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
@@ -109,6 +110,96 @@ describe('global rate limit (ASVS L3 V13)', () => {
 
     const other = await app.inject({ method: 'GET', url: '/health', headers: { 'x-forwarded-for': '198.51.100.9' } })
     expect(other.statusCode).toBe(200)
+  })
+})
+
+// The defect: trustProxy was `true`, which reads the left-most X-Forwarded-For entry — the one the
+// client writes. A fresh value per request gave every request its own bucket, so neither the
+// global limit nor the login and reset throttles ever counted past one.
+describe('the client address cannot be chosen by the client (ASVS L3 V13)', () => {
+  function spoofed(realAddress: string, attempt: number) {
+    return { 'x-forwarded-for': `203.0.113.${attempt % 250}, ${realAddress}` }
+  }
+
+  it('ignores what a client prepends to X-Forwarded-For behind one proxy', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 1 })
+    const realAddress = '198.51.100.30'
+
+    for (let attempt = 0; attempt < GLOBAL_RATE_LIMIT.max; attempt++) {
+      const allowed = await app.inject({ method: 'GET', url: '/health', headers: spoofed(realAddress, attempt) })
+      expect(allowed.statusCode).toBe(200)
+    }
+
+    const refused = await app.inject({ method: 'GET', url: '/health', headers: spoofed(realAddress, 9999) })
+    expect(refused.statusCode).toBe(429)
+  })
+
+  it('ignores X-Forwarded-For entirely when no proxy is trusted', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 0 })
+
+    for (let attempt = 0; attempt < GLOBAL_RATE_LIMIT.max; attempt++) {
+      await app.inject({ method: 'GET', url: '/health', headers: { 'x-forwarded-for': `203.0.113.${attempt % 250}` } })
+    }
+
+    const refused = await app.inject({ method: 'GET', url: '/health', headers: { 'x-forwarded-for': '192.0.2.1' } })
+    expect(refused.statusCode).toBe(429)
+  })
+})
+
+// Behind Cloudflare and Cloud Run, the *.run.app address skips Cloudflare. The lock is what keeps a
+// two-hop count honest: a request that skipped the outer proxy never reaches a route.
+describe('the origin lock (ASVS L3 V13)', () => {
+  const secret = 'x'.repeat(MIN_ORIGIN_AUTH_SECRET_LENGTH)
+
+  it('refuses a request without the secret, before any route runs', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+
+    const response = await app.inject({ method: 'GET', url: '/api/settings/public' })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({ error: { code: 'FORBIDDEN' } })
+    expect(response.headers['content-security-policy']).toContain("default-src 'none'")
+  })
+
+  it('refuses a wrong secret, including one of the right length', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+
+    for (const guess of ['wrong', 'y'.repeat(MIN_ORIGIN_AUTH_SECRET_LENGTH)]) {
+      const response = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { [ORIGIN_AUTH_HEADER]: guess } })
+      expect(response.statusCode).toBe(403)
+    }
+  })
+
+  it('lets a request through with the secret the proxy adds', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+
+    const response = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { [ORIGIN_AUTH_HEADER]: secret } })
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  // The platform's probes reach the instance directly, never through Cloudflare. Locking them out
+  // would keep a healthy revision from ever being marked ready.
+  it('answers the liveness check without the secret', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+
+    const response = await app.inject({ method: 'GET', url: '/health' })
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  // Refused before the per-route limit, so a stranger probing the platform URL cannot spend the
+  // budget of the address it pretends to have.
+  it('does not count refused requests against the rate limit', async () => {
+    const { app } = buildTestApp({ trustedProxyHops: 2, originAuthSecret: secret })
+    const headers = { 'x-forwarded-for': '198.51.100.40, 192.0.2.10' }
+
+    for (let attempt = 0; attempt < GLOBAL_RATE_LIMIT.max + 1; attempt++) {
+      await app.inject({ method: 'GET', url: '/api/settings/public', headers })
+    }
+
+    const legitimate = await app.inject({ method: 'GET', url: '/api/settings/public', headers: { ...headers, [ORIGIN_AUTH_HEADER]: secret } })
+    expect(legitimate.statusCode).toBe(200)
   })
 })
 

@@ -125,6 +125,72 @@ jobs:
         # Through dotenv-cli, exactly as `npm test` does: vitest itself does not read .env.
         run: npx dotenv -e .env -- npx vitest run
 
+  # The image the API is deployed from (server/Dockerfile). Built on every pull request so a change
+  # that breaks the production build is caught here rather than at deploy time, and then run, so the
+  # checks are on what the image does rather than on whether it builds: it applies the migrations
+  # from its own layout, answers /health as the unprivileged user, and exits 0 on SIGTERM after
+  # draining (src/lib/shutdown.ts) instead of being killed.
+  server-image:
+    name: Server image
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: klnda_image
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # NODE_ENV=test rather than the image's production: production rightly refuses to start without
+    # the messaging keys and a TLS database, and this job checks the image, not the providers.
+    env:
+      RUN_ENV: >-
+        -e NODE_ENV=test
+        -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/klnda_image?sslmode=disable
+        -e COOKIE_SECRET=ci-only-cookie-secret-not-used-for-anything-real
+        -e PORT=8080
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build
+        run: docker build --tag klnda-server:ci server
+
+      - name: Apply the migrations from the image
+        run: docker run --rm --network host $RUN_ENV klnda-server:ci node scripts/migrate.js
+
+      - name: Start the API
+        run: docker run --detach --name api --network host $RUN_ENV klnda-server:ci
+
+      - name: Answer /health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://localhost:8080/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs api
+          exit 1
+
+      - name: Run as an unprivileged user
+        run: test "$(docker exec api id -u)" != "0"
+
+      - name: Drain and exit 0 on SIGTERM
+        run: |
+          docker stop --time 15 api
+          code="$(docker inspect --format '{{.State.ExitCode}}' api)"
+          docker logs api | tail -n 5
+          test "$code" = "0"
+
   # Nightly only. The per-pull-request job above runs against a local Postgres for speed, which
   # means nothing routinely exercises Neon itself: its pooler, its connection limits, its TLS. This
   # job does, once a day, where a 20-minute run costs nobody their attention.

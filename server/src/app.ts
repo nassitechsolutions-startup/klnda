@@ -11,6 +11,7 @@ import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import { DataUrlImageStore, type ImageStore } from './lib/imageStore.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
+import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
 import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
@@ -54,6 +55,20 @@ export interface BuildAppOptions {
    */
   webhookSecrets?: { kpay?: string; zindua?: string }
   /**
+   * Reverse proxies trusted to append to X-Forwarded-For, defaulting to the environment.
+   *
+   * Injectable so the tests can stand in for a proxy and prove that what a client writes into the
+   * header is never read as its address (lib/proxyTrust.ts).
+   */
+  trustedProxyHops?: number
+  /**
+   * The origin lock's secret. Omitted takes the environment's; `null` means explicitly no lock,
+   * so a test is never locked or unlocked by whatever the machine running it has configured.
+   *
+   * Injectable so the tests can prove a request that skipped the outer proxy is turned away.
+   */
+  originAuthSecret?: string | null
+  /**
    * Mobile Money gateway (§10.5).
    *
    * Omitted means "use the configured default": a real KPay client when both keys are present, and
@@ -96,11 +111,17 @@ export function buildApp({
   imageStore = new DataUrlImageStore(),
   webhookSecrets,
   paymentGateway,
+  trustedProxyHops = env.trustedProxyHops,
+  originAuthSecret: originAuthSecretOption,
 }: BuildAppOptions): FastifyInstance {
   // undefined means "take the default"; null means "none" (see BuildAppOptions).
   const gateway = paymentGateway === undefined ? defaultPaymentGateway() : (paymentGateway ?? undefined)
+  const originAuthSecret = originAuthSecretOption === undefined ? env.originAuthSecret : (originAuthSecretOption ?? undefined)
 
-  const app = Fastify({ logger: true, trustProxy: true, bodyLimit: BODY_LIMIT_BYTES })
+  // A fixed number of hops, never `true`: `true` believes the whole X-Forwarded-For header, whose
+  // left-most entry the client writes itself, so the client would choose the address every
+  // per-address control is keyed on (lib/proxyTrust.ts).
+  const app = Fastify({ logger: true, trustProxy: trustFirstHops(trustedProxyHops), bodyLimit: BODY_LIMIT_BYTES })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
   // carries them (ASVS L3 V3).
@@ -145,6 +166,22 @@ export function buildApp({
   // defers their registration past that point. They still inherit cors, cookie and multipart
   // from the root scope, and the error handler below.
   app.register(async (scope) => {
+    // The origin lock, ahead of every route and of the per-route rate limit: a request that did
+    // not come through the outer proxy is refused before it is counted, authenticated or parsed.
+    // Helmet's hook is on the root, so the refusal still carries the security headers.
+    if (originAuthSecret !== undefined) {
+      const secret = originAuthSecret
+      scope.addHook('onRequest', async (request, reply) => {
+        // The liveness check is answered for anyone: it says nothing beyond "the process is up",
+        // and the platform's own probes reach the instance directly, never through Cloudflare.
+        if (request.routeOptions.url === '/health') return
+        if (!hasValidOriginAuth(request.headers[ORIGIN_AUTH_HEADER], secret)) {
+          request.log.warn('refused a request that did not come through the outer proxy')
+          await reply.code(403).send({ error: { code: 'FORBIDDEN' } })
+        }
+      })
+    }
+
     scope.get('/health', async () => ({ status: 'ok' }))
     // Unauthenticated: prices, trial, public contact details and the platform status (§16).
     // Provider callbacks. Unauthenticated by nature — they authenticate by signature — and

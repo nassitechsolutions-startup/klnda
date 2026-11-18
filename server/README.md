@@ -58,6 +58,29 @@ Errors are returned as `{ error: { code, field? } }` with stable machine-readabl
 `src/lib/errors.ts`), never localized messages — the frontend already owns every string a user
 sees (`src/i18n/locales/{fr,en}.json`) and maps codes to them itself.
 
+## Production image
+
+Production runs compiled JavaScript from the image in `Dockerfile`, never `tsx`:
+
+```bash
+npm run build                         # tsc -p tsconfig.build.json -> dist/
+docker build --tag klnda-server .     # the API and the one-off processes, one image
+```
+
+The same image runs the API (its default command) and, with a different command, the migrations
+and the three scheduled processes; the list is at the top of the `Dockerfile`. Configuration comes
+only from the environment. The `Server image` CI job builds it on every pull request, applies the
+migrations from it, checks `/health`, and checks that SIGTERM drains and exits 0.
+
+Two variables matter as soon as there is a proxy in front, and production refuses to start
+without the first:
+
+- `TRUSTED_PROXY_HOPS`: how many reverse proxies append to `X-Forwarded-For`. 1 behind Cloud Run
+  alone, 2 behind Cloudflare and Cloud Run. Every rate limit and login throttle is keyed on the
+  address this decides (`src/lib/proxyTrust.ts`).
+- `ORIGIN_AUTH_SECRET`: the secret Cloudflare adds in the `x-klnda-origin-auth` header. Required
+  above one hop, because the platform's own URL otherwise bypasses Cloudflare.
+
 ## Outbound messaging
 
 SMS goes out through MboaSMS, WhatsApp and transactional e-mail through Zindua. The clients, the

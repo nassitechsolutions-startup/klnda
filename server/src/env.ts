@@ -1,4 +1,5 @@
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
+import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -27,6 +28,25 @@ function otpPrimaryChannel(): 'whatsapp' | 'sms' {
 
 const isProduction = process.env.NODE_ENV === 'production'
 
+/**
+ * Settings only the HTTP server uses, read the first time it asks for them rather than when this
+ * module is imported. The scheduled processes (scripts/worker.ts, scripts/reconcile.ts) import env
+ * for their own keys; validating these eagerly would make them require configuration they never
+ * use, and so be handed secrets they do not need. The server still fails at start-up, because
+ * buildApp reads them before it listens.
+ */
+let httpSettings: { trustedProxyHops: number; originAuthSecret: string | undefined } | undefined
+function readHttpSettings() {
+  if (!httpSettings) {
+    const trustedProxyHops = parseTrustedProxyHops(optional('TRUSTED_PROXY_HOPS'), isProduction)
+    httpSettings = {
+      trustedProxyHops,
+      originAuthSecret: parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), trustedProxyHops, isProduction),
+    }
+  }
+  return httpSettings
+}
+
 export const env = {
   databaseUrl: required('DATABASE_URL'),
   port: Number(process.env.PORT ?? 8787),
@@ -35,6 +55,16 @@ export const env = {
   // Base URL of the frontend — used to build the password-reset link (server/src/routes/auth.ts).
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
   isProduction,
+  // Reverse proxies in front of the API, which decides how the client address is read. Required
+  // in production; see lib/proxyTrust.ts for why there is no safe default. Read lazily, see above.
+  get trustedProxyHops(): number {
+    return readHttpSettings().trustedProxyHops
+  },
+  // Secret the outer proxy adds to every request; requests without it are refused. Required in
+  // production when more than one proxy is trusted (lib/proxyTrust.ts).
+  get originAuthSecret(): string | undefined {
+    return readHttpSettings().originAuthSecret
+  },
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the
   // console providers; required in production, where it refuses to start without them.
