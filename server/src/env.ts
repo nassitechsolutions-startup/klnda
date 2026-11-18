@@ -1,4 +1,5 @@
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
+import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -26,6 +27,7 @@ function otpPrimaryChannel(): 'whatsapp' | 'sms' {
 }
 
 const isProduction = process.env.NODE_ENV === 'production'
+const trustedProxyHops = parseTrustedProxyHops(optional('TRUSTED_PROXY_HOPS'), isProduction)
 
 export const env = {
   databaseUrl: required('DATABASE_URL'),
@@ -35,6 +37,12 @@ export const env = {
   // Base URL of the frontend — used to build the password-reset link (server/src/routes/auth.ts).
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
   isProduction,
+  // Reverse proxies in front of the API, which decides how the client address is read. Required
+  // in production; see lib/proxyTrust.ts for why there is no safe default.
+  trustedProxyHops,
+  // Secret the outer proxy adds to every request; requests without it are refused. Required in
+  // production when more than one proxy is trusted (lib/proxyTrust.ts).
+  originAuthSecret: parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), trustedProxyHops, isProduction),
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the
   // console providers; required in production, where it refuses to start without them.

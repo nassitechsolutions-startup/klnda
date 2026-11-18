@@ -79,7 +79,17 @@ export class RecordingPaymentGateway implements PaymentGateway {
 export const TEST_KPAY_WEBHOOK_SECRET = 'test-kpay-webhook-secret'
 export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
 
-export function buildTestApp() {
+/**
+ * One trusted proxy, standing in for the deployment's. inject() always connects from 127.0.0.1,
+ * so a test gives each simulated client its own address by sending it as the proxy would:
+ * the last X-Forwarded-For entry.
+ */
+export const TEST_TRUSTED_PROXY_HOPS = 1
+
+export function buildTestApp({
+  trustedProxyHops = TEST_TRUSTED_PROXY_HOPS,
+  originAuthSecret,
+}: { trustedProxyHops?: number; originAuthSecret?: string | null } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -89,6 +99,8 @@ export function buildTestApp() {
     emailProvider,
     paymentGateway,
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+    trustedProxyHops,
+    originAuthSecret: originAuthSecret ?? null,
   })
   return { app, otpProvider, emailProvider, paymentGateway }
 }
@@ -106,6 +118,8 @@ export function buildTestAppWithoutPayments() {
     emailProvider: new RecordingEmailProvider(),
     paymentGateway: null,
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+    trustedProxyHops: TEST_TRUSTED_PROXY_HOPS,
+    originAuthSecret: null,
   })
   return { app }
 }
