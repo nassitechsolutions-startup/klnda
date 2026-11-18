@@ -260,6 +260,9 @@ describe('POST /api/pro/verification/resubmit', () => {
   it('works even when the subscription is cut', async () => {
     const { app } = buildTestApp()
     const owner = await ownerOf(app, { subscriptionStatus: 'COUPE' })
+    // A real dossier always has its documents; without them the resubmission is refused as
+    // expired (see test/lib/jobs/kycRetention.test.ts), which is not what this case is about.
+    await addDocuments(owner.businessId)
     await setKyc(owner.businessId, { status: 'REJETE', reason: 'Document illisible' })
 
     const response = await app.inject({ method: 'POST', url: '/api/pro/verification/resubmit', headers: { cookie: owner.cookie } })

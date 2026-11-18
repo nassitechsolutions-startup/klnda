@@ -98,6 +98,12 @@ export function ProProfilePage() {
   }
 
   function reportError(err: unknown) {
+    // The documents of a dossier rejected over a year ago are deleted under the retention rule, so
+    // there is nothing left to resend: the owner has to go through support, and is told so.
+    if (err instanceof ApiRequestError && err.code === 'KYC_DOCUMENTS_EXPIRED') {
+      showToast('alert-circle', t('pro.profile.toasts.documentsExpired.title'), t('pro.profile.toasts.documentsExpired.body'))
+      return
+    }
     const readOnly = err instanceof ApiRequestError && err.code === 'READ_ONLY'
     showToast(
       'alert-circle',

@@ -1006,6 +1006,10 @@
         "copied": { "title": "Link copied.", "body": "Paste it into your Instagram bio or your WhatsApp messages." },
         "qr": { "title": "QR code downloaded.", "body": "PNG format, ready to print." },
         "resubmitted": { "title": "File resent — review in progress.", "body": "An answer follows within 48 working hours." },
+        "documentsExpired": {
+          "title": "Documents deleted.",
+          "body": "Your file was rejected over a year ago, so your documents have been deleted. Contact support to restart your registration."
+        },
         "calendarOn": { "title": "Google Calendar connected.", "body": "Your confirmed appointments are added to it automatically." },
         "calendarOff": { "title": "Google Calendar disconnected.", "body": "Your appointments stay in klnda." },
         "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },

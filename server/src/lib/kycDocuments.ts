@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DOC_EXTENSION_BY_TYPE } from './kycFiles.js'
-import type { ObjectStore } from './objectStorage.js'
+import { R2ObjectStore, type ObjectStore } from './objectStorage.js'
+import type { StorageConfig } from './storageConfig.js'
 
 /**
  * Where the KYC documents live (spec §9.0): the RCCM and the NIU, a business's registration and
@@ -25,6 +26,20 @@ export interface KycDocumentStore {
   readUrl(params: { reference: string; mimeType: string }): Promise<string>
   /** Deletes a stored document. A legacy data URL has nothing to delete outside its row. */
   remove(reference: string): Promise<void>
+  /**
+   * Every document held outside the database, with when it was stored — what the orphan sweep
+   * compares against kyc_documents. Empty for the inline store, whose documents live in their rows.
+   */
+  listStored(): Promise<{ reference: string; storedAt: Date }[]>
+}
+
+/**
+ * The store a process should use: the private bucket when storage is configured, data URLs
+ * otherwise. Shared by the API and the scheduled jobs, so both always agree on where documents are.
+ */
+export function kycDocumentStoreFor(storage: StorageConfig | undefined): KycDocumentStore {
+  if (!storage) return new InlineKycDocumentStore()
+  return new ObjectKycDocumentStore(new R2ObjectStore({ ...storage, bucket: storage.kycBucket }))
 }
 
 export type KycDocumentKind = 'RCCM' | 'NIU'
@@ -53,7 +68,14 @@ export class InlineKycDocumentStore implements KycDocumentStore {
   }
 
   async remove(): Promise<void> {}
+
+  async listStored(): Promise<{ reference: string; storedAt: Date }[]> {
+    return []
+  }
 }
+
+/** Where every KYC document key starts, so a sweep never touches anything else in the bucket. */
+const KYC_KEY_PREFIX = 'kyc/'
 
 export class ObjectKycDocumentStore implements KycDocumentStore {
   constructor(
@@ -66,7 +88,7 @@ export class ObjectKycDocumentStore implements KycDocumentStore {
     if (!extension) throw new Error(`ObjectKycDocumentStore cannot store ${mimeType}: validate the document first`)
 
     // A random component, so a key cannot be derived from a business id and a kind.
-    const key = `kyc/${businessId}/${kind.toLowerCase()}-${randomUUID()}.${extension}`
+    const key = `${KYC_KEY_PREFIX}${businessId}/${kind.toLowerCase()}-${randomUUID()}.${extension}`
     await this.store.put({ key, body: bytes, contentType: mimeType, cacheControl: 'private, no-store' })
     return `${OBJECT_PREFIX}${key}`
   }
@@ -88,5 +110,10 @@ export class ObjectKycDocumentStore implements KycDocumentStore {
   async remove(reference: string): Promise<void> {
     if (!reference.startsWith(OBJECT_PREFIX)) return
     await this.store.delete(reference.slice(OBJECT_PREFIX.length))
+  }
+
+  async listStored(): Promise<{ reference: string; storedAt: Date }[]> {
+    const objects = await this.store.list(KYC_KEY_PREFIX)
+    return objects.map((object) => ({ reference: `${OBJECT_PREFIX}${object.key}`, storedAt: object.lastModified }))
   }
 }

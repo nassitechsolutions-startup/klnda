@@ -26,6 +26,8 @@ export const Errors = {
   accountBanned: () => new ApiError(403, 'ACCOUNT_BANNED'),
   slotTaken: () => new ApiError(409, 'SLOT_TAKEN'),
   invalidTransition: () => new ApiError(409, 'INVALID_TRANSITION'),
+  /** The dossier's documents were deleted under the retention rule; sending it again would send nothing. */
+  kycDocumentsExpired: () => new ApiError(409, 'KYC_DOCUMENTS_EXPIRED'),
   cancelWindowClosed: () => new ApiError(403, 'CANCEL_WINDOW_CLOSED'),
   readOnly: () => new ApiError(403, 'READ_ONLY'),
   emailTaken: () => new ApiError(409, 'EMAIL_TAKEN', { field: 'email' }),

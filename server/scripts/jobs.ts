@@ -17,12 +17,18 @@
  */
 import { runScheduledJobs } from '../src/lib/jobs/runJobs.js'
 import { getPool } from '../src/db.js'
+import { env } from '../src/env.js'
+import { kycDocumentStoreFor } from '../src/lib/kycDocuments.js'
 
 const pool = getPool()
+// The KYC retention jobs delete documents from the private bucket, so this process — unlike the
+// worker and the reconciliation — needs the storage settings, and refuses to run in production
+// without them rather than skip the retention rule silently.
+const kycDocumentStore = kycDocumentStoreFor(env.storage)
 
 try {
   const started = Date.now()
-  const results = await runScheduledJobs(pool)
+  const results = await runScheduledJobs(pool, kycDocumentStore)
 
   // One line per job, to stdout, as an event stream rather than a log file (factor 11).
   for (const result of results) {

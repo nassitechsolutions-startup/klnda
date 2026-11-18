@@ -480,6 +480,29 @@ describe('ProProfilePage', () => {
       expect(screen.queryByText('Motif du rejet')).not.toBeInTheDocument()
     })
 
+    // A dossier rejected over a year ago has had its documents deleted (KYC retention), so there is
+    // nothing to resend. The owner is told why and where to go, not shown the generic error.
+    it('explains that the documents expired when the resubmission is refused for that', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/pro/verification': () => jsonResponse(200, { ...VERIFICATION, status: 'REJETE', reason: 'Document illisible' }),
+            '/api/pro/verification/resubmit': () => jsonResponse(409, { error: { code: 'KYC_DOCUMENTS_EXPIRED' } }),
+          }),
+        ),
+      )
+      renderPage()
+      await screen.findByText('Rejeté')
+
+      await user.click(screen.getByRole('button', { name: 'Renvoyer mon dossier' }))
+
+      expect(await screen.findByText('Justificatifs supprimés.')).toBeInTheDocument()
+      expect(screen.getByText(/Contactez le support pour reprendre votre inscription/)).toBeInTheDocument()
+      expect(screen.getByText('Rejeté')).toBeInTheDocument()
+    })
+
     it('reveals the two KYC documents behind their signed links', async () => {
       const user = userEvent.setup()
       vi.stubGlobal('fetch', withVerification({ status: 'VALIDE' }))

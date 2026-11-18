@@ -10,7 +10,7 @@ import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
 import { ApiError } from './lib/errors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
-import { InlineKycDocumentStore, ObjectKycDocumentStore, type KycDocumentStore } from './lib/kycDocuments.js'
+import { kycDocumentStoreFor, type KycDocumentStore } from './lib/kycDocuments.js'
 import { R2ObjectStore } from './lib/objectStorage.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
@@ -113,11 +113,9 @@ function defaultImageStore(): ImageStore {
   return new ObjectImageStore(new R2ObjectStore({ ...storage, bucket: storage.publicBucket }), storage.publicBaseUrl)
 }
 
-/** The private R2 bucket when storage is configured; data URLs otherwise. */
+/** The private R2 bucket when storage is configured; data URLs otherwise (lib/kycDocuments.ts). */
 function defaultKycDocumentStore(): KycDocumentStore {
-  const storage = env.storage
-  if (!storage) return new InlineKycDocumentStore()
-  return new ObjectKycDocumentStore(new R2ObjectStore({ ...storage, bucket: storage.kycBucket }))
+  return kycDocumentStoreFor(env.storage)
 }
 
 // Default is 1 MiB — too small for the KYC onboarding submit, which carries RCCM + NIU as
