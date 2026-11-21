@@ -12,6 +12,10 @@ import { formatApptTime } from '@/lib/formatting'
 import * as proApi from './lib/proApi'
 import type { DayAgenda, ProAppointment, ProOverview, WeekAgenda } from './lib/proApi'
 import { ProLayout } from './ProLayout'
+import { GuidedTour } from '@/features/guides/GuidedTour'
+import { ProChecklist } from '@/features/guides/ProChecklist'
+import { PRO_TOUR } from '@/features/guides/tours'
+import { useGuides, useTour } from '@/features/guides/useGuides'
 
 type AgendaView = 'day' | 'week'
 
@@ -36,6 +40,13 @@ export function ProOverviewPage() {
   const [agendaLoading, setAgendaLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
+  const [checklistSettled, setChecklistSettled] = useState(false)
+
+  // First-use guidance: the "getting started" checklist, and the tour, which waits for the page and
+  // the checklist to be on screen so it can point at them.
+  const isOwner = session.user?.role === 'business_owner'
+  const { guides, mark } = useGuides(isOwner)
+  const tour = useTour({ key: 'pro-tour', guides, mark, ready: isOwner && !loading && overview !== null && checklistSettled })
 
   function loadOverview() {
     setLoading(true)
@@ -138,7 +149,18 @@ export function ProOverviewPage() {
 
   return (
     <ProLayout>
-      <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.overview.title')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.overview.title')}</h1>
+        <Button variant="outline" size="sm" data-tour="pro-tour-restart" onClick={tour.restart}>
+          <Icon name="compass" size={15} aria-hidden="true" />
+          {t('guides.common.restart')}
+        </Button>
+      </div>
+
+      <div className="mt-5">
+        <ProChecklist guides={guides} mark={mark} onSettled={() => setChecklistSettled(true)} />
+      </div>
+      <GuidedTour steps={PRO_TOUR} open={tour.open} onFinish={tour.finish} onDismiss={tour.dismiss} />
 
       {loading ? (
         <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
@@ -146,7 +168,7 @@ export function ProOverviewPage() {
         <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
       ) : (
         <div className="mt-5 flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div data-tour="pro-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {kpis.map((k) => (
               <div key={k.label} className="rounded-2xl border border-border-subtle bg-surface-card p-4 shadow-sm">
                 <div className="flex items-center justify-between">
@@ -178,7 +200,7 @@ export function ProOverviewPage() {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm">
+          <div data-tour="pro-agenda" className="overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4.5 py-3.5">
               <div className="flex items-center gap-2.5">
                 <button

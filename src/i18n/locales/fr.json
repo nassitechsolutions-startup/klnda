@@ -1272,5 +1272,131 @@
       "body": "Le lien est peut-être incomplet, ou la page a été déplacée. Revenez à l'accueil pour retrouver les entreprises proches de vous.",
       "reference": "Référence : 404 · {{path}}"
     }
+  },
+  "guides": {
+    "common": {
+      "progress": "Étape {{current}} sur {{total}}",
+      "skip": "Passer",
+      "back": "Précédent",
+      "next": "Suivant",
+      "finish": "Terminer",
+      "restart": "Visite guidée"
+    },
+    "pro": {
+      "welcome": {
+        "title": "Bienvenue dans votre espace pro",
+        "body": "En une minute, voici où tout se trouve. Vous pouvez passer la visite à tout moment et la relancer plus tard."
+      },
+      "checklist": {
+        "title": "Vos premières étapes",
+        "body": "Cette liste vous montre ce qu’il reste à faire pour recevoir vos premières réservations. Elle se coche toute seule au fur et à mesure."
+      },
+      "kpis": {
+        "title": "Votre activité en un coup d’œil",
+        "body": "Rendez-vous du jour, demandes en attente, réservations de la semaine et taux de remplissage."
+      },
+      "agenda": {
+        "title": "Votre agenda",
+        "body": "Vos rendez-vous par jour ou par semaine. Touchez un rendez-vous pour le voir en détail."
+      },
+      "nav": {
+        "title": "Tout votre espace",
+        "body": "Demandes à traiter, services et tarifs, horaires et congés, profil public et abonnement."
+      },
+      "help": {
+        "title": "Besoin d’aide ?",
+        "body": "Le centre d’aide répond aux questions les plus fréquentes des entreprises."
+      },
+      "restart": {
+        "title": "Revoir la visite",
+        "body": "Ce bouton relance cette visite quand vous voulez."
+      }
+    },
+    "admin": {
+      "welcome": {
+        "title": "Bienvenue dans le back-office",
+        "body": "Voici les repères essentiels pour piloter la plateforme."
+      },
+      "kpis": {
+        "title": "Les chiffres clés",
+        "body": "Entreprises actives, dossiers à vérifier, abonnements et réservations, sur la période choisie."
+      },
+      "period": {
+        "title": "Choisir la période",
+        "body": "Jour, semaine ou mois : tous les chiffres de la page suivent ce choix."
+      },
+      "nav": {
+        "title": "Les outils d’administration",
+        "body": "Vérification des entreprises, abonnements, modération des comptes et paramètres de la plateforme."
+      },
+      "restart": {
+        "title": "Revoir la visite",
+        "body": "Ce bouton relance cette visite quand vous voulez."
+      }
+    },
+    "client": {
+      "welcome": {
+        "title": "Bienvenue sur klnda",
+        "body": "Retrouvez ici tous vos rendez-vous. Voici comment ça marche."
+      },
+      "newBooking": {
+        "title": "Réserver",
+        "body": "Cherchez un salon, voyez ses créneaux vraiment libres et envoyez votre demande, gratuitement."
+      },
+      "tabs": {
+        "title": "Vos rendez-vous, triés",
+        "body": "À venir, confirmés, passés ou annulés : passez d’un onglet à l’autre."
+      },
+      "list": {
+        "title": "Le détail",
+        "body": "Touchez un rendez-vous pour voir l’adresse, l’heure, et pour l’annuler ou le déplacer."
+      },
+      "restart": {
+        "title": "Revoir la visite",
+        "body": "Ce bouton relance cette visite quand vous voulez."
+      }
+    },
+    "checklist": {
+      "title": "Bien démarrer",
+      "progress_one": "{{count}} étape sur {{total}} terminée",
+      "progress_other": "{{count}} étapes sur {{total}} terminées",
+      "progressLabel": "Avancement de la mise en route",
+      "hide": "Masquer",
+      "done": "terminé",
+      "todo": "à faire",
+      "hoursOk": "Ils me conviennent",
+      "steps": {
+        "verification": {
+          "title": "Faire vérifier votre entreprise",
+          "body": "Votre fiche apparaît dans les recherches dès que votre dossier est validé.",
+          "action": "Voir le statut"
+        },
+        "images": {
+          "title": "Ajouter votre logo et votre bannière",
+          "body": "Une fiche avec des images inspire confiance et attire plus de clients.",
+          "action": "Ajouter"
+        },
+        "services": {
+          "title": "Créer vos services",
+          "body": "Vos prestations, leur durée et leur prix : c’est ce que vos clients réservent.",
+          "action": "Créer"
+        },
+        "hours": {
+          "title": "Vérifier vos horaires",
+          "body": "Les créneaux proposés aux clients en dépendent.",
+          "action": "Modifier"
+        },
+        "share": {
+          "title": "Partager votre lien de réservation",
+          "body": "Sur WhatsApp, Instagram ou en QR code dans votre salon.",
+          "action": "Partager"
+        },
+        "subscription": {
+          "title": "Choisir votre formule",
+          "body": "Gardez votre fiche visible et vos réservations ouvertes après l’essai.",
+          "action": "Voir les formules"
+        }
+      }
+    }
   }
 }

@@ -62,7 +62,7 @@ export function ProLayout({ children }: { children: ReactNode }) {
             {t('pro.badge')}
           </span>
         </div>
-        <nav className="flex flex-col gap-1 p-3">
+        <nav data-tour="pro-nav" className="flex flex-col gap-1 p-3">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
@@ -82,6 +82,7 @@ export function ProLayout({ children }: { children: ReactNode }) {
         <div className="flex-1" />
         <Link
           to="/aide-entreprises"
+          data-tour="pro-help"
           className="mx-3 mb-4 flex items-center gap-3 rounded-md px-3.5 py-2.5 text-body-sm font-semibold text-ink-muted hover:bg-surface-sunken hover:text-ink-strong"
         >
           <Icon name="life-buoy" size={17} />

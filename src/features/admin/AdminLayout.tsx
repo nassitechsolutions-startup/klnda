@@ -56,7 +56,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             {t('admin.badge')}
           </span>
         </div>
-        <nav className="flex flex-col gap-1 p-3">
+        <nav data-tour="admin-nav" className="flex flex-col gap-1 p-3">
           {NAV_ITEMS.map((item) => {
             const badge = item.to === '/admin/entreprises' ? pendingKycCount : item.to === '/admin/abonnements' ? impayeCount : 0
             return (

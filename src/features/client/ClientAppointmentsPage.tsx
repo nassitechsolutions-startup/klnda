@@ -10,6 +10,9 @@ import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { GuidedTour } from '@/features/guides/GuidedTour'
+import { CLIENT_TOUR } from '@/features/guides/tours'
+import { useGuides, useTour } from '@/features/guides/useGuides'
 import { AppointmentCard } from './components/AppointmentCard'
 import { AppointmentDetailModal } from './components/AppointmentDetailModal'
 import * as clientApi from './lib/clientApi'
@@ -37,6 +40,10 @@ export function ClientAppointmentsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState<'reschedule' | 'cancel' | 'accept' | 'decline' | null>(null)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
+
+  const isClient = session.user?.role === 'client'
+  const { guides, mark } = useGuides(isClient)
+  const tour = useTour({ key: 'client-tour', guides, mark, ready: isClient && !loading })
 
   function load(nextTab: AppointmentTab) {
     setLoading(true)
@@ -193,15 +200,22 @@ export function ClientAppointmentsPage() {
             <div className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">{t('client.overline')}</div>
             <h1 className="mt-2 font-display text-h1 font-semibold tracking-[-.035em] text-ink-strong">{t('client.pageTitle')}</h1>
           </div>
-          <Button asChild>
-            <a href="/recherche">
-              <Icon name="search" size={16} />
-              {t('client.newBooking')}
-            </a>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button variant="outline" size="sm" data-tour="client-tour-restart" onClick={tour.restart}>
+              <Icon name="compass" size={15} aria-hidden="true" />
+              {t('guides.common.restart')}
+            </Button>
+            <Button asChild data-tour="client-new-booking">
+              <a href="/recherche">
+                <Icon name="search" size={16} />
+                {t('client.newBooking')}
+              </a>
+            </Button>
+          </div>
         </div>
+        <GuidedTour steps={CLIENT_TOUR} open={tour.open} onFinish={tour.finish} onDismiss={tour.dismiss} />
 
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
+        <div data-tour="client-tabs" className="mt-5 flex gap-2 overflow-x-auto pb-1">
           {TABS.map((k) => (
             <button
               key={k}
@@ -217,7 +231,7 @@ export function ClientAppointmentsPage() {
           ))}
         </div>
 
-        <div className="mt-4 flex flex-col gap-3.5">
+        <div data-tour="client-list" className="mt-4 flex flex-col gap-3.5">
           {loading ? (
             <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
           ) : loadError ? (

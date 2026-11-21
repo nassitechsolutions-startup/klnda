@@ -99,3 +99,35 @@ describe('AdminOverviewPage', () => {
     expect(await screen.findByText('Cette page est réservée aux comptes administrateurs.')).toBeInTheDocument()
   })
 })
+
+describe('AdminOverviewPage guided tour', () => {
+  it('plays once for a new admin and records it when skipped', async () => {
+    const user = userEvent.setup()
+    const recorded: unknown[] = []
+    renderPage({
+      '/api/admin/overview': () => jsonResponse(200, OVERVIEW_DAY),
+      '/api/me/guides': () => jsonResponse(200, { guides: {} }),
+      '/api/me/guides/admin-tour': (info) => {
+        recorded.push(info.body)
+        return new Response(null, { status: 204 })
+      },
+    })
+
+    expect(await screen.findByRole('dialog', { name: 'Bienvenue dans le back-office' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Passer' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(recorded).toEqual([{ status: 'dismissed' }])
+  })
+
+  it('does not play for an admin who has seen it', async () => {
+    renderPage({
+      '/api/admin/overview': () => jsonResponse(200, OVERVIEW_DAY),
+      '/api/me/guides': () => jsonResponse(200, { guides: { 'admin-tour': 'done' } }),
+    })
+
+    await screen.findByText('214')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Visite guidée' })).toBeInTheDocument()
+  })
+})

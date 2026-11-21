@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/utils'
 import type { ProBookingLink } from '../lib/proApi'
+import { recordGuide } from '@/features/guides/lib/guidesApi'
 
 /** How long the Copier button stays on "Copié" before reverting, as in the mockup. */
 const COPIED_FEEDBACK_MS = 2200
@@ -35,6 +36,7 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
       return
     }
     setCopied(true)
+    recordGuide('pro-link-shared')
     onCopied()
     window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
@@ -70,6 +72,7 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
               href={whatsappHref}
               target="_blank"
               rel="noreferrer"
+              onClick={() => recordGuide('pro-link-shared')}
               className="inline-flex items-center gap-2 rounded-md border border-border-subtle px-3.5 py-2.5 text-body-sm font-semibold text-ink-strong transition-colors hover:border-rose-500 hover:text-rose-500"
             >
               <Icon name="message-circle" size={15} aria-hidden="true" />
@@ -82,7 +85,10 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
             <a
               href={link.qrPngDataUrl}
               download="klnda-qr.png"
-              onClick={onDownloaded}
+              onClick={() => {
+                recordGuide('pro-link-shared')
+                onDownloaded()
+              }}
               className="inline-flex items-center gap-2 rounded-md border border-border-subtle px-3.5 py-2.5 text-body-sm font-semibold text-ink-strong transition-colors hover:border-rose-500 hover:text-rose-500"
             >
               <Icon name="download" size={15} aria-hidden="true" />

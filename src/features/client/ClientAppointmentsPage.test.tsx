@@ -167,3 +167,27 @@ describe('ClientAppointmentsPage', () => {
     expect(await screen.findByText('Rendez-vous confirmé.')).toBeInTheDocument()
   })
 })
+
+describe('ClientAppointmentsPage guided tour', () => {
+  it('plays once for a new client and records it when finished', async () => {
+    const user = userEvent.setup()
+    const recorded: unknown[] = []
+    renderPage({
+      '/api/me/appointments': () => jsonResponse(200, { appointments: [APPT_PENDING] }),
+      '/api/me/guides': () => jsonResponse(200, { guides: {} }),
+      '/api/me/guides/client-tour': (info) => {
+        recorded.push(info.body)
+        return new Response(null, { status: 204 })
+      },
+    })
+
+    expect(await screen.findByRole('dialog', { name: 'Bienvenue sur klnda' })).toBeInTheDocument()
+    while (!screen.queryByRole('button', { name: 'Terminer' })) {
+      await user.click(screen.getByRole('button', { name: 'Suivant' }))
+    }
+    await user.click(screen.getByRole('button', { name: 'Terminer' }))
+
+    await waitFor(() => expect(recorded).toEqual([{ status: 'done' }]))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
