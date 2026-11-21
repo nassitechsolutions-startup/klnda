@@ -5,7 +5,7 @@ const NEW_ACCOUNT: ChecklistInput = {
   verification: { status: 'ATTENTE' },
   profile: { logoUrl: null, bannerUrl: null },
   services: [],
-  subscription: { status: 'ESSAI' },
+  subscription: { plan: 'trial', hasAccess: true },
   guides: {},
 }
 
@@ -26,7 +26,7 @@ describe('checklistSteps', () => {
   it('ticks each step from the account itself', () => {
     expect(doneIds({ ...NEW_ACCOUNT, verification: { status: 'VALIDE' } })).toEqual(['verification'])
     expect(doneIds({ ...NEW_ACCOUNT, services: [{ id: 's1' }] })).toEqual(['services'])
-    expect(doneIds({ ...NEW_ACCOUNT, subscription: { status: 'ACTIF' } })).toEqual(['subscription'])
+    expect(doneIds({ ...NEW_ACCOUNT, subscription: { plan: 'monthly', hasAccess: true } })).toEqual(['subscription'])
     expect(doneIds({ ...NEW_ACCOUNT, guides: { 'pro-hours-reviewed': 'done', 'pro-link-shared': 'done' } })).toEqual(['hours', 'share'])
   })
 
@@ -35,10 +35,16 @@ describe('checklistSteps', () => {
     expect(doneIds({ ...NEW_ACCOUNT, profile: { logoUrl: 'https://media/logo.png', bannerUrl: 'https://media/b.png' } })).toEqual(['images'])
   })
 
+  // The defect: a paid period that has ended still reads ACTIF until a job notices. The dates
+  // decide, so a lapsed paid plan is not a chosen plan.
+  it('does not count a paid plan whose period has ended', () => {
+    expect(doneIds({ ...NEW_ACCOUNT, subscription: { plan: 'monthly', hasAccess: false } })).toEqual([])
+  })
+
   // A trial, a rejected file or a dismissed (not done) guide is not a finished step.
   it('does not count what only looks finished', () => {
     expect(doneIds({ ...NEW_ACCOUNT, verification: { status: 'REJETE' } })).toEqual([])
-    expect(doneIds({ ...NEW_ACCOUNT, subscription: { status: 'ESSAI' } })).toEqual([])
+    expect(doneIds({ ...NEW_ACCOUNT, subscription: { plan: 'trial', hasAccess: true } })).toEqual([])
     expect(doneIds({ ...NEW_ACCOUNT, guides: { 'pro-hours-reviewed': 'dismissed' } })).toEqual([])
   })
 

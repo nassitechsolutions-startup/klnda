@@ -181,6 +181,7 @@
     }
   },
   "booking": {
+    "localTime": "Heures de {{city}}",
     "notFound": {
       "title": "Cette page n'existe pas",
       "body": "Le lien de réservation demandé est invalide ou n'est plus actif.",

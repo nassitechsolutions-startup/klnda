@@ -145,6 +145,8 @@ export interface ProSubscription {
   accessEndsAt: string | null
   previousPlan: SubscriptionPlan | null
   prices: { monthlyXaf: number; yearlyXaf: number; yearlyDiscountPct: number }
+  /** Paid access right now, from the dates (server lib/entitlement.ts); `status` can lag behind it. */
+  hasAccess: boolean
 }
 
 export function getSubscription() {
