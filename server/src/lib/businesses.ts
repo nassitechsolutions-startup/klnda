@@ -1,6 +1,7 @@
 import type { Queryable } from '../db.js'
 import { buildDaySlots, fitsAt, timeToMinutes, type BookedInterval } from './availability.js'
 import { hasPaidEntitlement, type EntitlementFacts } from './entitlement.js'
+import { isUuid } from './ids.js'
 import type { SubscriptionStatus } from './payments.js'
 import { addDays, localPartsToUtc, pgDateToKey, utcToLocalParts, weekdayMondayFirst } from './timezone.js'
 
@@ -121,6 +122,8 @@ export interface ActiveServiceRow {
 }
 
 export async function loadActiveService(db: Queryable, businessId: string, serviceId: string): Promise<ActiveServiceRow | undefined> {
+  // The id comes from a request body or query string: one that is not a uuid names no service.
+  if (!isUuid(serviceId)) return undefined
   const result = await db.query<ActiveServiceRow>(
     `SELECT id, name, duration_minutes, price_xaf FROM services
      WHERE id = $1 AND business_id = $2 AND is_active = true AND archived_at IS NULL`,

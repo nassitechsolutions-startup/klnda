@@ -8,7 +8,9 @@ import { ZodError } from 'zod'
 import type { Queryable } from './db.js'
 import { env } from './env.js'
 import type { EmailProvider } from './lib/email.js'
-import { ApiError } from './lib/errors.js'
+import { ApiError, Errors } from './lib/errors.js'
+import { firstMalformedIdParam } from './lib/ids.js'
+import { isInvalidTextRepresentation } from './lib/pgErrors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
 import { kycDocumentStoreFor, type KycDocumentStore } from './lib/kycDocuments.js'
 import { R2ObjectStore } from './lib/objectStorage.js'
@@ -203,6 +205,15 @@ export function buildApp({
       })
     }
 
+    // An identifier in the path that is not a UUID cannot name any row, so the answer is the one a
+    // well-formed but unknown id gets: 404. Checked here once for every route rather than in each
+    // handler, so a route added later is covered without anyone remembering to. It runs before the
+    // handlers' own session checks, which reveals nothing: the routes and the shape of an id are
+    // both public.
+    scope.addHook('preValidation', async (request) => {
+      if (firstMalformedIdParam(request.params) !== undefined) throw Errors.notFound()
+    })
+
     scope.get('/health', async () => ({ status: 'ok' }))
     // Unauthenticated: prices, trial, public contact details and the platform status (§16).
     // Provider callbacks. Unauthenticated by nature — they authenticate by signature — and
@@ -252,6 +263,14 @@ export function buildApp({
     const frameworkStatusCode = hasClientStatusCode(err) ? err.statusCode : undefined
     if (frameworkStatusCode !== undefined) {
       reply.code(frameworkStatusCode).send({ error: { code: 'BAD_REQUEST' } })
+      return
+    }
+    // Defence in depth behind the identifier checks: a value of the wrong shape that still reaches
+    // a query (a uuid carried in a body or query string that nobody validated) is the caller's
+    // mistake, not a server failure. Logged as a warning with the code only, never the value.
+    if (isInvalidTextRepresentation(err)) {
+      request.log.warn({ pgCode: '22P02', url: request.routeOptions.url }, 'refused a value of the wrong type for its column')
+      reply.code(400).send({ error: { code: 'BAD_REQUEST' } })
       return
     }
     request.log.error(err)

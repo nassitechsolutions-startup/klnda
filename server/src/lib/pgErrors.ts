@@ -14,3 +14,11 @@ export function isExclusionViolation(err: unknown, constraint: string): boolean 
   const candidate = err as { code?: unknown; constraint?: unknown }
   return candidate.code === '23P01' && candidate.constraint === constraint
 }
+
+// 22P02 (invalid_text_representation): a value that does not parse as its column's type, such as
+// an id that is not a uuid. Inputs are checked before they reach a query; this is the safety net
+// for one that was not, so the caller gets a 400 rather than a 500.
+export function isInvalidTextRepresentation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  return (err as { code?: unknown }).code === '22P02'
+}
