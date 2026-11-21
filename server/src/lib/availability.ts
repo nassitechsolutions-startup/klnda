@@ -52,16 +52,34 @@ export function buildDaySlots(params: {
   bufferMinutes: number
   serviceDurationMinutes: number
   booked: BookedInterval[]
+  /**
+   * Departures at or before this minute of the day are not offered: the day is today and they have
+   * already started. Infinity for a day entirely in the past, undefined for a day in the future.
+   */
+  notAfterMinutes?: number
 }): DaySlot[] {
-  const { opensAtMinutes, closesAtMinutes, lunchStartMinutes, lunchEndMinutes, bufferMinutes, serviceDurationMinutes, booked } = params
+  const { opensAtMinutes, closesAtMinutes, lunchStartMinutes, lunchEndMinutes, bufferMinutes, serviceDurationMinutes, booked, notAfterMinutes } = params
   const firstSlot = Math.floor(opensAtMinutes / SLOT_STEP_MINUTES) * SLOT_STEP_MINUTES
 
   const slots: DaySlot[] = []
   for (let start = firstSlot; start < closesAtMinutes; start += SLOT_STEP_MINUTES) {
-    const available = fitsAt(start, serviceDurationMinutes, opensAtMinutes, closesAtMinutes, lunchStartMinutes, lunchEndMinutes, bufferMinutes, booked)
+    const started = notAfterMinutes !== undefined && start <= notAfterMinutes
+    const available =
+      !started && fitsAt(start, serviceDurationMinutes, opensAtMinutes, closesAtMinutes, lunchStartMinutes, lunchEndMinutes, bufferMinutes, booked)
     slots.push({ time: minutesToTime(start), available })
   }
   return slots
+}
+
+/**
+ * The fifth condition the spec's four take for granted (§12.2, §18.1: "un créneau passé n'étant
+ * jamais proposé"): a departure must still be in the future. Expressed as the last minute of
+ * `dateKey` that is no longer bookable, in the business's own local time.
+ */
+export function startedUpTo(dateKey: string, now: { dateKey: string; minutesOfDay: number }): number | undefined {
+  if (dateKey < now.dateKey) return Number.POSITIVE_INFINITY
+  if (dateKey > now.dateKey) return undefined
+  return now.minutesOfDay
 }
 
 export function minutesToTime(minutes: number): string {

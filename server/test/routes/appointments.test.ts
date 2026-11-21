@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
+import { futureMonday, yesterday } from '../helpers/dates.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
-// A known future Monday, so tests don't depend on whatever day `npm test` happens to run on.
-const A_MONDAY = '2026-08-10'
+// A Monday three weeks ahead, computed from today so it stays in the future (test/helpers/dates.ts).
+const A_MONDAY = futureMonday()
 
 // Inserted directly rather than via the booking API, since these tests need full control over
 // status and starts_at (the 24h cancel-window rule in particular) that a real booking flow can't
@@ -146,6 +147,23 @@ describe('POST /api/appointments', () => {
       url: '/api/appointments',
       headers: { cookie },
       payload: { businessSlug: slug, serviceId, date: A_MONDAY, time: '20:00' },
+    })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'SLOT_TAKEN' } })
+  })
+
+  // The defect: a slot that had already started was offered and accepted. Yesterday's 10:00 is
+  // inside opening hours and free, so only "it is in the past" can refuse it.
+  it('refuses a slot that has already started', async () => {
+    const { app } = buildTestApp()
+    const { slug, serviceId } = await createTestBusiness()
+    const { cookie } = await createVerifiedClientSession(app)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/appointments',
+      headers: { cookie },
+      payload: { businessSlug: slug, serviceId, date: yesterday(), time: '10:00' },
     })
     expect(response.statusCode).toBe(409)
     expect(response.json()).toEqual({ error: { code: 'SLOT_TAKEN' } })

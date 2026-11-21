@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDaySlots, fitsAt, minutesToTime, timeToMinutes } from '../../src/lib/availability.js'
+import { buildDaySlots, fitsAt, minutesToTime, startedUpTo, timeToMinutes } from '../../src/lib/availability.js'
 
 // Mon-Sat defaults from klnda-spec.md §12.1: 08:00-19:00, lunch 12:00-13:00, buffer 10 min.
 const OPEN = timeToMinutes('08:00')
@@ -159,5 +159,44 @@ describe('minutesToTime / timeToMinutes', () => {
   it('round-trips', () => {
     expect(minutesToTime(timeToMinutes('07:05'))).toBe('07:05')
     expect(timeToMinutes(minutesToTime(575))).toBe(575)
+  })
+})
+
+describe('departures that have already started (§12.2, §18.1)', () => {
+  const day = {
+    opensAtMinutes: 8 * 60,
+    closesAtMinutes: 19 * 60,
+    lunchStartMinutes: 12 * 60,
+    lunchEndMinutes: 13 * 60,
+    bufferMinutes: 10,
+    serviceDurationMinutes: 30,
+    booked: [],
+  }
+
+  it('offers today only the departures after the current minute', () => {
+    const slots = buildDaySlots({ ...day, notAfterMinutes: 14 * 60 + 5 })
+    const available = slots.filter((s) => s.available).map((s) => s.time)
+    expect(available[0]).toBe('14:30')
+    expect(available).not.toContain('14:00')
+    expect(available).not.toContain('09:00')
+  })
+
+  // A departure at the very minute it is now has started: strictly later only.
+  it('does not offer a departure that starts this very minute', () => {
+    const slots = buildDaySlots({ ...day, notAfterMinutes: 10 * 60 })
+    expect(slots.find((s) => s.time === '10:00')?.available).toBe(false)
+    expect(slots.find((s) => s.time === '10:30')?.available).toBe(true)
+  })
+
+  it('offers nothing on a past day, and leaves a future day alone', () => {
+    expect(buildDaySlots({ ...day, notAfterMinutes: Number.POSITIVE_INFINITY }).some((s) => s.available)).toBe(false)
+    expect(buildDaySlots({ ...day, notAfterMinutes: undefined }).find((s) => s.time === '08:00')?.available).toBe(true)
+  })
+
+  it('places a day relative to now in the business’s own time', () => {
+    const now = { dateKey: '2026-11-21', minutesOfDay: 21 * 60 + 24 }
+    expect(startedUpTo('2026-11-20', now)).toBe(Number.POSITIVE_INFINITY)
+    expect(startedUpTo('2026-11-21', now)).toBe(21 * 60 + 24)
+    expect(startedUpTo('2026-11-22', now)).toBeUndefined()
   })
 })

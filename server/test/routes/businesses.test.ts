@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { localPartsToUtc } from '../../src/lib/timezone.js'
 import { createTestBusiness, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
+import { futureMonday, yesterday } from '../helpers/dates.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
 // Africa/Douala is UTC+1 (klnda-spec.md §17 #24) — matches the fixed offset businessRoutes uses.
 const DOUALA_OFFSET_MINUTES = 60
 
 // A known Monday, so tests don't depend on whatever day `npm test` happens to run on.
-const A_MONDAY = '2026-08-10'
+// A Monday three weeks ahead, computed from today so it stays in the future (test/helpers/dates.ts).
+const A_MONDAY = futureMonday()
 
 describe('GET /api/businesses/categories', () => {
   it('returns an active category (spec §9.0 onboarding picker)', async () => {
@@ -95,6 +97,21 @@ describe('GET /api/businesses/:slug/availability', () => {
     const response = await app.inject({ method: 'GET', url: `/api/businesses/${slug}/availability?from=${A_MONDAY}` })
     expect(response.statusCode).toBe(400)
     expect(response.json()).toEqual({ error: { code: 'REQUIRED', field: 'serviceId' } })
+  })
+
+  // A day in the past offers nothing, whatever its opening hours: every departure has started.
+  it('offers no slot on a day that has passed', async () => {
+    const { app } = buildTestApp()
+    const { slug, serviceId } = await createTestBusiness()
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/businesses/${slug}/availability?service_id=${serviceId}&from=${yesterday()}&days=1`,
+    })
+    expect(response.statusCode).toBe(200)
+    const [day] = response.json().days
+    expect(day.freeCount).toBe(0)
+    expect(day.slots.every((slot: { available: boolean }) => !slot.available)).toBe(true)
   })
 
   it('returns a full week of days with a 30-minute grid honoring hours and lunch', async () => {

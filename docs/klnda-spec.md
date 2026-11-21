@@ -1040,7 +1040,7 @@ C'est le cœur du produit. Le même calcul sert (a) à la page publique, (b) aux
 
 ### 12.2 Règle exacte
 
-Un départ `start` est réservable pour une durée `dur` si **les quatre conditions** sont vraies :
+Un départ `start` est réservable pour une durée `dur` si **les cinq conditions** sont vraies :
 
 ```
 from = start ; to = start + dur
@@ -1052,6 +1052,10 @@ from = start ; to = start + dur
         to + BUFFER <= b.from   OU   from >= b.to + BUFFER
     (b.to = b.from + b.duration ; le tampon s'applique APRÈS le RDV existant
      ET APRÈS le nouveau : il est compté des deux côtés)
+(5) start > maintenant, dans le fuseau de l'entreprise
+    -- un départ déjà commencé n'est jamais proposé ni accepté (ajouté le 2026-11-21 : les
+       quatre conditions ci-dessus le supposaient sans le dire, et un créneau passé
+       d'aujourd'hui restait réservable)
 ```
 
 Implémentation de référence (JS des maquettes, à transposer) :
