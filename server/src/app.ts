@@ -25,6 +25,7 @@ import { appointmentRoutes } from './routes/appointments.js'
 import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
 import { meRoutes } from './routes/me.js'
+import { guideRoutes } from './routes/guides.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proProfileRoutes } from './routes/proProfile.js'
@@ -220,6 +221,7 @@ export function buildApp({
     scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
     scope.register(businessRoutes, { prefix: '/api/businesses', db })
     scope.register(meRoutes, { prefix: '/api/me', db })
+    scope.register(guideRoutes, { prefix: '/api/me/guides', db })
     scope.register(appointmentRoutes, { prefix: '/api/appointments', db })
     scope.register(proRoutes, { prefix: '/api/pro', db })
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
