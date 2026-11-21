@@ -226,6 +226,30 @@ describe('the mandatory phone step and OTP (spec §6.3-6.3.1)', () => {
     expect(secondSend.json()).toMatchObject({ error: { code: 'OTP_RESEND_TOO_SOON' } })
   })
 
+  // The defect: the attempt count was read, then the code judged, then the count bumped. Guesses
+  // sent at once all read the same count, so the limit of five held only for one-at-a-time guessing.
+  it('counts concurrent guesses against the limit of five', async () => {
+    const { app, otpProvider } = buildTestApp()
+    const cookie = await signupAndGetCookie(app)
+    await app.inject({ method: 'POST', url: '/api/auth/complete-profile', headers: { cookie }, payload: { countryCode: '+237', phone: '655001001' } })
+    await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
+    const rightCode = otpProvider.lastCode()
+    const wrong = rightCode === '000000' ? '111111' : '000000'
+
+    const guesses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        app.inject({ method: 'POST', url: '/api/auth/phone/verify-code', headers: { cookie }, payload: { code: wrong } }),
+      ),
+    )
+    const codes = guesses.map((g) => g.json().error.code)
+    expect(codes.filter((c) => c === 'OTP_INVALID').length).toBeLessThanOrEqual(5)
+    expect(codes.filter((c) => c === 'OTP_EXPIRED').length).toBeGreaterThanOrEqual(5)
+
+    // The right code no longer helps: the slots are gone and the code is burnt.
+    const tooLate = await app.inject({ method: 'POST', url: '/api/auth/phone/verify-code', headers: { cookie }, payload: { code: rightCode } })
+    expect(tooLate.json()).toEqual({ error: { code: 'OTP_EXPIRED', field: undefined } })
+  })
+
   it('burns the code after 5 wrong attempts', async () => {
     const { app, otpProvider } = buildTestApp()
     const cookie = await signupAndGetCookie(app)
@@ -308,6 +332,24 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
 })
 
 describe('POST /api/auth/reset-password (spec §6.4)', () => {
+  // The defect: the token was read, the password changed, then the token marked used; two requests
+  // carrying the same link at once both got through.
+  it('accepts a link once even when it is used twice at the same moment', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    const token = emailProvider.lastResetToken()
+
+    const attempts = await Promise.all(
+      ['firstpassword123', 'secondpassword123'].map((password) =>
+        app.inject({ method: 'POST', url: '/api/auth/reset-password', payload: { token, password, passwordConfirm: password } }),
+      ),
+    )
+    expect(attempts.map((a) => a.statusCode).sort()).toEqual([200, 400])
+    expect(attempts.find((a) => a.statusCode === 400)?.json()).toEqual({ error: { code: 'LINK_EXPIRED' } })
+  })
+
   it('rejects a missing or unknown token', async () => {
     const { app } = buildTestApp()
     const response = await app.inject({

@@ -200,6 +200,18 @@ describe('GET /api/me', () => {
 })
 
 describe('GET /api/me/appointments', () => {
+  // 'constructor' and '__proto__' are truthy on any object: taken for a tab, they put
+  // "[object Object]" into the SQL and answered 500. They are not tabs, so the default applies.
+  it('treats a tab name inherited from Object as unknown', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createVerifiedClientSession(app)
+
+    for (const tab of ['constructor', '__proto__', 'toString']) {
+      const response = await app.inject({ method: 'GET', url: `/api/me/appointments?tab=${tab}`, headers: { cookie } })
+      expect(response.statusCode).toBe(200)
+    }
+  })
+
   it('requires a session', async () => {
     const { app } = buildTestApp()
     const response = await app.inject({ method: 'GET', url: '/api/me/appointments' })

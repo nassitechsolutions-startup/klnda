@@ -75,7 +75,10 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
 
   fastify.get('/appointments', async (request: FastifyRequest<{ Querystring: { tab?: string } }>, reply: FastifyReply) => {
     const user = await requireSessionUser(db, request)
-    const tab = request.query.tab && TAB_STATUS_SQL[request.query.tab] ? request.query.tab : 'upcoming'
+    // Own keys only: 'constructor' or '__proto__' are truthy on any object and would otherwise be
+    // taken for a tab, put "[object Object]" into the SQL and answer 500.
+    const requested = request.query.tab
+    const tab = requested && Object.hasOwn(TAB_STATUS_SQL, requested) ? requested : 'upcoming'
     const order = TAB_ORDER_DESC.has(tab) ? 'DESC' : 'ASC'
 
     const result = await db.query<ClientAppointmentRow>(
