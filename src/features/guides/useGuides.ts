@@ -41,6 +41,10 @@ export function useGuides(enabled: boolean) {
  * It opens by itself the first time `ready` is true for a user who has neither finished nor
  * dismissed it, and again whenever `restart` is called. Finishing and dismissing are recorded, so
  * it does not come back on its own.
+ *
+ * `ready` means the page has drawn what the tour points at. Until then `canStart` is false, so a
+ * restart button can wait: a tour started on a page still loading would skip every step whose
+ * element is not drawn yet.
  */
 export function useTour({
   key,
@@ -70,6 +74,7 @@ export function useTour({
 
   return {
     open,
+    canStart: ready,
     restart: useCallback(() => setRestarted(true), []),
     finish: useCallback(() => close('done'), [close]),
     dismiss: useCallback(() => close('dismissed'), [close]),

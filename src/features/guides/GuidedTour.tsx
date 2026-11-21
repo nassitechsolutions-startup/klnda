@@ -50,6 +50,35 @@ function isShown(element: HTMLElement): boolean {
   return true
 }
 
+/**
+ * The height of the page's sticky header, if it has one: a scrolled-to element must land below it,
+ * not underneath it.
+ */
+function stickyHeaderHeight(): number {
+  const header = document.querySelector('header')
+  return header && window.getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0
+}
+
+/**
+ * Whether an element is too tall to show whole with a bubble beside it: then the bubble is attached
+ * to its top instead, and the page scrolls to that top rather than to its middle.
+ */
+function isTall(rect: DOMRect): boolean {
+  return rect.height > (window.innerHeight - stickyHeaderHeight()) * 0.5
+}
+
+/** Scrolls the window so the element sits below the header: centred, or from its top if tall. */
+function bringIntoView(element: HTMLElement, behavior: ScrollBehavior) {
+  const rect = element.getBoundingClientRect()
+  const header = stickyHeaderHeight()
+  const room = window.innerHeight - header
+  const offset = isTall(rect) ? rect.top - header - 16 : rect.top - header - (room - rect.height) / 2
+  window.scrollTo({ top: Math.max(0, window.scrollY + offset), behavior })
+}
+
+/** How much of a tall element's top the bubble attaches to. */
+const TALL_ANCHOR_HEIGHT = 96
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
@@ -92,7 +121,7 @@ export function GuidedTour({ steps, open, onFinish, onDismiss }: GuidedTourProps
   useLayoutEffect(() => {
     if (!open || !step) return
     const element = step.target ? findTarget(step.target) : null
-    element?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    if (element) bringIntoView(element, prefersReducedMotion() ? 'auto' : 'smooth')
     measure()
     let frame = 0
     const onChange = () => {
@@ -113,11 +142,15 @@ export function GuidedTour({ steps, open, onFinish, onDismiss }: GuidedTourProps
     if (open && step) primaryRef.current?.focus()
   }, [open, step])
 
-  // The bubble's anchor: the highlighted element, or a point above the middle of the screen.
+  // The bubble's anchor: the highlighted element (only its top when it is taller than half the
+  // screen, so the bubble lands on screen beside it), or a point above the middle of the screen.
   const anchorRef = useMemo(
     () => ({
       current: {
-        getBoundingClientRect: () => rect ?? new DOMRect(window.innerWidth / 2, window.innerHeight / 2 - 120, 0, 0),
+        getBoundingClientRect: () => {
+          if (!rect) return new DOMRect(window.innerWidth / 2, window.innerHeight / 2 - 120, 0, 0)
+          return isTall(rect) ? new DOMRect(rect.left, rect.top, rect.width, Math.min(rect.height, TALL_ANCHOR_HEIGHT)) : rect
+        },
       },
     }),
     [rect],
@@ -168,6 +201,9 @@ export function GuidedTour({ steps, open, onFinish, onDismiss }: GuidedTourProps
             align="center"
             sideOffset={step.target ? SPOTLIGHT_PADDING + 8 : 0}
             collisionPadding={16}
+            // Kept inside the screen even when its element is partly off it: a bubble whose buttons
+            // cannot be reached would trap the user in the tour.
+            sticky="always"
             aria-labelledby={titleId}
             aria-describedby={bodyId}
             onEscapeKeyDown={(event) => {

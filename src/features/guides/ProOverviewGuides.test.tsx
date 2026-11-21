@@ -112,6 +112,42 @@ describe('the business tour', () => {
     expect(await screen.findByRole('dialog', { name: 'Bienvenue dans votre espace pro' })).toBeInTheDocument()
   })
 
+  // A tour started on a page still loading would skip every step not drawn yet.
+  it('keeps the tour button disabled until the page has loaded', async () => {
+    let releaseOverview: (response: Response) => void = () => undefined
+    const pendingOverview = new Promise<Response>((resolve) => {
+      releaseOverview = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/me': () => jsonResponse(200, OWNER),
+        '/api/pro/overview': () => pendingOverview as unknown as Response,
+        '/api/pro/agenda': () => jsonResponse(200, DAY_AGENDA),
+        '/api/pro/verification': () => jsonResponse(200, VERIFICATION),
+        '/api/pro/profile': () => jsonResponse(200, PROFILE),
+        '/api/pro/services': () => jsonResponse(200, { services: [] }),
+        '/api/pro/subscription': () => jsonResponse(200, SUBSCRIPTION),
+        '/api/me/guides': () => jsonResponse(200, { guides: { 'pro-tour': 'done' } }),
+      }),
+    )
+    render(
+      <ThemeProvider>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/pro/vue-ensemble']}>
+            <Routes>
+              <Route path="/pro/vue-ensemble" element={<ProOverviewPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </ThemeProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Visite guidée' })).toBeDisabled()
+    releaseOverview(jsonResponse(200, OVERVIEW))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Visite guidée' })).toBeEnabled())
+  })
+
   // Unknown is not "never seen": if the statuses cannot be read, nothing plays.
   it('stays quiet, and leaves the overview usable, when the guide statuses cannot be read', async () => {
     renderOverview({ guidesFail: true })

@@ -201,7 +201,7 @@ export function ClientAppointmentsPage() {
             <h1 className="mt-2 font-display text-h1 font-semibold tracking-[-.035em] text-ink-strong">{t('client.pageTitle')}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button variant="outline" size="sm" data-tour="client-tour-restart" onClick={tour.restart}>
+            <Button variant="outline" size="sm" data-tour="client-tour-restart" disabled={!tour.canStart} onClick={tour.restart}>
               <Icon name="compass" size={15} aria-hidden="true" />
               {t('guides.common.restart')}
             </Button>

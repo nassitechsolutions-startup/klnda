@@ -27,3 +27,5 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
+// jsdom's own scrollTo only logs "not implemented".
+window.scrollTo = (() => {}) as typeof window.scrollTo

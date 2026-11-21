@@ -151,7 +151,7 @@ export function ProOverviewPage() {
     <ProLayout>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.overview.title')}</h1>
-        <Button variant="outline" size="sm" data-tour="pro-tour-restart" onClick={tour.restart}>
+        <Button variant="outline" size="sm" data-tour="pro-tour-restart" disabled={!tour.canStart} onClick={tour.restart}>
           <Icon name="compass" size={15} aria-hidden="true" />
           {t('guides.common.restart')}
         </Button>
