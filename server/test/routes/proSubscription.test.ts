@@ -39,7 +39,13 @@ describe('GET /api/pro/subscription', () => {
     const active = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
     expect(active.json()).toMatchObject({ status: 'ACTIF', hasAccess: true })
 
+    // §9.7: a lapsed period keeps access during the seven-day grace before the cut...
     await testDb().query(`UPDATE subscriptions SET current_period_end = now() - interval '1 day' WHERE business_id = $1`, [businessId])
+    const inGrace = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+    expect(inGrace.json()).toMatchObject({ status: 'ACTIF', hasAccess: true })
+
+    // ...and loses it once the grace has run out, even though the status still says ACTIF.
+    await testDb().query(`UPDATE subscriptions SET current_period_end = now() - interval '8 days' WHERE business_id = $1`, [businessId])
     const lapsed = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
     expect(lapsed.json()).toMatchObject({ status: 'ACTIF', hasAccess: false })
   })
