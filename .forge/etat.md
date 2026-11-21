@@ -3,7 +3,9 @@
 Phase actuelle : 6 — Mise en ligne et exploitation (la construction de la V1 est terminée)
 Prochaine étape : créer le projet Google Cloud `klnda-prod`, puis déployer l'API (Cloud Run) et le
 site (Cloudflare Pages).
-En attente de : client — ajouter sa carte au compte de facturation Google Cloud.
+En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de facturation
+`019356-64CC87-A036BB`), puis relier le projet `klnda-prod` (n° 569823467157), alerte de budget à
+1 $, et accès Propriétaire pour l'adresse Google de NassiTech.
 
 > Ce fichier n'est jamais livré au client (`.forge/` est en `export-ignore`). Aucun secret ici :
 > les secrets sont dans `server/.env` et `server/.env.ci` (ignorés par Git) puis dans Secret
@@ -56,6 +58,12 @@ En attente de : client — ajouter sa carte au compte de facturation Google Clou
 - 2026-11-18 — Option A : tout dans les comptes du client avant le paiement final — utilisateur.
 - 2026-11-18 — Relecture des PR de sécurité confiée à l'assistant (outil de revue de code) ;
   l'utilisateur en porte la responsabilité — utilisateur.
+- 2026-11-21 — **Ajout hors périmètre signé** : visites guidées (pro, admin, client) et liste
+  « Bien démarrer » de l'espace pro, construites tout de suite (spec §18.13) — utilisateur. À
+  couvrir par un avenant si le contrat l'exige.
+- 2026-11-21 — Google Cloud : le client doit faire un **prépaiement unique de 30 $** pour activer son
+  compte de facturation (règle Google selon le pays). Crédit, non perdu. Imprévu dans l'estimation
+  initiale — utilisateur informé.
 
 ## Construction
 - V1 terminée côté fonctionnalités (PR jusqu'à #74).

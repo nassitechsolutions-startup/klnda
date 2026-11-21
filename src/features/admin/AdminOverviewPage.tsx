@@ -5,6 +5,10 @@ import { Icon, type IconName } from '@/components/Icon'
 import { useSession } from '@/hooks/useSession'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { GuidedTour } from '@/features/guides/GuidedTour'
+import { ADMIN_TOUR } from '@/features/guides/tours'
+import { useGuides, useTour } from '@/features/guides/useGuides'
 import { AdminLayout } from './AdminLayout'
 import * as adminApi from './lib/adminApi'
 import type { AdminOverview, AdminPeriod } from './lib/adminApi'
@@ -30,6 +34,10 @@ export function AdminOverviewPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+
+  const isAdmin = session.user?.role === 'admin' || session.user?.role === 'superadmin'
+  const { guides, mark } = useGuides(isAdmin)
+  const tour = useTour({ key: 'admin-tour', guides, mark, ready: isAdmin && !loading && overview !== null })
 
   function load(nextPeriod: AdminPeriod) {
     setLoading(true)
@@ -87,9 +95,14 @@ export function AdminOverviewPage() {
 
   return (
     <AdminLayout>
+      <GuidedTour steps={ADMIN_TOUR} open={tour.open} onFinish={tour.finish} onDismiss={tour.dismiss} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('admin.overview.title')}</h1>
-        <div className="flex overflow-hidden rounded-md border border-border-subtle">
+        <Button variant="outline" size="sm" className="ml-auto" data-tour="admin-tour-restart" disabled={!tour.canStart} onClick={tour.restart}>
+          <Icon name="compass" size={15} aria-hidden="true" />
+          {t('guides.common.restart')}
+        </Button>
+        <div data-tour="admin-period" className="flex overflow-hidden rounded-md border border-border-subtle">
           {(['day', 'week', 'month'] as const).map((k) => (
             <button
               key={k}
@@ -109,7 +122,7 @@ export function AdminOverviewPage() {
         <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.errors.generic')}</div>
       ) : (
         <div className="mt-5 flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div data-tour="admin-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {kpis.map((k) => (
               <div key={k.label} className="rounded-2xl border border-border-subtle bg-surface-card p-4 shadow-sm">
                 <div className="flex items-center justify-between">

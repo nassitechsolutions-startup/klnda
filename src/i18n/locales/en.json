@@ -1257,5 +1257,131 @@
       "body": "The link may be incomplete, or the page has moved. Head back home to find businesses near you.",
       "reference": "Reference: 404 · {{path}}"
     }
+  },
+  "guides": {
+    "common": {
+      "progress": "Step {{current}} of {{total}}",
+      "skip": "Skip",
+      "back": "Back",
+      "next": "Next",
+      "finish": "Done",
+      "restart": "Guided tour"
+    },
+    "pro": {
+      "welcome": {
+        "title": "Welcome to your business space",
+        "body": "Here is where everything is, in a minute. You can skip the tour at any time and start it again later."
+      },
+      "checklist": {
+        "title": "Your first steps",
+        "body": "This list shows what is left before your first bookings. It ticks itself off as you go."
+      },
+      "kpis": {
+        "title": "Your activity at a glance",
+        "body": "Today’s appointments, pending requests, this week’s bookings and how full your calendar is."
+      },
+      "agenda": {
+        "title": "Your calendar",
+        "body": "Your appointments by day or by week. Tap one to see it in full."
+      },
+      "nav": {
+        "title": "Your whole space",
+        "body": "Requests to handle, services and prices, hours and time off, public profile and subscription."
+      },
+      "help": {
+        "title": "Need help?",
+        "body": "The help centre answers the questions businesses ask most."
+      },
+      "restart": {
+        "title": "Take the tour again",
+        "body": "This button starts this tour again whenever you like."
+      }
+    },
+    "admin": {
+      "welcome": {
+        "title": "Welcome to the back office",
+        "body": "Here are the essentials for running the platform."
+      },
+      "kpis": {
+        "title": "Key figures",
+        "body": "Active businesses, files to review, subscriptions and bookings over the chosen period."
+      },
+      "period": {
+        "title": "Choose the period",
+        "body": "Day, week or month: every figure on the page follows this choice."
+      },
+      "nav": {
+        "title": "Administration tools",
+        "body": "Business verification, subscriptions, account moderation and platform settings."
+      },
+      "restart": {
+        "title": "Take the tour again",
+        "body": "This button starts this tour again whenever you like."
+      }
+    },
+    "client": {
+      "welcome": {
+        "title": "Welcome to klnda",
+        "body": "All your appointments are here. This is how it works."
+      },
+      "newBooking": {
+        "title": "Book",
+        "body": "Find a salon, see the slots that are really free and send your request, for free."
+      },
+      "tabs": {
+        "title": "Your appointments, sorted",
+        "body": "Upcoming, confirmed, past or cancelled: switch between the tabs."
+      },
+      "list": {
+        "title": "The details",
+        "body": "Tap an appointment to see the address and time, or to cancel or move it."
+      },
+      "restart": {
+        "title": "Take the tour again",
+        "body": "This button starts this tour again whenever you like."
+      }
+    },
+    "checklist": {
+      "title": "Get started",
+      "progress_one": "{{count}} of {{total}} step done",
+      "progress_other": "{{count}} of {{total}} steps done",
+      "progressLabel": "Setup progress",
+      "hide": "Hide",
+      "done": "done",
+      "todo": "to do",
+      "hoursOk": "They are right",
+      "steps": {
+        "verification": {
+          "title": "Get your business verified",
+          "body": "Your listing shows in search as soon as your file is approved.",
+          "action": "See status"
+        },
+        "images": {
+          "title": "Add your logo and banner",
+          "body": "A listing with pictures builds trust and brings more clients.",
+          "action": "Add"
+        },
+        "services": {
+          "title": "Create your services",
+          "body": "What you offer, how long it takes and its price: this is what clients book.",
+          "action": "Create"
+        },
+        "hours": {
+          "title": "Check your opening hours",
+          "body": "The slots offered to clients depend on them.",
+          "action": "Edit"
+        },
+        "share": {
+          "title": "Share your booking link",
+          "body": "On WhatsApp, Instagram, or as a QR code in your salon.",
+          "action": "Share"
+        },
+        "subscription": {
+          "title": "Choose your plan",
+          "body": "Keep your listing visible and your bookings open after the trial.",
+          "action": "See plans"
+        }
+      }
+    }
   }
 }

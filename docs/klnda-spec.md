@@ -1344,6 +1344,31 @@ Toutes les routes `/api/pro/*` vérifient : utilisateur `business_owner`, propri
 
 **Rien n'est laissé à l'appréciation de l'implémentation.** Une fonctionnalité absente de ce document et du CDC V1.1 signé se traite par un avenant, pas par du code.
 
+### 18.13 Ajout au périmètre : guidage de première utilisation (2026-11-21)
+
+**Hors CDC V1.1, ajouté sur décision de NassiTech le 2026-11-21** (à couvrir par un avenant si le
+contrat l'exige). Comportement normatif :
+
+- **Visite guidée** à la première visite de trois écrans : vue d'ensemble de l'espace pro, vue
+  d'ensemble du back-office, « Mes rendez-vous » du client. La page s'assombrit sauf l'élément
+  expliqué ; une bulle donne le titre, le texte, « Étape n sur N », et les actions **Passer**,
+  **Précédent**, **Suivant** / **Terminer**. Échap = Passer ; flèches gauche et droite = étape
+  précédente et suivante. Une étape dont l'élément n'est pas affiché (menu latéral sur téléphone) est
+  omise. Un bouton **« Visite guidée »** sur chaque écran la relance.
+- **« Bien démarrer »** sur la vue d'ensemble de l'espace pro : six étapes — dossier vérifié
+  (`kyc_status = VALIDE`), logo **et** bannière, au moins un service, horaires vérifiés, lien de
+  réservation partagé, abonnement `ACTIF`. Une étape est terminée d'après les données du compte ;
+  « horaires vérifiés » est enregistré quand l'entreprise enregistre ses horaires ou clique
+  « Ils me conviennent », « lien partagé » quand elle copie le lien, le partage sur WhatsApp ou
+  télécharge le QR. La carte disparaît quand tout est fait ou quand elle est masquée.
+- **Persistance côté serveur** : table `user_guides` (`user_id`, `guide_key`, `status` ∈
+  `done` | `dismissed`) ; `GET /api/me/guides` et `PUT /api/me/guides/:key`, limités à
+  l'utilisateur de la session. Les clés sont une liste fermée, chacune réservée à un rôle (client,
+  entreprise, admin) ; toute autre clé répond 404 sans rien écrire.
+- Si les statuts ne peuvent pas être lus, aucune visite ne se lance d'elle-même ; un échec de la
+  carte « Bien démarrer » n'empêche jamais l'affichage de la page.
+- Textes en français et en anglais (clés `guides.*`).
+
 ---
 
 ## 19. Hors périmètre V1

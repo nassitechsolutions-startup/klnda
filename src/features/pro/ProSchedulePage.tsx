@@ -10,6 +10,7 @@ import { ClosureModal } from './components/ClosureModal'
 import * as proApi from './lib/proApi'
 import type { ProClosure, ProHours } from './lib/proApi'
 import { ProLayout } from './ProLayout'
+import { recordGuide } from '@/features/guides/lib/guidesApi'
 
 // spec §8.3: reopening a closed day resets it to this default rather than restoring whatever it
 // was open at before.
@@ -71,6 +72,8 @@ export function ProSchedulePage() {
     setHours(next)
     try {
       await proApi.updateHours(next)
+      // Saved hours are checked hours: the "getting started" step ticks itself off.
+      recordGuide('pro-hours-reviewed')
       showToast('shield-check', t('pro.schedule.toasts.hoursUpdated.title'), t('pro.schedule.toasts.hoursUpdated.body'))
     } catch (err) {
       setHours(previous)
