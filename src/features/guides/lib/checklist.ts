@@ -22,7 +22,7 @@ export interface ChecklistInput {
   verification: Pick<ProVerification, 'status'>
   profile: Pick<ProProfile, 'logoUrl' | 'bannerUrl'>
   services: Pick<ProService, 'id'>[]
-  subscription: Pick<ProSubscription, 'status'>
+  subscription: Pick<ProSubscription, 'plan' | 'hasAccess'>
   guides: GuideStatuses
 }
 
@@ -33,6 +33,8 @@ export function checklistSteps({ verification, profile, services, subscription, 
     { id: 'services', done: services.length > 0, to: '/pro/services' },
     { id: 'hours', done: guides['pro-hours-reviewed'] === 'done', to: '/pro/horaires' },
     { id: 'share', done: guides['pro-link-shared'] === 'done', to: '/pro/profil' },
-    { id: 'subscription', done: subscription.status === 'ACTIF', to: '/pro/abonnement' },
+    // A paid plan the business has access to now: a status of ACTIF can outlive the period it
+    // was paid for until a job notices, so the dates decide (server lib/entitlement.ts).
+    { id: 'subscription', done: subscription.hasAccess && subscription.plan !== 'trial', to: '/pro/abonnement' },
   ]
 }

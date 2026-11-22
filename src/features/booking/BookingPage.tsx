@@ -20,6 +20,7 @@ import { TimeSlots } from './components/TimeSlots'
 import { daysInMonth, formatBookingDate } from './lib/calendar'
 import * as bookingApi from './lib/bookingApi'
 import type { Availability, BusinessProfile, CreatedAppointment } from './lib/bookingApi'
+import { timezoneCity } from './lib/timezoneCity'
 
 // A rotating palette for the service-list accent dot — purely decorative, the API doesn't carry
 // a color per service (klnda-spec.md's services table has no such column).
@@ -103,13 +104,15 @@ export function BookingPage() {
   const isCurrentMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth()
 
   const dayAvailability = availability?.days[selectedDay - 1]
+  // Past days are off from the first render; closed days once the availability has loaded. Waiting
+  // for the availability before disabling anything left every past day clickable for as long as the
+  // request took, and a quick tap selected a day that could never have a slot.
   const unavailableDays = useMemo(() => {
-    if (!availability) return []
     const total = daysInMonth(month.getFullYear(), month.getMonth())
     const days: number[] = []
     for (let day = 1; day <= total; day++) {
       const isPast = isCurrentMonth && day < today.getDate()
-      const apiDay = availability.days[day - 1]
+      const apiDay = availability?.days[day - 1]
       if (isPast || apiDay?.isClosed) days.push(day)
     }
     return days
@@ -202,7 +205,7 @@ export function BookingPage() {
               </span>
               <span className="flex items-center gap-1.5">
                 <Icon name="clock" size={15} />
-                {business.timezone}
+                {t('booking.localTime', { city: timezoneCity(business.timezone) })}
               </span>
             </div>
           </div>

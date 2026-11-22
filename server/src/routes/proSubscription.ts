@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import { hasPaidEntitlement } from '../lib/entitlement.js'
 import { Errors } from '../lib/errors.js'
 import { requirePro } from '../lib/proAuth.js'
 import { ensureTrialSubscription, loadPlatformPrices, trialDaysFromUnit, type PlatformPrices } from '../lib/subscriptions.js'
@@ -108,6 +109,16 @@ function serializeSubscription(row: SubscriptionRow, prices: PlatformPrices) {
     accessEndsAt: row.access_ends_at?.toISOString() ?? null,
     previousPlan: row.previous_plan,
     prices: { monthlyXaf: prices.monthlyXaf, yearlyXaf: prices.yearlyXaf, yearlyDiscountPct: prices.yearlyDiscountPct },
+    // Whether the business has the paid product right now, from the dates that bound it — the same
+    // rule as write access and search visibility (lib/entitlement.ts). `status` only becomes true
+    // when a scheduled job runs, so a screen that needs "is it active" reads this, not the status.
+    hasAccess: hasPaidEntitlement({
+      status: row.status,
+      trialEndsAt: row.trial_ends_at,
+      currentPeriodEnd: row.current_period_end,
+      pastDueSince: row.past_due_since,
+      accessEndsAt: row.access_ends_at,
+    }),
   }
 }
 

@@ -181,6 +181,7 @@
     }
   },
   "booking": {
+    "localTime": "{{city}} time",
     "notFound": {
       "title": "This page doesn't exist",
       "body": "The booking link you followed is invalid or no longer active.",

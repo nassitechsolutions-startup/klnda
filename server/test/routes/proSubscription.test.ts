@@ -28,6 +28,27 @@ describe('GET /api/pro/subscription', () => {
     const response = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
     expect(response.json().status).toBe('IMPAYE')
   })
+
+  // A status of ACTIF can outlive the period it was paid for until a job notices. Screens that ask
+  // "is it active" read hasAccess, which follows the dates like write access and search do.
+  it('reports access from the dates, not from a status that has not caught up', async () => {
+    const { app } = buildTestApp()
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const active = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+    expect(active.json()).toMatchObject({ status: 'ACTIF', hasAccess: true })
+
+    // §9.7: a lapsed period keeps access during the seven-day grace before the cut...
+    await testDb().query(`UPDATE subscriptions SET current_period_end = now() - interval '1 day' WHERE business_id = $1`, [businessId])
+    const inGrace = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+    expect(inGrace.json()).toMatchObject({ status: 'ACTIF', hasAccess: true })
+
+    // ...and loses it once the grace has run out, even though the status still says ACTIF.
+    await testDb().query(`UPDATE subscriptions SET current_period_end = now() - interval '8 days' WHERE business_id = $1`, [businessId])
+    const lapsed = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+    expect(lapsed.json()).toMatchObject({ status: 'ACTIF', hasAccess: false })
+  })
 })
 
 describe('POST /api/pro/subscription/activate', () => {

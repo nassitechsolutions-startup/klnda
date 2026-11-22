@@ -93,6 +93,39 @@ describe('BookingPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })).toBeInTheDocument()
   })
 
+  // The IANA zone name means nothing to a client; the city tells them the times are local.
+  it('says the times are the business’s local time, not the zone name', async () => {
+    renderBookingPage({
+      '/api/businesses/salon-eclat': () => jsonResponse(200, BUSINESS_PROFILE),
+    })
+    expect(await screen.findByText('Heures de Douala')).toBeInTheDocument()
+    expect(screen.queryByText('Africa/Douala')).not.toBeInTheDocument()
+  })
+
+  // The defect: past days were disabled only once the availability had loaded, so for as long as
+  // the request took a quick tap selected a day that could never have a slot.
+  it('keeps past days disabled while the availability is still loading', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-21T10:00:00'))
+    try {
+      const user = userEvent.setup()
+      renderBookingPage({
+        '/api/businesses/salon-eclat': () => jsonResponse(200, BUSINESS_PROFILE),
+        '/api/businesses/salon-eclat/availability': () => new Promise<Response>(() => {}) as unknown as Response,
+      })
+
+      await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
+      await user.click(screen.getByText('Coloration & brushing'))
+      await user.click(screen.getByRole('button', { name: 'Continuer' }))
+
+      expect(await screen.findByRole('button', { name: '20' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '1' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '23' })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows a not-found state for an unknown slug', async () => {
     renderBookingPage(
       { '/api/businesses/does-not-exist': () => jsonResponse(404, { error: { code: 'NOT_FOUND' } }) },
