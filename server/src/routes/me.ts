@@ -70,7 +70,16 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
 
   fastify.get('/', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await requireSessionUser(db, request)
-    reply.send({ id: user.id, role: user.role, fullName: user.fullName, email: user.email, phoneVerifiedAt: user.phoneVerifiedAt })
+    reply.send({
+      id: user.id,
+      role: user.role,
+      fullName: user.fullName,
+      email: user.email,
+      phoneVerifiedAt: user.phoneVerifiedAt,
+      // §9.5 point 2: the business page shows the block instead of the Réserver button. The status
+      // is the effective one (lib/suspension.ts), so a suspension that has ended reads false here.
+      accountSuspended: user.status === 'suspended',
+    })
   })
 
   fastify.get('/appointments', async (request: FastifyRequest<{ Querystring: { tab?: string } }>, reply: FastifyReply) => {

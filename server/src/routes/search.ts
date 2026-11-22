@@ -16,6 +16,7 @@ import {
   type SearchAvailability,
   type SearchSort,
 } from '../lib/searchQuery.js'
+import { effectiveKycStatusSql } from '../lib/suspension.js'
 import { addDays, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
 
 const searchQuerySchema = z.object({
@@ -72,7 +73,7 @@ const CANDIDATES_SQL = `
   LEFT JOIN subscriptions sub ON sub.business_id = b.id
   WHERE b.deleted_at IS NULL
     AND b.banned_at IS NULL
-    AND b.kyc_status = 'VALIDE'
+    AND ${effectiveKycStatusSql('b')} = 'VALIDE'
     -- Not "status <> 'COUPE'", which is what this used to say: that granted search prominence to
     -- every state no scheduled job had moved yet — an expired trial, a cancelled subscription past
     -- its paid period, a renewal that simply lapsed. The entitlement is read from the dates, so a

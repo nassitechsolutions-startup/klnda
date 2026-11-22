@@ -129,7 +129,9 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
       throw Errors.invalidCredentials()
     }
     if (user.status === 'banned') throw Errors.accountBanned()
-    if (user.status === 'suspended') throw Errors.accountSuspended()
+    // A suspended client still signs in (§9.5 point 3, decided in §18.10): they keep reading
+    // « Mes rendez-vous » and may cancel, so they are not pushed into a no-show. What the
+    // suspension blocks is a new request, refused by POST /api/appointments.
 
     // Cleared only for the keys of this attempt, so a legitimate sign-in cannot wipe the counter
     // an attacker is building against another account.

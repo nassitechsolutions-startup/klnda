@@ -3,6 +3,7 @@ import { buildDaySlots, fitsAt, startedUpTo, timeToMinutes, type BookedInterval 
 import { hasPaidEntitlement, type EntitlementFacts } from './entitlement.js'
 import { isUuid } from './ids.js'
 import type { SubscriptionStatus } from './payments.js'
+import { effectiveKycStatusSql } from './suspension.js'
 import { addDays, localPartsToUtc, pgDateToKey, utcToLocalParts, weekdayMondayFirst } from './timezone.js'
 
 // A business only shows a public profile / takes bookings once KYC-validated and not banned
@@ -45,7 +46,10 @@ export interface BusinessRow {
 const BUSINESS_SELECT = `
   SELECT b.id, b.slug, b.legal_name, b.about, b.address, b.area, b.city, b.phone_e164, b.email,
          b.logo_url, b.banner_url, b.amenities, b.timezone, b.buffer_minutes,
-         b.lunch_start, b.lunch_end, b.kyc_status,
+         b.lunch_start, b.lunch_end,
+         -- Effective, not stored: a timed suspension past its end no longer suspends anything,
+         -- whether or not the job that settles the column has run (lib/suspension.ts).
+         ${effectiveKycStatusSql('b')} AS kyc_status,
          c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en, c.icon AS category_icon,
          s.status AS subscription_status,
          s.trial_ends_at, s.current_period_end, s.past_due_since, s.access_ends_at

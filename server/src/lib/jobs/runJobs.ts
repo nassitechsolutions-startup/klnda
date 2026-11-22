@@ -514,6 +514,31 @@ export async function purgeOrphanKycDocuments(db: Queryable, store: KycDocumentS
  * None of these grant or withhold access on their own — lib/entitlement.ts reads the dates for
  * that. They exist so the status an admin, a banner or a §15 notice reads is true.
  */
+/**
+ * §9.4 / §9.5 point 4: a timed suspension ends when `suspended_until` is reached.
+ *
+ * Access already reads the date (lib/suspension.ts), so this grants nothing; it makes the stored
+ * status true for the admin lists and the moderation search. A business returns to VALIDE, the
+ * only state a suspension can be placed on; a client returns to active. "Jusqu'à révision"
+ * (NULL `suspended_until`) is left to an admin.
+ *
+ * Not written to `moderation_log`: its `actor_user_id` is NOT NULL and there is no human actor.
+ * The suspension's own entry already records its duration, which is what explains the end.
+ */
+export async function liftExpiredSuspensions(db: Queryable, now = new Date()): Promise<JobResult> {
+  const businesses = await db.query(
+    `UPDATE businesses SET kyc_status = 'VALIDE', kyc_reason = NULL, suspended_until = NULL, updated_at = now()
+      WHERE kyc_status = 'SUSPENDU' AND suspended_until IS NOT NULL AND suspended_until <= $1`,
+    [now],
+  )
+  const clients = await db.query(
+    `UPDATE users SET status = 'active', suspended_reason = NULL, suspended_until = NULL, updated_at = now()
+      WHERE status = 'suspended' AND suspended_until IS NOT NULL AND suspended_until <= $1`,
+    [now],
+  )
+  return { name: 'liftExpiredSuspensions', processed: (businesses.rowCount ?? 0) + (clients.rowCount ?? 0) }
+}
+
 export async function runScheduledJobs(db: Queryable, kycDocumentStore: KycDocumentStore, now = new Date()): Promise<JobResult[]> {
   return [
     await completePastAppointments(db, now),
@@ -526,6 +551,7 @@ export async function runScheduledJobs(db: Queryable, kycDocumentStore: KycDocum
     await markOverdueSubscriptionsUnpaid(db, now),
     await cutUnpaidSubscriptions(db, now),
     await expireCancelledSubscriptions(db, now),
+    await liftExpiredSuspensions(db, now),
     await purgeStaleOnboardingDrafts(db, now),
     // Expired documents before orphans: the first deletes rows and their files together, so the
     // sweep then only sees what genuinely has no row.
