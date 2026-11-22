@@ -236,8 +236,10 @@
     },
     "errors": {
       "slotTaken": "Ce créneau vient d'être pris. Choisissez-en un autre.",
-      "generic": "Une erreur est survenue. Réessayez."
+      "generic": "Une erreur est survenue. Réessayez.",
+      "accountSuspended": "Votre compte est suspendu : vous ne pouvez pas faire de nouvelle demande pour le moment."
     },
+    "suspended": { "body": "Votre compte est suspendu : les nouvelles demandes sont bloquées pour le moment. Vos rendez-vous existants restent valables.", "link": "Voir mes rendez-vous" },
     "poweredBy": "Propulsé par"
   },
   "cookies": {
@@ -823,6 +825,8 @@
       "typeLabels": { "business": "Entreprise", "client": "Client" },
       "suspend": "Suspendre",
       "ban": "Bannir",
+      "reactivate": "Lever la suspension",
+      "changeSuspension": "Modifier la suspension",
       "doneLabel": "compte supprimé",
       "empty": { "title": "Aucun compte trouvé", "body": "Vérifiez l'orthographe ou cherchez par numéro de téléphone." },
       "logTitle": "Journal des actions",
@@ -831,6 +835,7 @@
         "reject": "a rejeté",
         "suspend": "a suspendu",
         "ban": "a banni",
+        "reactivate": "a levé la suspension de",
         "cut_access": "a coupé l'accès de"
       },
       "suspendModal": {
@@ -866,7 +871,8 @@
       },
       "toast": {
         "suspended": { "title": "Compte suspendu.", "body": "Les réservations sont bloquées pendant la suspension." },
-        "banned": { "title": "Compte banni.", "body": "Suppression définitive enregistrée dans le journal." }
+        "banned": { "title": "Compte banni.", "body": "Suppression définitive enregistrée dans le journal." },
+        "reactivated": { "title": "Suspension levée.", "body": "Le compte peut de nouveau réserver." }
       },
       "errors": { "generic": "Une erreur est survenue. Réessayez." }
     },

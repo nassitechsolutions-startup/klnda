@@ -130,4 +130,42 @@ describe('AdminModerationPage', () => {
     expect(banSpy).toHaveBeenCalled()
     expect(await screen.findByText('Compte banni.')).toBeInTheDocument()
   })
+
+  // §9.5 point 4: "levée par un admin".
+  it('lifts a suspension from the account row', async () => {
+    const user = userEvent.setup()
+    const liftSpy = vi.fn(() => jsonResponse(200, { id: 'b1', kycStatus: 'VALIDE' }))
+    renderPage({
+      '/api/admin/accounts': () => jsonResponse(200, { accounts: [BUSINESS_ACCOUNT] }),
+      '/api/admin/businesses/b1/reactivate': liftSpy,
+    })
+
+    await user.type(await screen.findByPlaceholderText('Rechercher un compte, un e-mail, un numéro…'), 'ba')
+    await user.click(await screen.findByRole('button', { name: 'Lever la suspension' }))
+
+    expect(liftSpy).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST' }))
+    expect(await screen.findByText('Suspension levée.')).toBeInTheDocument()
+  })
+
+  it('offers no lift on an account that is not suspended', async () => {
+    const user = userEvent.setup()
+    renderPage({ '/api/admin/accounts': () => jsonResponse(200, { accounts: [CLIENT_ACCOUNT] }) })
+
+    await user.type(await screen.findByPlaceholderText('Rechercher un compte, un e-mail, un numéro…'), 'be')
+
+    expect(await screen.findByText('Bertrand Owona')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lever la suspension' })).not.toBeInTheDocument()
+  })
+
+  // The API refuses to suspend a file that was never validated; the page does not offer it.
+  it('offers no suspension on a business still under review', async () => {
+    const user = userEvent.setup()
+    renderPage({ '/api/admin/accounts': () => jsonResponse(200, { accounts: [{ ...BUSINESS_ACCOUNT, status: 'ATTENTE' }] }) })
+
+    await user.type(await screen.findByPlaceholderText('Rechercher un compte, un e-mail, un numéro…'), 'ba')
+
+    expect(await screen.findByText('Barber House Bonamoussadi')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Suspendre/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Bannir/ })).toBeInTheDocument()
+  })
 })

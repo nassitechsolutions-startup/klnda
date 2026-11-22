@@ -191,6 +191,43 @@ describe('BookingPage', () => {
     expect(screen.getByText(/KLN-1000/)).toBeInTheDocument()
   })
 
+  // §9.5 point 2: the page shows the block instead of the Réserver button.
+  it('shows a suspended client the block instead of the Réserver button', async () => {
+    const user = userEvent.setup()
+    renderBookingPage({
+      '/api/me': () =>
+        jsonResponse(200, { id: 'u1', role: 'client', fullName: 'Aïcha Nkomo', email: 'aicha@klnda.cm', phoneVerifiedAt: '2026-01-01T00:00:00.000Z', accountSuspended: true }),
+      '/api/businesses/salon-eclat': () => jsonResponse(200, BUSINESS_PROFILE),
+      '/api/businesses/salon-eclat/availability': () => jsonResponse(200, availabilityResponse('svc-1')),
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
+    await user.click(screen.getByRole('button', { name: 'Continuer' }))
+
+    expect(await screen.findByText(/Votre compte est suspendu/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voir mes rendez-vous' })).toHaveAttribute('href', '/mes-rendez-vous')
+    expect(screen.queryByRole('button', { name: 'Réserver' })).not.toBeInTheDocument()
+  })
+
+  // The suspension can start after the page loaded: the API's refusal gets its own message.
+  it('explains an ACCOUNT_SUSPENDED refusal rather than showing a generic error', async () => {
+    const user = userEvent.setup()
+    renderBookingPage({
+      '/api/me': () => jsonResponse(200, { id: 'u1', role: 'client', fullName: 'Aïcha Nkomo', email: 'aicha@klnda.cm', phoneVerifiedAt: '2026-01-01T00:00:00.000Z' }),
+      '/api/businesses/salon-eclat': () => jsonResponse(200, BUSINESS_PROFILE),
+      '/api/businesses/salon-eclat/availability': () => jsonResponse(200, availabilityResponse('svc-1')),
+      '/api/appointments': () => jsonResponse(403, { error: { code: 'ACCOUNT_SUSPENDED' } }),
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
+    await waitFor(() => expect(screen.queryByText('…')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Continuer' }))
+    await user.click(await screen.findByRole('button', { name: '09:00' }))
+    await user.click(screen.getByRole('button', { name: 'Réserver' }))
+
+    expect(await screen.findByText('Votre compte est suspendu : vous ne pouvez pas faire de nouvelle demande pour le moment.')).toBeInTheDocument()
+  })
+
   it('disables navigating to a past month in the calendar', async () => {
     const user = userEvent.setup()
     renderBookingPage({

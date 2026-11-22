@@ -112,6 +112,21 @@ export function AdminModerationPage() {
     }
   }
 
+  async function handleReactivate(account: AdminAccount) {
+    setSubmitting(true)
+    try {
+      if (account.accountType === 'business') await adminAccountsApi.reactivateBusiness(account.id)
+      else await adminAccountsApi.reactivateClient(account.id)
+      refreshSearch()
+      loadLog()
+      showToast('rotate-ccw', t('admin.moderation.toast.reactivated.title'), t('admin.moderation.toast.reactivated.body'))
+    } catch {
+      showErrorToast()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function handleBan() {
     if (!banTarget) return
     setSubmitting(true)
@@ -171,6 +186,10 @@ export function AdminModerationPage() {
           <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card">
             {accounts.map((a) => {
               const banned = a.status === 'BANNI'
+              const suspended = a.status === 'SUSPENDU'
+              // A business can only be suspended once validated (the API refuses otherwise: the end
+              // of a suspension returns it to VALIDE, which must never stand in for a review).
+              const canSuspend = a.accountType === 'client' || a.status === 'VALIDE' || suspended
               return (
                 <div
                   key={`${a.accountType}-${a.id}`}
@@ -189,14 +208,27 @@ export function AdminModerationPage() {
                     <span className="font-mono text-caption text-ink-muted">{t('admin.moderation.doneLabel')}</span>
                   ) : (
                     <div className="flex gap-1.5">
+                      {suspended && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handleReactivate(a)}
+                          className="flex h-9 items-center gap-1.5 rounded-md border border-border-subtle px-3 text-caption font-semibold text-ink-strong hover:border-rose-500 hover:text-rose-500 disabled:opacity-50"
+                        >
+                          <Icon name="rotate-ccw" size={14} />
+                          {t('admin.moderation.reactivate')}
+                        </button>
+                      )}
+                      {canSuspend && (
                       <button
                         type="button"
                         onClick={() => setSuspendTarget(a)}
                         className="flex h-9 items-center gap-1.5 rounded-md border border-border-subtle px-3 text-caption font-semibold text-ink-strong hover:border-rose-500 hover:text-rose-500"
                       >
                         <Icon name="pause" size={14} />
-                        {t('admin.moderation.suspend')}
+                        {suspended ? t('admin.moderation.changeSuspension') : t('admin.moderation.suspend')}
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setBanTarget(a)}

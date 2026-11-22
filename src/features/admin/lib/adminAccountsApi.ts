@@ -37,6 +37,15 @@ export function suspendClient(id: string, reason: string, duration: SuspendDurat
   })
 }
 
+/** §9.5 point 4: an admin lifts a suspension; the account can book again with nothing to do. */
+export function reactivateClient(id: string) {
+  return apiFetch<{ id: string; status: AccountStatus }>(`/api/admin/accounts/clients/${id}/reactivate`, { method: 'POST' })
+}
+
+export function reactivateBusiness(id: string) {
+  return apiFetch<{ id: string; kycStatus: AccountStatus }>(`/api/admin/businesses/${id}/reactivate`, { method: 'POST' })
+}
+
 export function banClient(id: string) {
   return apiFetch<{ id: string; status: AccountStatus }>(`/api/admin/accounts/clients/${id}/ban`, { method: 'POST' })
 }
