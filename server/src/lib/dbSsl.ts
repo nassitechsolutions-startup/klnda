@@ -48,3 +48,43 @@ function wantsSslDisabled(connectionString: string): boolean {
   }
   return /[?&]sslmode=disable(&|$)/.test(connectionString)
 }
+
+/**
+ * TLS parameters node-postgres reads out of a connection string.
+ *
+ * node-postgres merges the parameters it parses from the URL OVER the options passed beside it, so
+ * `sslmode=no-verify` in DATABASE_URL replaced the `{ rejectUnauthorized: true }` decided above and
+ * turned certificate verification off, with nothing here noticing: only `disable` was looked for.
+ * The same merge is why pg warns that `require` will mean less in its next major version. Taking
+ * these out of the string leaves the `ssl` option decided by resolveSsl as the only TLS setting.
+ */
+const TLS_PARAMETERS = ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert', 'sslpassword', 'uselibpqcompat']
+
+/** Modes that ask for a connection whose certificate is not verified, or not encrypted at all. */
+const UNVERIFIED_MODES = new Set(['no-verify', 'allow'])
+
+export class UnverifiedDatabaseConnectionError extends Error {
+  constructor(mode: string) {
+    super(`DATABASE_URL asks for sslmode=${mode}, which is refused in production: the database certificate must be verified.`)
+    this.name = 'UnverifiedDatabaseConnectionError'
+  }
+}
+
+/**
+ * The connection string to hand to node-postgres: the same database, without the TLS parameters
+ * (see TLS_PARAMETERS). In production a mode that skips verification is refused, as `disable` is,
+ * rather than silently upgraded; elsewhere it is simply overridden by full verification.
+ */
+export function poolConnectionString(connectionString: string, isProduction: boolean): string {
+  let url: URL
+  try {
+    url = new URL(connectionString)
+  } catch {
+    // Not a URL (a socket path, say): nothing to strip, and resolveSsl has already decided.
+    return connectionString
+  }
+  const mode = url.searchParams.get('sslmode')?.toLowerCase()
+  if (mode && UNVERIFIED_MODES.has(mode) && isProduction) throw new UnverifiedDatabaseConnectionError(mode)
+  for (const name of TLS_PARAMETERS) url.searchParams.delete(name)
+  return url.toString()
+}
