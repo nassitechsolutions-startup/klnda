@@ -1,0 +1,42 @@
+# Security headers for the website, applied by Cloudflare Pages to every response (ASVS V3).
+# The API sets its own, stricter ones (server/src/lib/security.ts); these cover the pages.
+#
+# Content-Security-Policy, directive by directive:
+#   default-src 'self'             nothing from elsewhere unless listed below
+#   script-src 'self'              the built bundle only: no inline script, no eval, no CDN
+#   style-src 'self'               the built stylesheet only (React's style={} goes through the
+#                                  CSSOM, which a CSP does not restrict)
+#   style-src-elem 'unsafe-inline' DELIBERATE, NARROW RELAXATION: <style> elements may be inline.
+#                                  Radix's dialogs lock the page's scroll by injecting a <style>
+#                                  whose content depends on the device's scrollbar width, so no
+#                                  hash can match it, and a static host cannot issue a nonce.
+#                                  Without this the page scrolls behind every open dialog.
+#                                  Scripts stay 'self' only, and inline style ATTRIBUTES stay
+#                                  refused (style-src-attr falls back to style-src 'self').
+#   font-src 'self'                fonts are bundled (@fontsource), not loaded from Google
+#   img-src                        the site, data:/blob: (QR codes, previews before upload), the
+#                                  public bucket's domain (logos, banners), signed links to the
+#                                  private bucket (KYC images in the admin viewer), and Pexels for
+#                                  the landing photos (to drop if those are replaced by own images)
+#   frame-src                      signed links to the private bucket: KYC PDFs in the admin viewer
+#   connect-src                    the site and the API
+#   frame-ancestors 'none'         no page of the site can be framed: clickjacking
+#   base-uri, form-action 'self'   a stray <base> or <form> cannot point elsewhere
+#   object-src 'none'              no plugins
+#
+# The API and media domains are the production ones. A preview deployment on *.pages.dev calls the
+# production API, so it needs no other entry.
+#
+# HSTS is deliberately not here yet: it is turned on in Cloudflare once HTTPS is verified on every
+# subdomain (see .forge/etat.md, "HSTS une fois tout vérifié"), because it cannot be undone quickly.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://media.klnda.cm https://*.r2.cloudflarestorage.com https://images.pexels.com; frame-src https://*.r2.cloudflarestorage.com; connect-src 'self' https://api.klnda.cm; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# Hashed build assets never change under the same name: cache them for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
