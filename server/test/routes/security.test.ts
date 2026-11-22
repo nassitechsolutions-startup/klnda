@@ -207,6 +207,17 @@ describe('the origin lock (ASVS L3 V13)', () => {
 // so a route registered before the plugin finished loading carries no limit while everything else
 // looks correctly configured. Asserting on a real API route, not only /health, is what catches it.
 describe('the limit reaches the API routes', () => {
+  // The effect, not the list: the limiter counts the calendar webhook and leaves the payment one.
+  it('counts the Google Calendar webhook, not the payment webhook', async () => {
+    const { app } = buildTestApp()
+
+    const calendar = await app.inject({ method: 'POST', url: '/api/webhooks/google-calendar' })
+    const payment = await app.inject({ method: 'POST', url: '/api/webhooks/mobile-money', payload: {} })
+
+    expect(calendar.headers['x-ratelimit-limit']).toBe(String(GLOBAL_RATE_LIMIT.max))
+    expect(payment.headers['x-ratelimit-limit']).toBeUndefined()
+  })
+
   it('counts requests to a route behind a prefix', async () => {
     const { app } = buildTestApp()
 
@@ -220,14 +231,16 @@ describe('isRateLimitExempt', () => {
   // Webhooks come from a provider's infrastructure, not a user. A burst of payment callbacks
   // after an outage is exactly when they must all arrive, and limiting them would silently drop
   // money notifications. They authenticate with a signature instead.
-  it.each(['/api/webhooks/mobile-money', '/api/webhooks/whatsapp', '/api/webhooks/google-calendar'])(
+  it.each(['/api/webhooks/mobile-money', '/api/webhooks/whatsapp', '/api/webhooks/mobile-money?ref=1'])(
     'exempts %s',
     (url) => {
       expect(isRateLimitExempt(url)).toBe(true)
     },
   )
 
-  it.each(['/api/search', '/api/auth/login', '/api/contact-messages', '/health', '/api/webhook-not-really'])(
+  // The Google Calendar push costs a lookup per request and loses nothing when limited; and a
+  // webhook added later is not exempt until someone decides it should be.
+  it.each(['/api/search', '/api/auth/login', '/api/contact-messages', '/health', '/api/webhook-not-really', '/api/webhooks/google-calendar', '/api/webhooks/anything-new'])(
     'does not exempt %s',
     (url) => {
       expect(isRateLimitExempt(url)).toBe(false)

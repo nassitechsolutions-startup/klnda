@@ -12,7 +12,7 @@
  * replaces a business's blocks in one statement. Without the calendar configuration it says so
  * and exits 0, so a deployment that does not offer the sync can still schedule it harmlessly.
  */
-import { defaultCalendarFeature } from '../src/app.js'
+import { defaultCalendarFeature } from '../src/lib/google/calendarFeature.js'
 import { getPool } from '../src/db.js'
 
 const pool = getPool()

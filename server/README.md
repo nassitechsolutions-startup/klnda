@@ -68,7 +68,8 @@ docker build --tag klnda-server .     # the API and the one-off processes, one i
 ```
 
 The same image runs the API (its default command) and, with a different command, the migrations
-and the three scheduled processes; the list is at the top of the `Dockerfile`. Configuration comes
+and the four scheduled processes (jobs, worker, reconcile, calendar); the list is at the top of the
+`Dockerfile`. Each process is given only the settings it reads: `COOKIE_SECRET` goes to the API alone. Configuration comes
 only from the environment. The `Server image` CI job builds it on every pull request, applies the
 migrations from it, checks `/health`, and checks that SIGTERM drains and exits 0.
 
