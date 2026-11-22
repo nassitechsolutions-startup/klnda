@@ -4,6 +4,16 @@
 
 const API = 'https://www.googleapis.com/calendar/v3'
 
+/**
+ * The Google event id klnda uses for an appointment. Google accepts ids chosen by the client
+ * (characters a-v and 0-9, 5 to 1024 long); a uuid's hex digits qualify. Deriving it from the
+ * appointment makes creation idempotent: if the event was created but storing its id failed, the
+ * next attempt meets the same id (409) and updates it instead of creating a duplicate.
+ */
+export function eventIdFor(appointmentId: string): string {
+  return `klnda${appointmentId.replace(/-/g, '').toLowerCase()}`.replace(/[^a-v0-9]/g, '')
+}
+
 /** Marks the events klnda created, so the import never counts them as outside commitments. */
 export const KLNDA_EVENT_PROPERTY = 'klndaAppointmentId'
 
@@ -40,7 +50,7 @@ export interface BusyEvent {
 
 export interface GoogleCalendarApi {
   listOwnedCalendars(accessToken: string): Promise<OwnedCalendar[]>
-  /** Creates the event, or replaces it when `eventId` is given. Returns the event id. */
+  /** Brings the event to this content, creating it under `eventId` if needed. Returns the event id. */
   putEvent(accessToken: string, calendarId: string, eventId: string | null, event: CalendarEventInput): Promise<string>
   /** Deletes the event. One that is already gone counts as deleted. */
   deleteEvent(accessToken: string, calendarId: string, eventId: string): Promise<void>
@@ -124,7 +134,11 @@ export class HttpGoogleCalendarApi implements GoogleCalendarApi {
   }
 
   async putEvent(accessToken: string, calendarId: string, eventId: string | null, event: CalendarEventInput): Promise<string> {
+    const id = eventId ?? eventIdFor(event.appointmentId)
     const body = JSON.stringify({
+      id,
+      // An event deleted by hand in Google keeps its id as "cancelled"; updating it brings it back.
+      status: 'confirmed',
       summary: event.summary,
       description: event.description,
       location: event.location,
@@ -135,17 +149,26 @@ export class HttpGoogleCalendarApi implements GoogleCalendarApi {
       guestsCanSeeOtherGuests: false,
     })
     const base = `${API}/calendars/${encodeURIComponent(calendarId)}/events`
+    const update = async () => {
+      const res = await this.call('events.update', accessToken, `${base}/${encodeURIComponent(id)}?sendUpdates=none`, { method: 'PUT', body })
+      return ((await res.json()) as { id: string }).id
+    }
     if (eventId) {
       try {
-        const res = await this.call('events.update', accessToken, `${base}/${encodeURIComponent(eventId)}?sendUpdates=none`, { method: 'PUT', body })
-        return ((await res.json()) as { id: string }).id
+        return await update()
       } catch (err) {
-        // Deleted by hand in Google: recreate it rather than give up.
+        // Gone for good on Google's side: create it again under the same id.
         if (!(err instanceof GoogleApiError) || (err.status !== 404 && err.status !== 410)) throw err
       }
     }
-    const res = await this.call('events.insert', accessToken, `${base}?sendUpdates=none`, { method: 'POST', body })
-    return ((await res.json()) as { id: string }).id
+    try {
+      const res = await this.call('events.insert', accessToken, `${base}?sendUpdates=none`, { method: 'POST', body })
+      return ((await res.json()) as { id: string }).id
+    } catch (err) {
+      // 409: an event with this id exists already, from an attempt whose id was never stored.
+      if (err instanceof GoogleApiError && err.status === 409) return update()
+      throw err
+    }
   }
 
   async deleteEvent(accessToken: string, calendarId: string, eventId: string): Promise<void> {

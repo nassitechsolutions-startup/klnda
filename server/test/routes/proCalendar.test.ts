@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { busyIntervalOf, GoogleApiError, type BusyEvent, type CalendarEventInput, type GoogleCalendarApi, type OwnedCalendar } from '../../src/lib/google/calendarApi.js'
+import { busyIntervalOf, eventIdFor, GoogleApiError, HttpGoogleCalendarApi, type BusyEvent, type CalendarEventInput, type GoogleCalendarApi, type OwnedCalendar } from '../../src/lib/google/calendarApi.js'
 import { CalendarSync } from '../../src/lib/google/calendarSync.js'
 import { GoogleOAuthError, pkceChallenge, type GoogleIdentity, type GoogleTokenClient, type GoogleTokens } from '../../src/lib/google/oauth.js'
 import { AesGcmTokenCipher, parseTokenKeys } from '../../src/lib/tokenCipher.js'
@@ -47,6 +47,7 @@ class FakeCalendarApi implements GoogleCalendarApi {
     { id: 'me@gmail.com', name: 'Personnel', primary: true },
   ]
   events = new Map<string, CalendarEventInput & { calendarId: string }>()
+  onPut: (() => Promise<void>) | undefined
   busy: BusyEvent[] = []
   down = false
   listBusyCalls = 0
@@ -62,6 +63,7 @@ class FakeCalendarApi implements GoogleCalendarApi {
   }
   async putEvent(_t: string, calendarId: string, eventId: string | null, event: CalendarEventInput) {
     this.check()
+    await this.onPut?.()
     const id = eventId ?? `evt-${this.next++}`
     this.events.set(id, { ...event, calendarId })
     return id
@@ -135,6 +137,33 @@ async function book(ctx: Ctx, slug: string, serviceId: string, time = '10:00') {
   })
   return { response, client }
 }
+
+describe('eventIdFor', () => {
+  it('derives a stable id Google accepts (a-v, 0-9, 5 to 1024 characters)', () => {
+    const id = eventIdFor('3F2B8C1E-9D4A-4B7E-8F60-1A2B3C4D5E6F')
+    expect(id).toBe(eventIdFor('3f2b8c1e-9d4a-4b7e-8f60-1a2b3c4d5e6f'))
+    expect(id).toMatch(/^[a-v0-9]{5,1024}$/)
+  })
+})
+
+describe('HttpGoogleCalendarApi.putEvent', () => {
+  // The duplicate this prevents: the event was created, storing its id failed, the retry creates it again.
+  it('turns a create that meets an existing event (409) into an update of that event', async () => {
+    const calls: string[] = []
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push(`${init.method} ${new URL(url).pathname}`)
+      if (init.method === 'POST') return new Response('{}', { status: 409 })
+      return new Response(JSON.stringify({ id: JSON.parse(init.body as string).id }), { status: 200 })
+    }) as unknown as typeof fetch
+    const api = new HttpGoogleCalendarApi({ fetchImpl })
+    const event = { appointmentId: '3f2b8c1e-9d4a-4b7e-8f60-1a2b3c4d5e6f', summary: 's', description: 'd', location: 'l', start: new Date(), end: new Date(Date.now() + 1800_000), timeZone: 'Africa/Douala' }
+
+    const id = await api.putEvent('token', 'cal', null, event)
+
+    expect(id).toBe(eventIdFor(event.appointmentId))
+    expect(calls).toEqual(['POST /calendar/v3/calendars/cal/events', `PUT /calendar/v3/calendars/cal/events/${id}`])
+  })
+})
 
 describe('busyIntervalOf', () => {
   it('reads a timed event, ignores free, cancelled and klnda-made ones', () => {
@@ -302,6 +331,27 @@ describe('klnda -> Google (§8.5 point 1)', () => {
     expect(queued?.next_attempt_at.getTime()).toBeGreaterThan(Date.now())
     // A transient outage does not break the integration.
     expect((await ctx.sync.loadIntegration((await testDb().query('SELECT business_id FROM appointments WHERE id = $1', [appointmentId])).rows[0]?.business_id))?.status).toBe('on')
+  })
+})
+
+describe('the outbox under overlapping runs', () => {
+  // Two scheduled passes running at once must not sync the same appointment twice.
+  it('lets an overlapping run take nothing the first one has claimed', async () => {
+    const ctx = setup()
+    const { slug, serviceId, cookie } = await linkedBusiness(ctx)
+    const { response } = await book(ctx, slug, serviceId)
+    await ctx.app.inject({ method: 'POST', url: `/api/pro/appointments/${response.json().id}/confirm`, headers: { cookie } })
+    let overlapping: { done: number; failed: number } | undefined
+    ctx.api.onPut = async () => {
+      ctx.api.onPut = undefined
+      overlapping = await ctx.sync.drainOutbox()
+    }
+
+    const first = await ctx.sync.drainOutbox()
+
+    expect(first).toEqual({ done: 1, failed: 0 })
+    expect(overlapping).toEqual({ done: 0, failed: 0 })
+    expect(ctx.api.events.size).toBe(1)
   })
 })
 

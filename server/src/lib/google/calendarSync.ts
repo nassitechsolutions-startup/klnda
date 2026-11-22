@@ -21,6 +21,8 @@ const CHANNEL_RENEW_BEFORE_MS = 24 * 3_600_000
 const ACCESS_TOKEN_MARGIN_MS = 60_000
 /** Retry spacing for an outbox row, by attempt: 1 min, 5 min, 30 min, 2 h, then every 6 h. */
 const BACKOFF_MINUTES = [1, 5, 30, 120, 360]
+/** How long a claimed outbox row is held by the run that took it. */
+const LEASE_MINUTES = 10
 /** Appointment statuses that keep an event in the owner's calendar. */
 const STATUSES_WITH_EVENT = ['CONFIRME', 'TERMINE', 'NO_SHOW']
 
@@ -226,13 +228,20 @@ export class CalendarSync {
    */
   async drainOutbox(limit = 100): Promise<{ done: number; failed: number }> {
     const { db, log } = this.deps
+    // Claimed with a lease, in one statement: due rows are pushed LEASE_MINUTES into the future as
+    // they are taken, so an overlapping run (a slow pass and the next one) sees them as not due and
+    // never syncs the same appointment twice. A row whose run died simply becomes due again.
+    // (SKIP LOCKED alone would not do it: outside a transaction its lock ends with the SELECT.)
     const due = await db.query<{ appointment_id: string; business_id: string; attempts: number }>(
-      `SELECT appointment_id, business_id, attempts FROM calendar_outbox
-        WHERE next_attempt_at <= now()
-        ORDER BY next_attempt_at
-        LIMIT $1
-        FOR UPDATE SKIP LOCKED`,
-      [limit],
+      `UPDATE calendar_outbox SET next_attempt_at = now() + make_interval(mins => $2)
+        WHERE appointment_id IN (
+          SELECT appointment_id FROM calendar_outbox
+           WHERE next_attempt_at <= now()
+           ORDER BY next_attempt_at
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED)
+        RETURNING appointment_id, business_id, attempts`,
+      [limit, LEASE_MINUTES],
     )
     let done = 0
     let failed = 0

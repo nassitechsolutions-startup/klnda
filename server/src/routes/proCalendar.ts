@@ -117,8 +117,16 @@ export async function proCalendarRoutes(fastify: FastifyInstance, opts: ProCalen
         return
       }
       const { sync, calendar } = feature
-      // The same signed-in owner who started it: the session decides whose business this is.
-      const { business } = await requirePro(db, request)
+      // The same signed-in owner who started it: the session decides whose business this is. This is
+      // a browser navigation, so a missing or expired session goes back to the app (which asks to
+      // sign in) rather than to a raw JSON error; nothing is connected either way.
+      let business
+      try {
+        business = (await requirePro(db, request)).business
+      } catch {
+        backToProfile(reply, 'failed')
+        return
+      }
 
       const raw = request.cookies[CALENDAR_COOKIE]
       const unsigned = raw ? request.unsignCookie(raw) : undefined
