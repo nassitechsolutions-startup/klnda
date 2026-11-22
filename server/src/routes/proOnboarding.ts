@@ -3,7 +3,8 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyR
 import type { Queryable } from '../db.js'
 import type { ImageStore } from '../lib/imageStore.js'
 import type { KycDocumentStore } from '../lib/kycDocuments.js'
-import { loadOwnedBusiness } from '../lib/businesses.js'
+import { isUniqueViolation } from '../lib/pgErrors.js'
+import { ownerHasBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requireSessionUser } from '../lib/sessions.js'
@@ -104,8 +105,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     // Nothing left to draft once the dossier exists (§17 #31: one business per owner). Accepting
     // a save here would imply the submitted dossier can still be edited through this endpoint;
     // §9.3's resubmit flow is the real way back in.
-    const existing = await loadOwnedBusiness(db, user.id)
-    if (existing) throw Errors.invalidTransition()
+    if (await ownerHasBusiness(db, user.id)) throw Errors.invalidTransition()
 
     const body = onboardingDraftBodySchema.parse(request.body)
 
@@ -195,8 +195,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
   fastify.post('/submit', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await requireSessionUser(db, request)
     if (user.role !== 'business_owner') throw Errors.forbidden()
-    const existing = await loadOwnedBusiness(db, user.id)
-    if (existing) throw Errors.invalidTransition()
+    if (await ownerHasBusiness(db, user.id)) throw Errors.invalidTransition()
 
     const body = onboardingSubmitBodySchema.parse(request.body)
     if (!body.name.trim()) throw Errors.validation('name', 'REQUIRED')
@@ -312,6 +311,10 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
       )
     } catch (err) {
       await discard()
+      // The check above and this insert are not atomic: a second submission running at the same
+      // time passes the check too. The unique index (migration 0016) is what decides; the loser
+      // gets the same answer as if it had come second.
+      if (isUniqueViolation(err, 'businesses_owner_uniq')) throw Errors.invalidTransition()
       throw err
     }
 

@@ -1,0 +1,15 @@
+-- One account, one business (spec §2, §17 #31, §18.4), enforced by the database.
+--
+-- The rule used to live only in the API, as "read whether the owner has a business, then insert".
+-- Two defects followed from that:
+-- - two submissions at once (a double click, two tabs; each spends seconds uploading documents)
+--   both passed the check and created two businesses for one account, after which the espace pro
+--   showed one of them at random;
+-- - the check ignored banned businesses, so the owner of a banned business could go through
+--   onboarding again and put a new business on the platform.
+--
+-- The spec keeps the schema able to hold several businesses per owner "pour éviter une migration
+-- plus tard". This index does not change the schema's shape: allowing several businesses later is
+-- `DROP INDEX businesses_owner_uniq`, a one-line migration. Until then V1's rule holds for real.
+-- Deleted businesses do not count, so a closed business does not lock its owner out forever.
+CREATE UNIQUE INDEX businesses_owner_uniq ON businesses (owner_user_id) WHERE deleted_at IS NULL;
