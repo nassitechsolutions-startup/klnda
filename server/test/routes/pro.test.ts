@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { addDays, localPartsToUtc, todayDateKey, weekdayMondayFirst } from '../../src/lib/timezone.js'
 import { createOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
+import { futureMonday, yesterday } from '../helpers/dates.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
-const A_MONDAY = '2026-08-10'
+// A Monday three weeks ahead, computed from today so it stays in the future (test/helpers/dates.ts).
+const A_MONDAY = futureMonday()
 const DOUALA_OFFSET_MINUTES = 60
 
 async function insertClientUser(): Promise<string> {
@@ -210,6 +212,22 @@ describe('POST /api/pro/appointments/:id/propose', () => {
       url: `/api/pro/appointments/${id}/propose`,
       headers: { cookie },
       payload: { date: A_MONDAY, time: '14:00' },
+    })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'SLOT_TAKEN' } })
+  })
+
+  it('rejects proposing a slot that has already started', async () => {
+    const { app } = buildTestApp()
+    const { businessId, serviceId, ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const id = await insertAppointment({ businessId, serviceId, startMinutes: 10 * 60 })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/pro/appointments/${id}/propose`,
+      headers: { cookie },
+      payload: { date: yesterday(), time: '10:00' },
     })
     expect(response.statusCode).toBe(409)
     expect(response.json()).toEqual({ error: { code: 'SLOT_TAKEN' } })

@@ -1,5 +1,5 @@
 import type { Queryable } from '../db.js'
-import { buildDaySlots, fitsAt, timeToMinutes, type BookedInterval } from './availability.js'
+import { buildDaySlots, fitsAt, startedUpTo, timeToMinutes, type BookedInterval } from './availability.js'
 import { hasPaidEntitlement, type EntitlementFacts } from './entitlement.js'
 import type { SubscriptionStatus } from './payments.js'
 import { addDays, localPartsToUtc, pgDateToKey, utcToLocalParts, weekdayMondayFirst } from './timezone.js'
@@ -143,7 +143,11 @@ export async function isSlotStillAvailable(
   startMinutes: number,
   offsetMinutes: number,
   excludeAppointmentId?: string,
+  now: Date = new Date(),
 ): Promise<boolean> {
+  // A departure that has already started is never bookable, whatever the grid shows (§12.2).
+  if (localPartsToUtc(dateKey, startMinutes, offsetMinutes).getTime() <= now.getTime()) return false
+
   const weekday = weekdayMondayFirst(dateKey)
   const hoursResult = await db.query<{ is_closed: boolean; opens_at: string | null; closes_at: string | null }>(
     'SELECT is_closed, opens_at, closes_at FROM business_hours WHERE business_id = $1 AND weekday = $2',
@@ -210,8 +214,10 @@ export async function computeAvailabilityDays(
   from: string,
   days: number,
   offsetMinutes: number,
+  now: Date = new Date(),
 ): Promise<AvailabilityDay[]> {
   const bufferMinutes = business.buffer_minutes
+  const localNow = utcToLocalParts(now, offsetMinutes)
   const lunchStartMinutes = timeToMinutes(business.lunch_start)
   const lunchEndMinutes = timeToMinutes(business.lunch_end)
 
@@ -272,6 +278,7 @@ export async function computeAvailabilityDays(
       bufferMinutes,
       serviceDurationMinutes: durationMinutes,
       booked: bookedByDate.get(date) ?? [],
+      notAfterMinutes: startedUpTo(date, localNow),
     })
     responseDays.push({
       date,
