@@ -303,6 +303,7 @@
     },
     "or": "or",
     "google": "Continue with Google",
+    "googleTerms": { "prefix": "By continuing with Google, you accept the" },
     "terms": {
       "prefix": "I accept the",
       "cgu": "Terms",
@@ -338,7 +339,12 @@
       "otpRateLimited": "Too many codes sent. Try again later.",
       "sessionExpired": "Your session has expired. Please start again.",
       "generic": "Something went wrong. Please try again.",
-      "googleUnavailable": "Signing in with Google isn't available yet."
+      "googleUnavailable": "Signing in with Google isn't available yet.",
+      "googleCancelled": "Google sign-in cancelled.",
+      "googleFailed": "Google sign-in didn't go through. Please try again.",
+      "googleEmailTaken": "An account already exists with this email address. Sign in with your password.",
+      "googleEmailUnverified": "Your Google address isn't verified. Sign up with your email and a password.",
+      "googleNotAllowed": "This account signs in with its password only."
     },
     "visual": {
       "overline": "klnda · Cameroon",

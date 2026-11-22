@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 import { ApiRequestError } from '@/lib/api'
+import { navigateAway } from '@/lib/browserNavigation'
 import { AuthVisualPanel } from './components/AuthVisualPanel'
 import { GoogleGlyph } from './components/GoogleGlyph'
 import { OtpInput } from './components/OtpInput'
@@ -22,6 +23,26 @@ import { isOtpComplete, validateEmail, validateName, validatePassword, validateP
 type Screen = 'login' | 'signup' | 'profile' | 'otp'
 type NoticeReason = 'login' | 'google' | 'signup'
 type FieldName = 'name' | 'email' | 'password' | 'passwordConfirm' | 'phone' | 'terms'
+
+/**
+ * What /api/auth/google/callback sends back in ?google= (server/src/routes/googleAuth.ts). The
+ * successes lead to a screen; everything else is a message. An unknown value reads as "failed".
+ */
+const GOOGLE_ERROR_KEYS: Record<string, string> = {
+  cancelled: 'auth.errors.googleCancelled',
+  failed: 'auth.errors.googleFailed',
+  email_taken: 'auth.errors.googleEmailTaken',
+  email_unverified: 'auth.errors.googleEmailUnverified',
+  banned: 'auth.errors.accountBanned',
+  not_allowed: 'auth.errors.googleNotAllowed',
+  unavailable: 'auth.errors.googleUnavailable',
+}
+
+/** A path inside the app, never another site: the same rule the API applies to ?from=. */
+function safeFrom(raw: string | null | undefined): string | undefined {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || /[\\\s]/.test(raw)) return undefined
+  return raw
+}
 
 const EMPTY_CODE = ['', '', '', '', '', '']
 const REDIRECT_DELAY_MS = 1200
@@ -53,6 +74,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   const [serverError, setServerError] = useState<string>()
   const [noticeReason, setNoticeReason] = useState<NoticeReason>()
   const [success, setSuccess] = useState(false)
+  // Undefined while asking the API; the button explains itself when Google is off.
+  const [googleAvailable, setGoogleAvailable] = useState<boolean>()
 
   const timeouts = useRef<number[]>([])
   const resendInterval = useRef<number | undefined>(undefined)
@@ -64,6 +87,42 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     },
     [],
   )
+
+  useEffect(() => {
+    let cancelled = false
+    authApi
+      .getProviders()
+      .then((providers) => !cancelled && setGoogleAvailable(providers.google))
+      .catch(() => !cancelled && setGoogleAvailable(false))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Back from Google (§6.2): the API has already opened the session when it says so.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const outcome = params.get('google')
+    if (!outcome) return
+    const from = safeFrom(params.get('from'))
+    // Consumed once: a reload or the back button must not replay it.
+    navigate({ pathname: location.pathname, search: '' }, { replace: true, state: from ? { from } : location.state })
+    if (outcome === 'profile') {
+      void session.refresh()
+      setScreen('profile')
+      setNoticeReason('google')
+      setTouched({})
+    } else if (outcome === 'done') {
+      finish(from)
+    } else if (outcome === 'pro-onboarding') {
+      setSuccess(true)
+      void session.refresh().then(() => after(REDIRECT_DELAY_MS, () => navigate('/onboarding-entreprise')))
+    } else {
+      setServerError(t(GOOGLE_ERROR_KEYS[outcome] ?? 'auth.errors.googleFailed'))
+    }
+    // Runs once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function after(ms: number, run: () => void) {
     timeouts.current.push(window.setTimeout(run, ms))
@@ -133,14 +192,14 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     setTouched((prev) => ({ ...prev, [field]: true }))
   }
 
-  function finish() {
+  function finish(fromOverride?: string) {
     setSuccess(true)
     // A page that requires a session (e.g. booking) redirects here with location.state.from —
     // send the user back there instead of always landing on the role's default. Without one, a
     // business_owner lands on the espace pro, a client on "Mes rendez-vous", and an admin or
     // superadmin on the back-office (a forced password change, if any, already happened before
     // this point — see the 'change-password' branch above, a separate screen entirely).
-    const from = (location.state as { from?: string } | null)?.from
+    const from = fromOverride ?? (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
       const destination =
         from ??
@@ -253,10 +312,15 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     }
   }
 
-  // No Google Cloud OAuth credentials are configured yet (external dependency, not started) —
-  // says so plainly rather than faking a successful connection.
+  // §6.2. A full-page navigation to the API, which sends the browser on to Google. When this
+  // deployment has no Google client configured, the button says so plainly instead.
   function handleGoogleAuth() {
-    setServerError(t('auth.errors.googleUnavailable'))
+    if (!googleAvailable) {
+      setServerError(t('auth.errors.googleUnavailable'))
+      return
+    }
+    const from = safeFrom((location.state as { from?: string } | null)?.from)
+    navigateAway(authApi.googleStartUrl(isProSignup ? 'pro' : 'client', from))
   }
 
   function handleSwitchScreen() {
@@ -573,6 +637,21 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
                     <GoogleGlyph />
                     {t('auth.google')}
                   </Button>
+                  {googleAvailable && (
+                    // A new account created through Google accepts the terms here, as the checkbox
+                    // does for the e-mail signup (§6.1): the API records it.
+                    <p className="text-center text-caption text-ink-muted">
+                      {t('auth.googleTerms.prefix')}{' '}
+                      <Link to="/cgu" className="font-semibold text-rose-500 hover:text-rose-600">
+                        {t('auth.terms.cgu')}
+                      </Link>{' '}
+                      {t('auth.terms.and')}{' '}
+                      <Link to="/confidentialite" className="font-semibold text-rose-500 hover:text-rose-600">
+                        {t('auth.terms.privacy')}
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </div>
               )}
 

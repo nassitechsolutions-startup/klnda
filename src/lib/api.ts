@@ -2,7 +2,7 @@
 // credentials so the session cookie round-trips, and every non-2xx response is parsed into the
 // server's stable `{ error: { code, field?, retryAfterSeconds? } }` shape (server/src/lib/errors.ts)
 // rather than a generic HTTP error — callers branch on `code`, never on status text or a message.
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787'
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787'
 
 export class ApiRequestError extends Error {
   readonly code: string

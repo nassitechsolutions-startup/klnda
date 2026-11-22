@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api'
+import { API_BASE_URL, apiFetch } from '@/lib/api'
 
 // One thin function per server/src/routes/auth.ts endpoint — no logic here beyond the request
 // shape, so AuthPage stays the only place that decides what a response means for the UI.
@@ -30,6 +30,22 @@ export function sendCode() {
 
 export function verifyCode(body: { code: string }) {
   return apiFetch<{ nextStep: 'done' }>('/api/auth/phone/verify-code', { method: 'POST', body: JSON.stringify(body) })
+}
+
+/** Which third-party sign-ins this deployment offers (server/src/routes/googleAuth.ts). */
+export function getProviders() {
+  return apiFetch<{ google: boolean }>('/api/auth/providers')
+}
+
+/**
+ * Where the browser goes to start Google sign-in. A full navigation, not a fetch: the API sets its
+ * own cookie and sends the browser on to Google, which sends it back to /connexion?google=…
+ */
+export function googleStartUrl(intent: 'client' | 'pro', from?: string): string {
+  const url = new URL('/api/auth/google/start', API_BASE_URL)
+  url.searchParams.set('intent', intent)
+  if (from) url.searchParams.set('from', from)
+  return url.toString()
 }
 
 export function logout() {
