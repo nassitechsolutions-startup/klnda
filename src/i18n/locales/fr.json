@@ -994,6 +994,8 @@
         "reconnect": "Reconnecter",
         "disconnect": "Déconnecter",
         "disconnectNotice": "À la déconnexion, les événements déjà envoyés restent dans votre agenda Google. Vos rendez-vous restent dans klnda.",
+        "choose": {"title":"Quel agenda synchroniser ?","body":"klnda lit et écrit uniquement dans l'agenda choisi. Choisissez de préférence un agenda dédié au salon plutôt que votre agenda personnel.","primary":"Agenda principal","confirm":"Utiliser cet agenda","empty":"Ce compte Google ne possède aucun agenda. Créez-en un dans Google Agenda, puis réessayez.","failed":"La liste de vos agendas n'a pas pu être chargée. Réessayez dans un instant."},
+        "outcomes": {"cancelled":{"title":"Connexion annulée.","body":"Google Calendar n'a pas été connecté."},"scopes":{"title":"Autorisations incomplètes.","body":"Pour synchroniser, cochez toutes les autorisations demandées sur l'écran Google, puis reconnectez."},"failed":{"title":"La connexion a échoué.","body":"Google Calendar n’a pas pu être connecté. Réessayez."}},
         "states": {
           "off": {
             "title": "Aucun agenda connecté",
@@ -1031,6 +1033,7 @@
         },
         "calendarOn": { "title": "Google Calendar connecté.", "body": "Vos RDV confirmés y sont ajoutés automatiquement." },
         "calendarOff": { "title": "Google Calendar déconnecté.", "body": "Vos rendez-vous restent dans klnda." },
+        "calendarOn": { "title": "Google Calendar connecté.", "body": "Vos rendez-vous confirmés partent vers cet agenda." },
         "saved": { "title": "Profil enregistré.", "body": "Vos informations publiques sont à jour." },
         "logo": { "title": "Logo mis à jour.", "body": "Visible dans la recherche et sur vos confirmations de RDV." },
         "banner": { "title": "Bannière mise à jour.", "body": "Publiée sur votre page de réservation." },

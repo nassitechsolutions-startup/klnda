@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
@@ -9,6 +9,7 @@ import { getCategories, type BusinessCategory } from '@/lib/categoriesApi'
 import { validateRequired } from '@/features/onboarding/lib/validation'
 import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
+import { navigateAway } from '@/lib/browserNavigation'
 import { validateEmail } from '@/lib/email'
 import { BookingLinkPanel } from './components/BookingLinkPanel'
 import { CalendarSyncPanel } from './components/CalendarSyncPanel'
@@ -52,6 +53,7 @@ function toInput(profile: ProProfile): ProProfileInput {
 export function ProProfilePage() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
+  const navigate = useNavigate()
   const session = useSession()
 
   const [profile, setProfile] = useState<ProProfile | null>(null)
@@ -91,6 +93,19 @@ export function ProProfilePage() {
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
   }, [session.user?.role])
+
+  // Back from Google's calendar consent (§8.5): ?calendar=choose opens the choice, which the panel
+  // shows on its own once loaded; anything else is a message. Consumed once, then removed.
+  useEffect(() => {
+    const outcome = new URLSearchParams(location.search).get('calendar')
+    if (!outcome) return
+    navigate({ pathname: location.pathname, search: '' }, { replace: true })
+    if (outcome === 'choose') return
+    const key = outcome === 'cancelled' ? 'cancelled' : outcome === 'scopes' ? 'scopes' : 'failed'
+    showToast('alert-circle', t(`pro.profile.calendar.outcomes.${key}.title`), t(`pro.profile.calendar.outcomes.${key}.body`))
+    // Runs once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function showToast(icon: IconName, title: string, body: string) {
     setToast({ icon, title, body })
@@ -332,7 +347,16 @@ export function ProProfilePage() {
                   // navigation happens here and the session cookie never rides a cross-origin
                   // redirect chain.
                   const { authorizationUrl } = await proApi.startCalendarConnect()
-                  window.location.assign(authorizationUrl)
+                  navigateAway(authorizationUrl)
+                } catch (err) {
+                  reportError(err)
+                }
+              }}
+              onLoadCalendars={async () => (await proApi.listCalendars()).calendars}
+              onChoose={async (calendarId) => {
+                try {
+                  setCalendar(await proApi.chooseCalendar(calendarId))
+                  showToast('calendar-check', t('pro.profile.toasts.calendarOn.title'), t('pro.profile.toasts.calendarOn.body'))
                 } catch (err) {
                   reportError(err)
                 }

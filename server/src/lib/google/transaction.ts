@@ -18,16 +18,24 @@ const transactionSchema = z.object({
   state: z.string().min(32),
   nonce: z.string().min(32),
   verifier: z.string().min(43).max(128),
-  intent: z.enum(['client', 'pro']),
+  intent: z.enum(['client', 'pro', 'calendar']),
   from: z.string().optional(),
+  /** For a calendar connection: the business it was started for, checked again on return. */
+  businessId: z.string().optional(),
   createdAt: z.number(),
 })
 
 export type GoogleIntent = 'client' | 'pro'
+export type GoogleTransactionIntent = GoogleIntent | 'calendar'
 export type GoogleTransaction = z.infer<typeof transactionSchema>
 
-export function newTransaction(intent: GoogleIntent, from: string | undefined, now = Date.now()): GoogleTransaction {
-  return { state: generateToken(), nonce: generateToken(), verifier: generateToken() + generateToken(), intent, from, createdAt: now }
+export function newTransaction(
+  intent: GoogleTransactionIntent,
+  from: string | undefined,
+  now = Date.now(),
+  businessId?: string,
+): GoogleTransaction {
+  return { state: generateToken(), nonce: generateToken(), verifier: generateToken() + generateToken(), intent, from, businessId, createdAt: now }
 }
 
 export function encodeTransaction(transaction: GoogleTransaction): string {

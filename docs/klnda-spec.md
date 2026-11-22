@@ -848,6 +848,13 @@ Les deux sens :
 
 Déconnexion : les événements déjà poussés **restent dans l'agenda Google** (klnda ne nettoie pas), les rendez-vous restent dans klnda — `Vos rendez-vous restent dans klnda.`
 
+Mise en œuvre :
+- **Autorisations minimales** : `calendar.calendarlist.readonly` (lister les agendas pour en choisir un) et `calendar.events.owned` (événements des seuls agendas **possédés** par le compte). Un consentement où une autorisation est décochée, ou sans jeton de rafraîchissement, est refusé. Seul un agenda que Google liste comme possédé peut être choisi ; rien n'est présélectionné.
+- **Jetons chiffrés au repos** (AES-256-GCM, trousseau `TOKEN_ENCRYPTION_KEYS` rotatif, valeur liée à sa ligne et à son champ), jamais renvoyés par l'API ; révoqués chez Google à la déconnexion.
+- **klnda → Google** : chaque changement de statut écrit une ligne dans `calendar_outbox` dans la même requête ; le processus `npm run calendar` (toutes les 15 min) aligne l'événement sur le statut **courant** du rendez-vous (`CONFIRME`, `TERMINE`, `NO_SHOW` → l'événement existe ; sinon il est supprimé). La prise et la confirmation de rendez-vous n'appellent jamais Google, et l'écriture dans la file ne peut pas les faire échouer. Reprises espacées (1 min, 5 min, 30 min, 2 h, puis 6 h).
+- **Google → klnda** : événements « occupé » de l'agenda lié sur 120 jours (les événements « disponible », annulés ou créés par klnda sont ignorés ; un événement « toute la journée » occupe la journée dans le fuseau de l'entreprise), remplacés d'un seul tenant à chaque passage de 15 min et sur notification `watch` (si `GOOGLE_CALENDAR_WEBHOOK_URL` est configurée), authentifiée par le jeton du canal comparé en empreinte à temps constant.
+- **Erreur** : un rafraîchissement refusé passe l'intégration en `error`, envoie **un seul** e-mail `gcal_sync_error`, et les blocs importés cessent de compter ; une panne passagère est simplement reprise.
+
 ---
 
 ## 9. Entreprise : profil public, lien, KYC, modération
@@ -1247,7 +1254,10 @@ GET    /api/pro/booking-link                -- url, QR PNG, texte WhatsApp
 POST   /api/pro/onboarding                  -- brouillon des étapes 1 et 2
 POST   /api/pro/onboarding/submit           -- passe le dossier en ATTENTE
 GET    /api/pro/calendar                    -- état de la synchro Google
-GET    /api/pro/calendar/connect            -- démarre l'OAuth Google
+GET    /api/pro/calendar/connect            -- { authorizationUrl } : démarre l'OAuth Google
+GET    /api/pro/calendar/callback           -- retour Google : jetons chiffrés, puis /pro/profil?calendar=choose
+GET    /api/pro/calendar/calendars          -- agendas possédés par le compte lié
+PUT    /api/pro/calendar                    -- { calendarId } : lie cet agenda et active la synchro
 DELETE /api/pro/calendar                    -- déconnexion
 GET    /api/pro/verification                -- statut KYC + motif + documents
 POST   /api/pro/verification/resubmit

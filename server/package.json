@@ -14,6 +14,7 @@
     "jobs": "dotenv -e .env -- tsx scripts/jobs.ts",
     "worker": "dotenv -e .env -- tsx scripts/worker.ts",
     "reconcile": "dotenv -e .env -- tsx scripts/reconcile.ts",
+    "calendar": "dotenv -e .env -- tsx scripts/calendar.ts",
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {

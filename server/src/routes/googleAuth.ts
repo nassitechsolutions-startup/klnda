@@ -102,7 +102,8 @@ export async function googleAuthRoutes(fastify: FastifyInstance, opts: GoogleAut
 
       // No transaction, or a state that is not the one this browser was given: this callback was
       // not started here (an expired attempt, another tab, or a forged link). Nothing is exchanged.
-      if (!transaction || typeof state !== 'string' || !sameSecret(state, transaction.state)) {
+      // A calendar connection is its own flow with its own cookie; never a sign-in.
+      if (!transaction || transaction.intent === 'calendar' || typeof state !== 'string' || !sameSecret(state, transaction.state)) {
         request.log.warn({ google: 'state_mismatch' }, 'refused a Google callback that this browser did not start')
         backToApp(reply, 'failed')
         return
@@ -118,7 +119,7 @@ export async function googleAuthRoutes(fastify: FastifyInstance, opts: GoogleAut
         const tokens = await google.client.exchangeCode(code, transaction.verifier, google.config.signInRedirectUri)
         if (!tokens.idToken) throw new Error('no id_token in the token response')
         const identity = await google.client.verifyIdToken(tokens.idToken, transaction.nonce)
-        outcome = await resolveGoogleSignIn(db, identity, transaction.intent)
+        outcome = await resolveGoogleSignIn(db, identity, transaction.intent === 'pro' ? 'pro' : 'client')
       } catch (err) {
         // The stage only, never the error's payload.
         request.log.warn({ google: 'exchange_failed', stage: (err as { stage?: string }).stage ?? 'unknown' }, 'Google sign-in failed')

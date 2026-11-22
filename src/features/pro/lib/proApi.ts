@@ -399,8 +399,15 @@ export interface ProCalendar {
   accountEmail: string | null
   /** Name of the single linked calendar — one business, one calendar (§18.11). */
   calendarName: string | null
-  /** Last refresh failure, for support. Not shown verbatim to the business. */
-  lastError: string | null
+  /** Google consent given, calendar not picked yet: the panel asks which one (§18.11). */
+  needsCalendarChoice: boolean
+}
+
+/** A calendar the linked account owns, to choose from. */
+export interface ProOwnedCalendar {
+  id: string
+  name: string
+  primary: boolean
 }
 
 export function getCalendar() {
@@ -414,6 +421,14 @@ export function getCalendar() {
  */
 export function startCalendarConnect() {
   return apiFetch<{ authorizationUrl: string }>('/api/pro/calendar/connect')
+}
+
+export function listCalendars() {
+  return apiFetch<{ calendars: ProOwnedCalendar[] }>('/api/pro/calendar/calendars')
+}
+
+export function chooseCalendar(calendarId: string) {
+  return apiFetch<ProCalendar>('/api/pro/calendar', { method: 'PUT', body: JSON.stringify({ calendarId }) })
 }
 
 export function disconnectCalendar() {

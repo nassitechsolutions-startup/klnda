@@ -3,6 +3,7 @@ import type { Queryable } from '../db.js'
 import { timeToMinutes } from '../lib/availability.js'
 import { isBookable, isSlotStillAvailable, loadActiveService, loadVisibleBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
+import { queueCalendarSync } from '../lib/google/calendarSync.js'
 import {
   notifyAppointmentCancelledByClient,
   notifyAppointmentRequested,
@@ -141,6 +142,8 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     }
 
     await db.query("UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'client' WHERE id = $1", [appointment.id])
+    // §8.5: the event leaves the owner's Google Calendar (a queued row; Google is never called here).
+    await queueCalendarSync(db, appointment.id, request.log)
     await db.query(
       `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
        VALUES ($1, 'client', $2, $3, 'ANNULE', '{}')`,
@@ -164,6 +167,7 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     if (appointment.status !== 'MODIFIE') throw Errors.invalidTransition()
 
     await db.query("UPDATE appointments SET status = 'CONFIRME', client_response_at = now() WHERE id = $1", [appointment.id])
+    await queueCalendarSync(db, appointment.id, request.log)
     await db.query(
       `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
        VALUES ($1, 'client', $2, 'MODIFIE', 'CONFIRME', '{}')`,

@@ -1,4 +1,4 @@
-import { parseGoogleConfig, type GoogleOAuthConfig } from './lib/google/config.js'
+import { parseGoogleCalendarConfig, parseGoogleConfig, type GoogleCalendarConfig, type GoogleOAuthConfig } from './lib/google/config.js'
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
@@ -53,6 +53,7 @@ const readTrustedProxyHops = lazy(() => parseTrustedProxyHops(optional('TRUSTED_
 const readOriginAuthSecret = lazy(() => parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), readTrustedProxyHops(), isProduction))
 const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
 const readGoogle = lazy(() => parseGoogleConfig(optional, isProduction))
+const readGoogleCalendar = lazy(() => parseGoogleCalendarConfig(optional, isProduction, readGoogle()))
 
 export const env = {
   databaseUrl: required('DATABASE_URL'),
@@ -84,6 +85,12 @@ export const env = {
   // unset, "Continuer avec Google" reports itself unavailable. Read lazily like the settings above.
   get google(): GoogleOAuthConfig | undefined {
     return readGoogle()
+  },
+
+  // Google Calendar sync (§8.5) on the same OAuth client. Optional; when on, the token encryption
+  // keys are required (lib/google/config.ts). Read lazily like the settings above.
+  get googleCalendar(): GoogleCalendarConfig | undefined {
+    return readGoogleCalendar()
   },
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the

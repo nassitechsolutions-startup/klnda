@@ -72,7 +72,13 @@ export interface GoogleOAuthClient {
   verifyIdToken(idToken: string, expectedNonce: string): Promise<GoogleIdentity>
 }
 
-export class HttpGoogleOAuthClient implements GoogleOAuthClient {
+/** The token lifecycle calls the Calendar sync needs on top of sign-in. */
+export interface GoogleTokenClient extends GoogleOAuthClient {
+  refresh(refreshToken: string): Promise<GoogleTokens>
+  revoke(token: string): Promise<void>
+}
+
+export class HttpGoogleOAuthClient implements GoogleTokenClient {
   private readonly keys: JWTVerifyGetKey
 
   constructor(
@@ -101,6 +107,18 @@ export class HttpGoogleOAuthClient implements GoogleOAuthClient {
 
   async refresh(refreshToken: string): Promise<GoogleTokens> {
     return this.tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken }, 'refresh')
+  }
+
+  /** Asks Google to revoke a token (RFC 7009). Best effort: a failure is reported, not retried. */
+  async revoke(token: string): Promise<void> {
+    const response = await this.fetchImpl('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    })
+    // 400 is Google's answer for a token that is already invalid: revoked either way.
+    if (!response.ok && response.status !== 400) throw new GoogleOAuthError('api', response.status)
   }
 
   private async tokenRequest(fields: Record<string, string>, stage: 'token_exchange' | 'refresh'): Promise<GoogleTokens> {
