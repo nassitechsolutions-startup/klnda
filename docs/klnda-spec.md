@@ -654,6 +654,12 @@ Les erreurs ne s'affichent qu'après `blur` du champ ou tentative de soumission 
 
 `Continuer avec Google` → compte créé/relié via `google_sub`. Le compte Google **n'apporte pas de numéro** → il passe obligatoirement par l'étape téléphone avec le message : `Compte Google connecté. Il ne manque que votre numéro pour finaliser.`
 
+Mise en œuvre (flux « authorization code » OAuth 2.0 + OpenID Connect, PKCE S256, `state` et `nonce` liés au navigateur par un cookie signé de 10 min) :
+- Un compte est retrouvé **par `google_sub` uniquement**. Une identité Google dont l'e-mail appartient déjà à un compte klnda sans ce `google_sub` est **refusée** (`Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.`) : la rattacher d'office donnerait le compte existant à quiconque contrôle l'adresse Google.
+- Un e-mail que Google n'a pas vérifié (`email_verified`) est refusé. Les comptes `admin`/`superadmin` ne se connectent jamais par Google.
+- Un compte créé par Google n'a pas de mot de passe ; « Mot de passe oublié » lui permet d'en définir un. Continuer avec Google vaut acceptation des CGU (mention sous le bouton), enregistrée comme à l'inscription.
+- Depuis l'inscription pro (`?type=pro`), le compte créé est `business_owner` et part vers l'onboarding entreprise.
+
 ### 6.3 Étape téléphone obligatoire (subtilité majeure)
 
 Le numéro est **exigé pour accéder à l'espace client**, à l'inscription **comme à la connexion** :
@@ -1204,7 +1210,9 @@ POST   /api/contact-messages
 # Auth
 POST   /api/auth/signup                     -- client ou pro (role dans le corps)
 POST   /api/auth/login
-POST   /api/auth/google
+GET    /api/auth/providers                  -- { google: boolean }
+GET    /api/auth/google/start               -- ?intent=client|pro&from=/chemin → 302 vers Google
+GET    /api/auth/google/callback            -- vérifie state, PKCE, id_token ; ouvre la session ; 302 vers /connexion?google=<issue>
 POST   /api/auth/complete-profile           -- numéro de téléphone (obligatoire)
 POST   /api/auth/phone/send-code            -- WhatsApp d'abord, SMS en repli ; 60 s entre deux envois
 POST   /api/auth/phone/verify-code          -- 6 chiffres, 5 essais, 10 min

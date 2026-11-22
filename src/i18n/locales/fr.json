@@ -303,6 +303,7 @@
     },
     "or": "ou",
     "google": "Continuer avec Google",
+    "googleTerms": { "prefix": "En continuant avec Google, vous acceptez les" },
     "terms": {
       "prefix": "J'accepte les",
       "cgu": "CGU",
@@ -338,7 +339,12 @@
       "otpRateLimited": "Trop de codes envoyés. Réessayez plus tard.",
       "sessionExpired": "Votre session a expiré. Veuillez recommencer.",
       "generic": "Une erreur est survenue. Réessayez.",
-      "googleUnavailable": "La connexion avec Google n'est pas encore disponible."
+      "googleUnavailable": "La connexion avec Google n'est pas encore disponible.",
+      "googleCancelled": "Connexion avec Google annulée.",
+      "googleFailed": "La connexion avec Google n'a pas abouti. Réessayez.",
+      "googleEmailTaken": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.",
+      "googleEmailUnverified": "Votre adresse Google n'est pas vérifiée. Inscrivez-vous avec votre e-mail et un mot de passe.",
+      "googleNotAllowed": "Ce compte se connecte avec son mot de passe uniquement."
     },
     "visual": {
       "overline": "klnda · Cameroun",

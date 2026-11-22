@@ -16,3 +16,10 @@ export function sameDigest(a: string, b: string): boolean {
   const right = Buffer.from(b, 'hex')
   return left.length === right.length && left.length > 0 && timingSafeEqual(left, right)
 }
+
+/** Constant-time equality of two strings (an OAuth state, a nonce). False when lengths differ. */
+export function sameSecret(a: string, b: string): boolean {
+  const left = Buffer.from(a, 'utf8')
+  const right = Buffer.from(b, 'utf8')
+  return left.length === right.length && left.length > 0 && timingSafeEqual(left, right)
+}

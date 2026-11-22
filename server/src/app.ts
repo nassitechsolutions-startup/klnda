@@ -28,6 +28,8 @@ import { authRoutes } from './routes/auth.js'
 import { businessRoutes } from './routes/businesses.js'
 import { meRoutes } from './routes/me.js'
 import { guideRoutes } from './routes/guides.js'
+import { googleAuthRoutes, type GoogleSignIn } from './routes/googleAuth.js'
+import { HttpGoogleOAuthClient } from './lib/google/oauth.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proProfileRoutes } from './routes/proProfile.js'
@@ -92,6 +94,18 @@ export interface BuildAppOptions {
    * endpoint in the application untested.
    */
   paymentGateway?: PaymentGateway | null
+  /**
+   * Google sign-in (§6.2). Omitted takes the environment's configuration with the real client;
+   * `null` means explicitly unavailable. Injectable so the tests drive the whole flow against a
+   * fake Google without ever calling the real one.
+   */
+  googleSignIn?: GoogleSignIn | null
+}
+
+function defaultGoogleSignIn(): GoogleSignIn | undefined {
+  const config = env.google
+  if (!config) return undefined
+  return { config, client: new HttpGoogleOAuthClient({ clientId: config.clientId, clientSecret: config.clientSecret }) }
 }
 
 /**
@@ -136,9 +150,11 @@ export function buildApp({
   paymentGateway,
   trustedProxyHops = env.trustedProxyHops,
   originAuthSecret: originAuthSecretOption,
+  googleSignIn: googleSignInOption,
 }: BuildAppOptions): FastifyInstance {
   // undefined means "take the default"; null means "none" (see BuildAppOptions).
   const gateway = paymentGateway === undefined ? defaultPaymentGateway() : (paymentGateway ?? undefined)
+  const googleSignIn = googleSignInOption === undefined ? defaultGoogleSignIn() : (googleSignInOption ?? undefined)
   const originAuthSecret = originAuthSecretOption === undefined ? env.originAuthSecret : (originAuthSecretOption ?? undefined)
 
   // A fixed number of hops, never `true`: `true` believes the whole X-Forwarded-For header, whose
@@ -230,6 +246,7 @@ export function buildApp({
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
     scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
+    scope.register(googleAuthRoutes, { prefix: '/api/auth', db, google: googleSignIn, appUrl: env.appUrl })
     scope.register(businessRoutes, { prefix: '/api/businesses', db })
     scope.register(meRoutes, { prefix: '/api/me', db })
     scope.register(guideRoutes, { prefix: '/api/me/guides', db })

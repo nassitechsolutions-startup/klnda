@@ -7,6 +7,7 @@ import type { CollectionRequest, CollectionResult, KpayProvider, PaymentGateway,
 import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
+import type { GoogleSignIn } from '../../src/routes/googleAuth.js'
 
 export class RecordingOtpProvider implements OtpProvider {
   sent: OtpSendRequest[] = []
@@ -119,12 +120,15 @@ export function buildTestApp({
   originAuthSecret,
   objectStorage = false,
   wrapDb = (db) => db,
+  googleSignIn = null,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
   objectStorage?: boolean
   /** Lets a test make a chosen statement fail, to exercise a failure path with real data. */
   wrapDb?: (db: Queryable) => Queryable
+  /** Google sign-in against a fake; explicitly off unless a test asks, whatever the machine's .env says. */
+  googleSignIn?: GoogleSignIn | null
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
@@ -140,6 +144,7 @@ export function buildTestApp({
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
     trustedProxyHops,
     originAuthSecret: originAuthSecret ?? null,
+    googleSignIn,
   })
   return { app, otpProvider, emailProvider, paymentGateway, publicBucket, kycBucket }
 }

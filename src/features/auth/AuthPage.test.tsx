@@ -7,6 +7,9 @@ import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
 import { AuthPage } from './AuthPage'
 
+const navigateAway = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/browserNavigation', () => ({ navigateAway }))
+
 type RouteHandler = (body: unknown) => Response
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -20,6 +23,8 @@ function jsonResponse(status: number, body: unknown): Response {
 function mockApi(handlers: Record<string, RouteHandler>) {
   const withDefaults: Record<string, RouteHandler> = {
     '/api/me': () => jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }),
+    // The page asks once which sign-ins exist; Google is off unless a test says otherwise.
+    '/api/auth/providers': () => jsonResponse(200, { google: false }),
     ...handlers,
   }
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -30,6 +35,13 @@ function mockApi(handlers: Record<string, RouteHandler>) {
     const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined
     return handler(body)
   })
+}
+
+/** Requests other than the ones every render makes in the background (session check, providers). */
+function foregroundCalls(fetchMock: ReturnType<typeof mockApi>): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(typeof input === 'string' ? input : input.toString()).pathname)
+    .filter((path) => path !== '/api/me' && path !== '/api/auth/providers')
 }
 
 beforeEach(() => {
@@ -50,6 +62,8 @@ function renderAuthPage(initialScreen: 'login' | 'signup' = 'login', initialPath
             <Route path="/inscription" element={<AuthPage initialScreen={initialScreen} />} />
             <Route path="/" element={<div>Accueil</div>} />
             <Route path="/onboarding-entreprise" element={<div>Onboarding entreprise</div>} />
+            <Route path="/mes-rendez-vous" element={<div>Mes rendez-vous</div>} />
+            <Route path="/salon-eclat" element={<div>Page du salon</div>} />
           </Routes>
         </MemoryRouter>
       </SessionProvider>
@@ -85,7 +99,7 @@ describe('AuthPage', () => {
     expect(await screen.findByText('Entrez votre email.')).toBeInTheDocument()
     expect(screen.getByText('Entrez votre mot de passe.')).toBeInTheDocument()
     // Only the SessionProvider's background /api/me check — no login attempt.
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(foregroundCalls(fetchMock)).toEqual([])
   })
 
   it('surfaces the server error for a wrong password (spec §6.1)', async () => {
@@ -119,7 +133,7 @@ describe('AuthPage', () => {
 
     expect(await screen.findByText('Vous devez accepter les CGU pour continuer.')).toBeInTheDocument()
     // Only the SessionProvider's background /api/me check — no signup attempt.
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(foregroundCalls(fetchMock)).toEqual([])
   })
 
   it('walks a login without a verified phone through the mandatory phone step and OTP (spec §6.3-6.3.1)', async () => {
@@ -230,6 +244,71 @@ describe('AuthPage', () => {
 
     expect(await screen.findByText("La connexion avec Google n'est pas encore disponible.")).toBeInTheDocument()
     // Only the SessionProvider's background /api/me check — no Google call.
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(foregroundCalls(fetchMock)).toEqual([])
+  })
+
+  describe('Google sign-in (§6.2)', () => {
+    const CLIENT = { id: 'u1', role: 'client', fullName: 'Aïcha', email: 'a@gmail.com', phoneVerifiedAt: null }
+
+    beforeEach(() => navigateAway.mockClear())
+
+    it('sends the browser to the API to start Google sign-in when it is available', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal('fetch', mockApi({ '/api/auth/providers': () => jsonResponse(200, { google: true }) }))
+      renderAuthPage()
+
+      expect(await screen.findByText(/En continuant avec Google, vous acceptez les/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Continuer avec Google' }))
+
+      expect(navigateAway).toHaveBeenCalledTimes(1)
+      const url = new URL(navigateAway.mock.calls[0]?.[0] as string)
+      expect(url.pathname).toBe('/api/auth/google/start')
+      expect(url.searchParams.get('intent')).toBe('client')
+    })
+
+    it('starts a pro account from the pro signup', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal('fetch', mockApi({ '/api/auth/providers': () => jsonResponse(200, { google: true }) }))
+      renderAuthPage('signup', '/inscription?type=pro')
+
+      await screen.findByText(/En continuant avec Google/)
+      await user.click(screen.getByRole('button', { name: 'Continuer avec Google' }))
+
+      expect(new URL(navigateAway.mock.calls[0]?.[0] as string).searchParams.get('intent')).toBe('pro')
+    })
+
+    it('asks for the phone number after a new Google account, with the Google notice', async () => {
+      vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, CLIENT) }))
+      renderAuthPage('login', '/connexion?google=profile')
+
+      expect(await screen.findByText('Compte Google connecté. Il ne manque que votre numéro pour finaliser.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Numéro de téléphone')).toBeInTheDocument()
+    })
+
+    it('goes back to the page that asked for a session once signed in', async () => {
+      vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, { ...CLIENT, phoneVerifiedAt: '2026-01-01T00:00:00Z' }) }))
+      renderAuthPage('login', '/connexion?google=done&from=%2Fsalon-eclat')
+
+      expect(await screen.findByText('Page du salon', {}, { timeout: 2500 })).toBeInTheDocument()
+    })
+
+    it('never follows a return path to another site', async () => {
+      vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, { ...CLIENT, phoneVerifiedAt: '2026-01-01T00:00:00Z' }) }))
+      renderAuthPage('login', '/connexion?google=done&from=%2F%2Fevil.example')
+
+      expect(await screen.findByText('Mes rendez-vous', {}, { timeout: 2500 })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['email_taken', 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.'],
+      ['cancelled', 'Connexion avec Google annulée.'],
+      ['failed', "La connexion avec Google n'a pas abouti. Réessayez."],
+      ['something-unexpected', "La connexion avec Google n'a pas abouti. Réessayez."],
+    ])('explains the outcome %s', async (outcome, message) => {
+      renderAuthPage('login', `/connexion?google=${outcome}`)
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Bon retour.' })).toBeInTheDocument()
+    })
   })
 })
