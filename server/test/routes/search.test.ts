@@ -47,10 +47,14 @@ async function createIndexableBusinesses(count: number, city: string): Promise<s
     `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test', 'Test', 'scissors') RETURNING id`,
     [`cat-${run}`],
   )
-  const owner = await db.query<{ id: string }>(
+  // One owner per business, as the product allows (migration 0016), still in one statement.
+  const owners = await db.query<{ id: string }>(
     `INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at)
-     VALUES ('business_owner', 'Bulk Owner', $1, 'x', now()) RETURNING id`,
-    [`owner-${run}@klnda.test`],
+     SELECT 'business_owner', 'Bulk Owner', 'owner-' || $1 || '-' || i || '@klnda.test', 'x', now()
+       FROM generate_series(1, $2) AS i
+     ORDER BY i
+     RETURNING id`,
+    [run, count],
   )
 
   const businesses = await db.query<{ id: string; slug: string }>(
@@ -58,13 +62,13 @@ async function createIndexableBusinesses(count: number, city: string): Promise<s
        public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
        phone_e164, email, owner_full_name, kyc_status, rccm, niu
      )
-     SELECT 'KL-' || $1 || '-' || i, 'salon-' || $1 || '-' || i, $2,
+     SELECT 'KL-' || $1 || '-' || i, 'salon-' || $1 || '-' || i, ($2::uuid[])[i],
             'Salon ' || lpad(i::text, 2, '0'), $3, 'Rue Test', 'Centre', $4,
             '+237600000000', 'biz-' || $1 || '-' || i || '@klnda.test', 'Bulk Owner',
             'VALIDE', 'RC/DLA/2024/B/1187', 'P042800001K'
        FROM generate_series(1, $5) AS i
      RETURNING id, slug`,
-    [run, owner.rows[0]?.id, category.rows[0]?.id, city, count],
+    [run, owners.rows.map((row) => row.id), category.rows[0]?.id, city, count],
   )
   const ids = businesses.rows.map((row) => row.id)
 
