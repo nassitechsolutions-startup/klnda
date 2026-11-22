@@ -1,5 +1,5 @@
 import { Pool, type QueryResult, type QueryResultRow } from 'pg'
-import { resolveSsl } from './lib/dbSsl.js'
+import { poolConnectionString, resolveSsl } from './lib/dbSsl.js'
 
 // The subset of Pool/PoolClient that route handlers actually need — lets tests inject a single
 // client wrapped in a rolled-back transaction (see test/helpers/testDb.ts) instead of the real
@@ -56,7 +56,8 @@ export const POOL_CONNECTION_TIMEOUT_MS = 15_000
 export function createPool(connectionString: string, isProduction: boolean, log: (line: string) => void = console.error): Pool {
   const { ssl } = resolveSsl(connectionString, isProduction)
   const created = new Pool({
-    connectionString,
+    // Without its TLS parameters, so the `ssl` decided above is the one that applies (lib/dbSsl.ts).
+    connectionString: poolConnectionString(connectionString, isProduction),
     ssl,
     idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
     connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
