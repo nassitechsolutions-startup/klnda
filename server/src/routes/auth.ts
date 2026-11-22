@@ -9,7 +9,7 @@ import { ABSENT_USER_PASSWORD_HASH, hashPassword, verifyPassword } from '../lib/
 import type { Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, requireSessionUser as requireSessionUserShared, revokeAllSessionsForUser, revokeSession, type SessionUser } from '../lib/sessions.js'
-import { generateToken, sha256Hex } from '../lib/tokens.js'
+import { generateToken, sameDigest, sha256Hex } from '../lib/tokens.js'
 import {
   changePasswordBodySchema,
   completeProfileBodySchema,
@@ -222,8 +222,8 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const body = verifyCodeBodySchema.parse(request.body)
     if (!validateOtpCodeField(body.code)) throw Errors.otpInvalid()
 
-    const result = await db.query<{ id: string; code_hash: string; attempts: number; expires_at: string }>(
-      `SELECT id, code_hash, attempts, expires_at FROM phone_verification_codes
+    const result = await db.query<{ id: string; code_hash: string; expires_at: string }>(
+      `SELECT id, code_hash, expires_at FROM phone_verification_codes
        WHERE user_id = $1 AND consumed_at IS NULL
        ORDER BY created_at DESC LIMIT 1`,
       [user.id],
@@ -231,17 +231,27 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const codeRow = result.rows[0]
     if (!codeRow || new Date(codeRow.expires_at) < new Date()) throw Errors.otpExpired()
 
-    if (codeRow.attempts >= OTP_MAX_ATTEMPTS) {
-      await db.query('UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1', [codeRow.id])
+    // Every attempt takes one of the OTP_MAX_ATTEMPTS slots *before* it is judged, in one
+    // conditional statement. Reading the count and incrementing it afterwards let concurrent
+    // guesses all read the same count and all be judged: the limit of five held only for someone
+    // guessing one at a time. Once the slots are gone the code is burnt.
+    const counted = await db.query(
+      'UPDATE phone_verification_codes SET attempts = attempts + 1 WHERE id = $1 AND consumed_at IS NULL AND attempts < $2 RETURNING id',
+      [codeRow.id, OTP_MAX_ATTEMPTS],
+    )
+    if (counted.rows.length === 0) {
+      await db.query('UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL', [codeRow.id])
       throw Errors.otpExpired()
     }
 
-    if (sha256Hex(body.code) !== codeRow.code_hash) {
-      await db.query('UPDATE phone_verification_codes SET attempts = attempts + 1 WHERE id = $1', [codeRow.id])
-      throw Errors.otpInvalid()
-    }
+    if (!sameDigest(sha256Hex(body.code), codeRow.code_hash)) throw Errors.otpInvalid()
 
-    await db.query('UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1', [codeRow.id])
+    // Consumed only if still unconsumed, so two correct requests at once verify once.
+    const consumed = await db.query(
+      'UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL RETURNING id',
+      [codeRow.id],
+    )
+    if (consumed.rows.length === 0) throw Errors.otpExpired()
     await db.query('UPDATE users SET phone_verified_at = now() WHERE id = $1', [user.id])
     reply.send({ nextStep: 'done' })
   })
@@ -307,17 +317,21 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const confirmError = validatePasswordConfirmField(body.password, body.passwordConfirm)
     if (confirmError) throw Errors.validation('passwordConfirm', confirmError)
 
-    const tokenHash = sha256Hex(body.token)
-    const tokenResult = await db.query<{ id: string; user_id: string; expires_at: string; used_at: string | null }>(
-      'SELECT id, user_id, expires_at, used_at FROM password_reset_tokens WHERE token_hash = $1',
-      [tokenHash],
+    // The token is claimed and checked in one conditional statement: unused, unexpired, and now
+    // used. Reading it first and marking it used afterwards let two requests carrying the same link
+    // both pass. If anything fails after the claim, the link is spent and a new one has to be
+    // asked for: failing closed.
+    const claimed = await db.query<{ user_id: string }>(
+      `UPDATE password_reset_tokens SET used_at = now()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+        RETURNING user_id`,
+      [sha256Hex(body.token)],
     )
-    const tokenRow = tokenResult.rows[0]
-    if (!tokenRow || tokenRow.used_at || new Date(tokenRow.expires_at) < new Date()) throw Errors.linkExpired()
+    const tokenRow = claimed.rows[0]
+    if (!tokenRow) throw Errors.linkExpired()
 
     const passwordHash = await hashPassword(body.password)
     await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, tokenRow.user_id])
-    await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE id = $1', [tokenRow.id])
     // spec §6.4 point 5: every session the user had is revoked once the password changes.
     await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [tokenRow.user_id])
 

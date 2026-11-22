@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateToken, sha256Hex } from '../../src/lib/tokens.js'
+import { generateToken, sameDigest, sha256Hex } from '../../src/lib/tokens.js'
 
 describe('generateToken', () => {
   it('produces distinct, reasonably long random values', () => {
@@ -19,5 +19,17 @@ describe('sha256Hex', () => {
 
   it('produces different digests for different inputs', () => {
     expect(sha256Hex('a')).not.toBe(sha256Hex('b'))
+  })
+})
+
+describe('sameDigest', () => {
+  it('matches equal digests only', () => {
+    expect(sameDigest(sha256Hex('123456'), sha256Hex('123456'))).toBe(true)
+    expect(sameDigest(sha256Hex('123456'), sha256Hex('123457'))).toBe(false)
+  })
+
+  it('refuses digests of different length, and empty ones', () => {
+    expect(sameDigest(sha256Hex('a'), 'abcd')).toBe(false)
+    expect(sameDigest('', '')).toBe(false)
   })
 })
