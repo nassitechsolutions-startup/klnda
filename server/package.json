@@ -26,6 +26,7 @@
     "@fastify/rate-limit": "^11.2.1",
     "bcryptjs": "^2.4.3",
     "fastify": "^5.2.0",
+    "jose": "6.2.15",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"

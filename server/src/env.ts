@@ -1,3 +1,4 @@
+import { parseGoogleConfig, type GoogleOAuthConfig } from './lib/google/config.js'
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
@@ -51,6 +52,7 @@ function lazy<T>(read: () => T): () => T {
 const readTrustedProxyHops = lazy(() => parseTrustedProxyHops(optional('TRUSTED_PROXY_HOPS'), isProduction))
 const readOriginAuthSecret = lazy(() => parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), readTrustedProxyHops(), isProduction))
 const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
+const readGoogle = lazy(() => parseGoogleConfig(optional, isProduction))
 
 export const env = {
   databaseUrl: required('DATABASE_URL'),
@@ -76,6 +78,12 @@ export const env = {
   // API stores files, so the scheduled processes are never handed the bucket credentials.
   get storage(): StorageConfig | undefined {
     return readStorage()
+  },
+
+  // Google OAuth client from the client's own Google Cloud project (spec §6.2, §8.5). Optional:
+  // unset, "Continuer avec Google" reports itself unavailable. Read lazily like the settings above.
+  get google(): GoogleOAuthConfig | undefined {
+    return readGoogle()
   },
 
   // Outbound messaging (spec §15). Left unset in local dev, where server.ts falls back to the
