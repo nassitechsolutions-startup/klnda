@@ -132,6 +132,33 @@ describe('POST /api/admin/accounts/clients/:id/ban', () => {
     expect(appt?.status).toBe('ANNULE')
   })
 
+  // A banned client used to keep every session they held: cancelling, accepting proposals and
+  // reading their data until the session expired on its own.
+  it('ends every session the client holds, so the ban takes effect immediately', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const client = await createVerifiedClientSession(app)
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: client.cookie } })).statusCode).toBe(200)
+
+    await app.inject({ method: 'POST', url: `/api/admin/accounts/clients/${client.id}/ban`, headers: { cookie } })
+
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: client.cookie } })).statusCode).toBe(401)
+    const live = await testDb().query('SELECT 1 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [client.id])
+    expect(live.rows).toHaveLength(0)
+  })
+
+  // The control defeated: a ban written without going through the route (or a session the
+  // revocation missed) must still not resolve to the account.
+  it('refuses a live session of a banned account even when it was never revoked', async () => {
+    const { app } = buildTestApp()
+    const client = await createVerifiedClientSession(app)
+    await testDb().query("UPDATE users SET status = 'banned', banned_at = now() WHERE id = $1", [client.id])
+
+    const response = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: client.cookie } })
+
+    expect(response.statusCode).toBe(401)
+  })
+
   it('rejects an already-banned client', async () => {
     const { app } = buildTestApp()
     const { cookie } = await createAdminSession(app)

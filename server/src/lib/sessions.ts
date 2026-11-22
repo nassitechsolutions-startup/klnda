@@ -87,6 +87,10 @@ export async function getSessionUser(db: Queryable, request: FastifyRequest): Pr
      WHERE s.refresh_hash = $1
        AND s.revoked_at IS NULL
        AND u.deleted_at IS NULL
+       -- A ban removes the account from the platform (§9.6). The ban route also revokes every
+       -- session, but the rule lives here too, so a session that escaped the revocation (or a ban
+       -- written by any other path) still resolves to nobody.
+       AND u.status <> 'banned'
        AND s.created_at > now() - ($2 || ' seconds')::interval
        AND COALESCE(s.last_seen_at, s.created_at) > now() - ($3 || ' seconds')::interval`,
     [tokenHash, String(SESSION_ABSOLUTE_MAX_AGE_SECONDS), String(SESSION_IDLE_MAX_AGE_SECONDS)],

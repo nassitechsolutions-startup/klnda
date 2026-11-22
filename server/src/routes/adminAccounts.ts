@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { revokeAllSessionsForUser } from '../lib/sessions.js'
 import { suspendBusinessBodySchema } from '../lib/validation.js'
 
 interface AdminAccountRoutesOptions extends FastifyPluginOptions {
@@ -131,6 +132,8 @@ export async function adminAccountRoutes(fastify: FastifyInstance, opts: AdminAc
     if (client.status === 'banned') throw Errors.invalidTransition()
 
     await db.query(`UPDATE users SET status = 'banned', banned_at = now(), updated_at = now() WHERE id = $1`, [client.id])
+    // §9.6: the account is removed from the platform, so whatever it is signed in to ends now.
+    await revokeAllSessionsForUser(db, client.id)
     await db.query(
       `WITH cancelled AS (
          UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'admin'
