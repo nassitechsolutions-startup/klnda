@@ -143,7 +143,9 @@ export function BookingPage() {
       const result = await bookingApi.createAppointment({ businessSlug: slug, serviceId: service.id, date: dayAvailability.date, time })
       setCreated(result)
     } catch (err) {
-      if (err instanceof ApiRequestError && err.code === 'SLOT_TAKEN') {
+      if (err instanceof ApiRequestError && err.code === 'ACCOUNT_SUSPENDED') {
+        setBookingError(t('booking.errors.accountSuspended'))
+      } else if (err instanceof ApiRequestError && err.code === 'SLOT_TAKEN') {
         setBookingError(t('booking.errors.slotTaken'))
         // The grid is now stale — refresh it so the taken slot shows as unavailable.
         setAvailability(null)
@@ -302,6 +304,18 @@ export function BookingPage() {
                     {t('booking.nav.continue')}
                     <Icon name="arrow-right" size={16} />
                   </Button>
+                ) : session.user?.accountSuspended ? (
+                  // §9.5 point 2: the block is shown instead of the Réserver button. The API refuses
+                  // the request either way; this only spares the client a dead end.
+                  <div role="status" className="ml-auto flex max-w-sm items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken px-3.5 py-3 text-body-sm text-ink-muted">
+                    <Icon name="pause" size={17} className="mt-0.5 shrink-0" />
+                    <span>
+                      {t('booking.suspended.body')}{' '}
+                      <Link to="/mes-rendez-vous" className="font-semibold text-rose-500 hover:underline">
+                        {t('booking.suspended.link')}
+                      </Link>
+                    </span>
+                  </div>
                 ) : (
                   <Button className="ml-auto" disabled={!time || submitting} onClick={handleBook}>
                     {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : t('booking.nav.book')}

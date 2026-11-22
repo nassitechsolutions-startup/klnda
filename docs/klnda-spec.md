@@ -903,6 +903,7 @@ Recherche par nom, e-mail **ou numéro de téléphone**. Actions : **Suspendre**
 2. **Seules les nouvelles demandes sont bloquées** pendant la suspension : `POST /api/appointments` renvoie `ACCOUNT_SUSPENDED`, et la fiche entreprise affiche le blocage au lieu du bouton **Réserver**.
 3. Le client conserve la **lecture** de « Mes rendez-vous » et le droit d'**annuler** (règle des 24 h inchangée) : on ne le pousse pas au no-show.
 4. Fin de suspension (`suspended_until` atteint, ou levée par un admin) : `status = active`, la réservation redevient possible sans action de sa part.
+   L'accès se lit sur la date : une suspension dont `suspended_until` est passé ne suspend plus rien, même avant que la tâche `liftExpiredSuspensions` ait remis le statut à jour. Même règle pour une entreprise (`SUSPENDU` → `VALIDE`). Une suspension d'entreprise ne se pose que sur une fiche `VALIDE` : sa fin ramène à `VALIDE`, elle ne doit jamais valider un dossier que personne n'a examiné.
 
 ### 9.6 Bannissement (irréversible)
 
@@ -1254,8 +1255,11 @@ GET    /api/admin/businesses?status=&q=
 GET    /api/admin/businesses/:id            -- fiche + documents + journal
 POST   /api/admin/businesses/:id/validate
 POST   /api/admin/businesses/:id/reject     -- reason obligatoire
-POST   /api/admin/businesses/:id/suspend    -- reason + duration 7|30|inf
-POST   /api/admin/accounts/:id/ban          -- confirmation « BANNIR »
+POST   /api/admin/businesses/:id/suspend    -- reason + duration 7|30|inf ; seulement VALIDE ou déjà SUSPENDU (409 sinon)
+POST   /api/admin/businesses/:id/reactivate -- lève une suspension : SUSPENDU → VALIDE (409 sinon)
+POST   /api/admin/accounts/clients/:id/suspend    -- reason + duration ; jamais sur un compte banni (409)
+POST   /api/admin/accounts/clients/:id/reactivate -- lève une suspension : suspended → active (409 sinon)
+POST   /api/admin/accounts/:id/ban          -- confirmation « BANNIR » ; met fin à toutes les sessions du client
 GET    /api/admin/subscriptions?status=
 POST   /api/admin/subscriptions/:id/remind
 POST   /api/admin/subscriptions/:id/cut-access

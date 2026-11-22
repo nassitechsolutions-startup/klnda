@@ -72,7 +72,7 @@ function serializeListRow(row: BusinessListRow) {
 async function logModerationAction(
   db: Queryable,
   actorUserId: string,
-  action: 'validate' | 'reject' | 'suspend' | 'ban',
+  action: 'validate' | 'reject' | 'suspend' | 'reactivate' | 'ban',
   businessId: string,
   businessName: string,
   reason: string | null,
@@ -254,12 +254,17 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
 
     const suspendedUntil = body.duration === 'inf' ? null : new Date(Date.now() + Number(body.duration) * 86_400_000)
 
-    await db.query(
+    // Only a validated business (or one already suspended, to change the duration) can be
+    // suspended. A suspension ends by returning to VALIDE (lib/suspension.ts); placed on a file
+    // still under review or rejected, its end would hand out a validation nobody gave. In the
+    // WHERE clause rather than checked first, so a concurrent change of status cannot slip past.
+    const updated = await db.query(
       `UPDATE businesses SET kyc_status = 'SUSPENDU', kyc_reviewed_at = now(), kyc_reviewed_by = $1, kyc_reason = $2,
               suspended_until = $3, updated_at = now()
-       WHERE id = $4`,
+       WHERE id = $4 AND kyc_status IN ('VALIDE', 'SUSPENDU')`,
       [admin.id, body.reason.trim(), suspendedUntil, business.id],
     )
+    if (updated.rowCount === 0) throw Errors.invalidTransition()
     await logModerationAction(db, admin.id, 'suspend', business.id, business.legal_name, body.reason.trim(), { duration: body.duration })
 
     // §15: reason and duration both, which §9.4 requires. A null `suspendedUntil` is
@@ -267,6 +272,28 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     await notifyBusinessSuspended(db, business.id, body.reason.trim(), suspendedUntil, request.log)
 
     reply.send({ id: business.id, kycStatus: 'SUSPENDU' })
+  })
+
+  // spec §9.5 point 4: "levée par un admin". Back to VALIDE, which is the only state a suspension
+  // can have been placed on. A timed suspension that has already run out is lifted too (it is
+  // over in effect; this settles the column), so the admin is not told "nothing to lift" about a
+  // business the list still shows as suspended.
+  fastify.post('/:id/reactivate', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const updated = await db.query<{ id: string; legal_name: string }>(
+      `UPDATE businesses SET kyc_status = 'VALIDE', kyc_reason = NULL, suspended_until = NULL,
+              kyc_reviewed_at = now(), kyc_reviewed_by = $1, updated_at = now()
+       WHERE id = $2 AND deleted_at IS NULL AND kyc_status = 'SUSPENDU'
+       RETURNING id, legal_name`,
+      [admin.id, request.params.id],
+    )
+    const business = updated.rows[0]
+    if (!business) {
+      const exists = await db.query('SELECT 1 FROM businesses WHERE id = $1 AND deleted_at IS NULL', [request.params.id])
+      throw exists.rows.length ? Errors.invalidTransition() : Errors.notFound()
+    }
+    await logModerationAction(db, admin.id, 'reactivate', business.id, business.legal_name, null)
+    reply.send({ id: business.id, kycStatus: 'VALIDE' })
   })
 
   // spec §9.6: irreversible. The typed BANNIR/BAN confirmation is a client-side speed bump, not

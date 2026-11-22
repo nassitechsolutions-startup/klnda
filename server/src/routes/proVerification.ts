@@ -4,7 +4,12 @@ import { bookingQrDataUrl, bookingUrl, whatsappShareText, type Locale } from '..
 import { Errors } from '../lib/errors.js'
 import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requirePro } from '../lib/proAuth.js'
+import { effectiveKycStatusSql } from '../lib/suspension.js'
 import { canResubmit, isBusinessFacingStatus, showsReason, statusDateFor } from '../lib/verification.js'
+
+// What the owner is shown: a timed suspension past its end is over, as everywhere else.
+const VERIFICATION_SQL = `SELECT ${effectiveKycStatusSql('businesses')} AS kyc_status, kyc_reason, kyc_submitted_at, kyc_reviewed_at
+                            FROM businesses WHERE id = $1`
 import { env } from '../env.js'
 import type { KycDocumentStore } from '../lib/kycDocuments.js'
 
@@ -98,7 +103,7 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(
-        'SELECT kyc_status, kyc_reason, kyc_submitted_at, kyc_reviewed_at FROM businesses WHERE id = $1',
+        VERIFICATION_SQL,
         [business.id],
       ),
       db.query<DocumentRow>(DOCUMENTS_SQL, [business.id]),
@@ -134,7 +139,7 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
   fastify.post('/verification/resubmit', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
 
-    const current = await db.query<{ kyc_status: string }>('SELECT kyc_status FROM businesses WHERE id = $1', [business.id])
+    const current = await db.query<{ kyc_status: string }>(VERIFICATION_SQL, [business.id])
     const status = current.rows[0]?.kyc_status
     if (status === undefined) throw Errors.notFound()
     if (!isBusinessFacingStatus(status)) throw Errors.forbidden()
@@ -170,7 +175,7 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(
-        'SELECT kyc_status, kyc_reason, kyc_submitted_at, kyc_reviewed_at FROM businesses WHERE id = $1',
+        VERIFICATION_SQL,
         [business.id],
       ),
       db.query<DocumentRow>(DOCUMENTS_SQL, [business.id]),

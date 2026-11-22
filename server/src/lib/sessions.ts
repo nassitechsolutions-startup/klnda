@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
 import { Errors } from './errors.js'
+import { effectiveUserStatusSql } from './suspension.js'
 import { generateToken, sha256Hex } from './tokens.js'
 
 export const SESSION_COOKIE = 'klnda_session'
@@ -81,7 +82,7 @@ export async function getSessionUser(db: Queryable, request: FastifyRequest): Pr
   // resolve to a user. COALESCE because last_seen_at is null until the first request after the
   // one that created the session.
   const result = await db.query<SessionUserRow>(
-    `SELECT u.id, u.role, u.full_name, u.email, u.phone_verified_at, u.status, u.must_change_password
+    `SELECT u.id, u.role, u.full_name, u.email, u.phone_verified_at, ${effectiveUserStatusSql('u')} AS status, u.must_change_password
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.refresh_hash = $1

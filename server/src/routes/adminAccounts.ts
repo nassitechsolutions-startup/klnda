@@ -3,6 +3,7 @@ import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
 import { revokeAllSessionsForUser } from '../lib/sessions.js'
+import { effectiveKycStatusSql, effectiveUserStatusSql } from '../lib/suspension.js'
 import { suspendBusinessBodySchema } from '../lib/validation.js'
 
 interface AdminAccountRoutesOptions extends FastifyPluginOptions {
@@ -36,20 +37,29 @@ export async function adminAccountRoutes(fastify: FastifyInstance, opts: AdminAc
       return
     }
 
-    const like = `%${q}%`
+    // LIKE wildcards in the query are matched literally: searching "50%" must not mean "anything".
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    // A phone is typed the way people say it ("6 99 12 34 56"); stored numbers have no spaces.
+    const phoneDigits = q.replace(/[\s.-]/g, '')
+    const phoneLike = /^\+?\d{4,}$/.test(phoneDigits) ? `%${phoneDigits}%` : null
+    // Name, e-mail or phone, each searched on its own (§9.5). The contact shown used to be the
+    // only thing searched, as coalesce(phone, email): a client with a phone could not be found by
+    // e-mail, and a business could not be found by phone at all.
     const result = await db.query<AccountRow>(
       `SELECT id, account_type, name, contact, status FROM (
-         SELECT b.id, 'business'::text AS account_type, b.legal_name AS name, b.email::text AS contact, b.kyc_status::text AS status
+         SELECT b.id, 'business'::text AS account_type, b.legal_name AS name, b.email::text AS contact,
+                b.email::text AS email, b.phone_e164 AS phone, ${effectiveKycStatusSql('b')} AS status
          FROM businesses b WHERE b.deleted_at IS NULL
          UNION ALL
          SELECT u.id, 'client'::text AS account_type, u.full_name AS name, coalesce(u.phone_e164, u.email::text) AS contact,
-                CASE u.status WHEN 'suspended' THEN 'SUSPENDU' WHEN 'banned' THEN 'BANNI' ELSE 'VALIDE' END AS status
+                u.email::text AS email, u.phone_e164 AS phone,
+                CASE ${effectiveUserStatusSql('u')} WHEN 'suspended' THEN 'SUSPENDU' WHEN 'banned' THEN 'BANNI' ELSE 'VALIDE' END AS status
          FROM users u WHERE u.role = 'client' AND u.deleted_at IS NULL
        ) accounts
-       WHERE name ILIKE $1 OR contact ILIKE $1
+       WHERE name ILIKE $1 OR email ILIKE $1 OR ($2::text IS NOT NULL AND phone LIKE $2)
        ORDER BY name
        LIMIT 50`,
-      [like],
+      [like, phoneLike],
     )
 
     reply.send({
@@ -105,11 +115,15 @@ export async function adminAccountRoutes(fastify: FastifyInstance, opts: AdminAc
     if (!client) throw Errors.notFound()
 
     const suspendedUntil = body.duration === 'inf' ? null : new Date(Date.now() + Number(body.duration) * 86_400_000)
-    await db.query(`UPDATE users SET status = 'suspended', suspended_reason = $1, suspended_until = $2, updated_at = now() WHERE id = $3`, [
-      body.reason.trim(),
-      suspendedUntil,
-      client.id,
-    ])
+    // Active or already suspended (to change the duration) only. Without the condition, suspending
+    // a banned client overwrote 'banned' with 'suspended': a ban, which §9.6 makes irreversible,
+    // was undone, and a timed suspension would then have ended on its own.
+    const updated = await db.query(
+      `UPDATE users SET status = 'suspended', suspended_reason = $1, suspended_until = $2, updated_at = now()
+       WHERE id = $3 AND status IN ('active', 'suspended')`,
+      [body.reason.trim(), suspendedUntil, client.id],
+    )
+    if (updated.rowCount === 0) throw Errors.invalidTransition()
     await db.query(
       `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label, reason, metadata)
        VALUES ($1, 'suspend', 'user', $2, $3, $4, $5)`,
@@ -117,6 +131,29 @@ export async function adminAccountRoutes(fastify: FastifyInstance, opts: AdminAc
     )
 
     reply.send({ id: client.id, status: 'SUSPENDU' })
+  })
+
+  // spec §9.5 point 4: "levée par un admin" — status back to active, booking possible again with
+  // nothing for the client to do. Conditional on the current status, so it can never revive a ban.
+  fastify.post('/clients/:id/reactivate', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const admin = await requireAdmin(db, request)
+    const updated = await db.query<{ id: string; full_name: string }>(
+      `UPDATE users SET status = 'active', suspended_reason = NULL, suspended_until = NULL, updated_at = now()
+       WHERE id = $1 AND role = 'client' AND deleted_at IS NULL AND status = 'suspended'
+       RETURNING id, full_name`,
+      [request.params.id],
+    )
+    const client = updated.rows[0]
+    if (!client) {
+      const exists = await db.query(`SELECT 1 FROM users WHERE id = $1 AND role = 'client' AND deleted_at IS NULL`, [request.params.id])
+      throw exists.rows.length ? Errors.invalidTransition() : Errors.notFound()
+    }
+    await db.query(
+      `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label)
+       VALUES ($1, 'reactivate', 'user', $2, $3)`,
+      [admin.id, client.id, client.full_name],
+    )
+    reply.send({ id: client.id, status: 'ACTIF' })
   })
 
   // spec §9.6: irreversible — same "typed word is a client-side speed bump, not a security

@@ -236,8 +236,10 @@
     },
     "errors": {
       "slotTaken": "That slot was just taken. Pick another one.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "accountSuspended": "Your account is suspended: you cannot make a new request for now."
     },
+    "suspended": { "body": "Your account is suspended: new requests are blocked for now. Your existing appointments still stand.", "link": "See my appointments" },
     "poweredBy": "Powered by"
   },
   "cookies": {
@@ -817,6 +819,8 @@
       "typeLabels": { "business": "Business", "client": "Client" },
       "suspend": "Suspend",
       "ban": "Ban",
+      "reactivate": "Lift suspension",
+      "changeSuspension": "Change suspension",
       "doneLabel": "account removed",
       "empty": { "title": "No account found", "body": "Check the spelling or search by phone number." },
       "logTitle": "Moderation log",
@@ -825,6 +829,7 @@
         "reject": "rejected",
         "suspend": "suspended",
         "ban": "banned",
+        "reactivate": "lifted the suspension of",
         "cut_access": "cut access for"
       },
       "suspendModal": {
@@ -860,7 +865,8 @@
       },
       "toast": {
         "suspended": { "title": "Account suspended.", "body": "Bookings are blocked for the length of the suspension." },
-        "banned": { "title": "Account banned.", "body": "Permanent removal recorded in the log." }
+        "banned": { "title": "Account banned.", "body": "Permanent removal recorded in the log." },
+        "reactivated": { "title": "Suspension lifted.", "body": "The account can book again." }
       },
       "errors": { "generic": "Something went wrong. Please try again." }
     },

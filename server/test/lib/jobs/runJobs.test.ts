@@ -387,6 +387,7 @@ describe('runScheduledJobs', () => {
       'markOverdueSubscriptionsUnpaid',
       'cutUnpaidSubscriptions',
       'expireCancelledSubscriptions',
+      'liftExpiredSuspensions',
       'purgeStaleOnboardingDrafts',
       'purgeExpiredKycDocuments',
       'purgeOrphanKycDocuments',
