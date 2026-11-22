@@ -64,6 +64,13 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
 - 2026-11-21 — Google Cloud : le client doit faire un **prépaiement unique de 30 $** pour activer son
   compte de facturation (règle Google selon le pays). Crédit, non perdu. Imprévu dans l'estimation
   initiale — utilisateur informé.
+- 2026-11-22 — FAQ et politique de confidentialité : la suppression d'un compte se demande via la
+  page Contact, traitée sous 30 jours (opération manuelle, à mettre dans le runbook) ; la
+  conservation d'un an des RCCM/NIU y est indiquée. Texte juridique à faire relire par le client — utilisateur.
+- 2026-11-22 — Connexion Google et synchronisation Google Calendar construites maintenant —
+  utilisateur. Choix de sécurité de l'assistant, signalés : pas de rattachement automatique d'un
+  compte Google à un compte existant de même e-mail ; autorisations Calendar minimales
+  (`calendarlist.readonly` + `events.owned`).
 
 ## Construction
 - V1 terminée côté fonctionnalités (PR jusqu'à #74).
@@ -76,8 +83,14 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
   - [x] #80 dépendances : zod 4, fast-uri ; production sans vulnérabilité connue
   - [x] #81 test Neon lançable à la main (989 tests OK sur la branche `ci` le 2026-11-18)
   - [x] #82 `CONTRIBUTING.md`, README à jour, `CLAUDE.md` en export-ignore
-- Restant hors hébergement : connexion Google et synchronisation Google Calendar (code serveur à
-  écrire ; demandera un client OAuth et probablement une vérification Google).
+- Audit complet avant livraison (2026-11-21/22) : parcours réels dans Edge (client, pro + KYC,
+  admin, mot de passe oublié, modération) tous OK. Corrigé :
+  - [x] #85 créneaux passés · #86 pool Postgres résilient · #87 courses OTP / lien de réinitialisation
+  - [x] #88 calendrier, fuseau, accès payé · #89 identifiants mal formés (404 au lieu de 500)
+  - [x] #90 un client banni gardait ses sessions · #91 suspensions (fin à date, levée, bannissement
+        jamais annulé, recherche admin) · #92 FAQ/confidentialité · #94 TLS base non contournable
+  - [x] #93 connexion Google (+ temps de réponse égal pour les comptes sans mot de passe)
+  - [x] #95 synchronisation Google Calendar (deux sens, jetons chiffrés, file d'envoi)
 
 ## Mise en ligne
 - [x] Domaine délégué à Cloudflare — vérifié le 2026-11-18 (`check-domain.sh`)
@@ -85,7 +98,13 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
       (`check-r2.mts` : 10/10)
 - [x] Neon chez le client, mot de passe changé, branche `ci` — vérifié le 2026-11-18 (`check-db.cjs`)
 - [ ] Google Cloud : projet, facturation, alerte budget, Artifact Registry, Cloud Run, Cloud Run Jobs
-      + Scheduler (jobs, worker, reconcile), Secret Manager, Workload Identity Federation
+      + Scheduler (jobs, worker, reconcile, **calendar toutes les 15 min** : 4ᵉ tâche, prix au-delà
+      des tâches gratuites à vérifier), Secret Manager, Workload Identity Federation
+- [ ] Google OAuth dans `klnda-prod` : écran de consentement publié, client « Application Web »,
+      URI de retour `…/api/auth/google/callback` et `…/api/pro/calendar/callback`, API Google
+      Calendar activée ; `GOOGLE_*` et `TOKEN_ENCRYPTION_KEYS` dans Secret Manager
+- [ ] **Vérification Google** de l'application pour les autorisations Calendar (sinon écran « appli
+      non validée » et 100 utilisateurs max) : décision et démarches avec le client
 - [ ] Variables de production : `TRUSTED_PROXY_HOPS=2`, `ORIGIN_AUTH_SECRET` + règle Cloudflare
       qui ajoute l'en-tête `x-klnda-origin-auth`, `CORS_ORIGIN`, `APP_URL`, `COOKIE_SECRET`, `R2_*`,
       fournisseurs, jeton R2 dédié à la production
