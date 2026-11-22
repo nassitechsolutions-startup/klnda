@@ -45,9 +45,9 @@ const faq: Record<Locale, FaqItem[]> = {
         'Le règlement se fait par Mobile Money depuis l’espace pro, en mensuel ou en annuel. Les reçus sont téléchargeables dans « Mon abonnement ».',
     },
     {
-      question: 'Que deviennent mes données si je supprime mon compte ?',
+      question: 'Comment supprimer mon compte et mes données ?',
       answer:
-        'Les données de compte sont supprimées sous 30 jours. Les informations liées à la facturation sont conservées le temps imposé par la loi comptable.',
+        'Écrivez-nous depuis la page Contact avec l’adresse e-mail de votre compte. La demande est traitée sous 30 jours : vos données de compte sont alors supprimées. Les informations liées à la facturation sont conservées le temps imposé par la loi comptable.',
     },
   ],
   en: [
@@ -79,8 +79,9 @@ const faq: Record<Locale, FaqItem[]> = {
       answer: 'Payment is by Mobile Money from the pro workspace, monthly or yearly. Receipts are downloadable under "My subscription".',
     },
     {
-      question: 'What happens to my data if I delete my account?',
-      answer: 'Account data is deleted within 30 days. Billing information is kept for the period accounting law requires.',
+      question: 'How do I delete my account and my data?',
+      answer:
+        'Write to us from the Contact page with the email address of your account. The request is handled within 30 days, and your account data is then deleted. Billing information is kept for the period accounting law requires.',
     },
   ],
 }
@@ -328,7 +329,8 @@ const legal: Record<LegalPageKey, Record<Locale, LegalDoc>> = {
         {
           title: 'Durée de conservation',
           paragraphs: [
-            'Les données de compte sont conservées tant que le compte est actif, puis supprimées sous 30 jours.',
+            'Les données de compte sont conservées tant que le compte existe. Sur demande de suppression, elles sont supprimées sous 30 jours.',
+            'Les justificatifs d’entreprise (RCCM, NIU) sont supprimés un an après qu’ils ont cessé de servir : dossier refusé et non renvoyé, pièce remplacée ou entreprise fermée.',
             'Les pièces liées à la facturation sont conservées pendant la durée légale applicable.',
           ],
         },
@@ -338,8 +340,7 @@ const legal: Record<LegalPageKey, Record<Locale, LegalDoc>> = {
             'Vous pouvez demander l’accès, la rectification, la suppression ou la portabilité de vos données, et vous opposer à certains traitements.',
           ],
           list: [
-            'Depuis les réglages du compte pour la plupart des demandes.',
-            'Par écrit via la page Contact pour les autres.',
+            'Par écrit via la page Contact, avec l’adresse e-mail de votre compte.',
             'Une réponse vous est apportée sous 30 jours.',
           ],
         },
@@ -391,14 +392,15 @@ const legal: Record<LegalPageKey, Record<Locale, LegalDoc>> = {
         {
           title: 'Retention',
           paragraphs: [
-            'Account data is kept while the account is active, then deleted within 30 days.',
+            'Account data is kept while the account exists. When you ask for deletion, it is deleted within 30 days.',
+            'Business documents (RCCM, NIU) are deleted one year after they stop being needed: a rejected file not sent again, a replaced document, or a closed business.',
             'Billing records are kept for the applicable legal period.',
           ],
         },
         {
           title: 'Your rights',
           paragraphs: ['You may request access, correction, deletion or portability of your data, and object to certain processing.'],
-          list: ['From account settings for most requests.', 'In writing via the Contact page for the others.', 'You get an answer within 30 days.'],
+          list: ['In writing via the Contact page, with the email address of your account.', 'You get an answer within 30 days.'],
         },
         {
           title: 'Security',
