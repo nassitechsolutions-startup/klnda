@@ -123,7 +123,12 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     // stays null until then.
     const passwordOk = user.password_hash ? await verifyPassword(body.password, user.password_hash) : false
     const tempStillValid = !user.temp_password_expires_at || new Date(user.temp_password_expires_at) > new Date()
-    const tempOk = user.temp_password_hash && tempStillValid ? await verifyPassword(body.password, user.temp_password_hash) : false
+    const hasUsableTemp = Boolean(user.temp_password_hash && tempStillValid)
+    const tempOk = hasUsableTemp && user.temp_password_hash ? await verifyPassword(body.password, user.temp_password_hash) : false
+    // An account with no password at all (created through Google, §6.2) would otherwise answer
+    // without any bcrypt work, as fast as the unknown-account path used to: the clock would say
+    // "this address exists". One comparison against the absent-user hash keeps the timing level.
+    if (!user.password_hash && !hasUsableTemp) await verifyPassword(body.password, ABSENT_USER_PASSWORD_HASH)
     if (!passwordOk && !tempOk) {
       await recordFailure(db, throttleRules)
       throw Errors.invalidCredentials()
