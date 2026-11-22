@@ -30,6 +30,10 @@ import { meRoutes } from './routes/me.js'
 import { guideRoutes } from './routes/guides.js'
 import { googleAuthRoutes, type GoogleSignIn } from './routes/googleAuth.js'
 import { HttpGoogleOAuthClient } from './lib/google/oauth.js'
+import { HttpGoogleCalendarApi } from './lib/google/calendarApi.js'
+import { CalendarSync } from './lib/google/calendarSync.js'
+import { AesGcmTokenCipher, parseTokenKeys } from './lib/tokenCipher.js'
+import { googleCalendarWebhookRoutes, proCalendarRoutes, type CalendarFeature } from './routes/proCalendar.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proProfileRoutes } from './routes/proProfile.js'
@@ -100,6 +104,24 @@ export interface BuildAppOptions {
    * fake Google without ever calling the real one.
    */
   googleSignIn?: GoogleSignIn | null
+  /** Google Calendar sync (§8.5). Same convention: omitted reads the environment, `null` is off. */
+  calendarFeature?: CalendarFeature | null
+}
+
+/** The calendar sync as configured in the environment, or nothing. Also used by scripts/calendar.ts. */
+export function defaultCalendarFeature(db: Queryable, log?: { warn: (details: Record<string, unknown>, message: string) => void }): CalendarFeature | undefined {
+  const oauth = env.google
+  const calendar = env.googleCalendar
+  if (!oauth || !calendar) return undefined
+  const sync = new CalendarSync({
+    db,
+    cipher: new AesGcmTokenCipher(parseTokenKeys(calendar.tokenKeys)),
+    tokens: new HttpGoogleOAuthClient({ clientId: oauth.clientId, clientSecret: oauth.clientSecret }),
+    api: new HttpGoogleCalendarApi(),
+    webhookUrl: calendar.webhookUrl,
+    log,
+  })
+  return { oauth, calendar, sync }
 }
 
 function defaultGoogleSignIn(): GoogleSignIn | undefined {
@@ -151,10 +173,12 @@ export function buildApp({
   trustedProxyHops = env.trustedProxyHops,
   originAuthSecret: originAuthSecretOption,
   googleSignIn: googleSignInOption,
+  calendarFeature: calendarFeatureOption,
 }: BuildAppOptions): FastifyInstance {
   // undefined means "take the default"; null means "none" (see BuildAppOptions).
   const gateway = paymentGateway === undefined ? defaultPaymentGateway() : (paymentGateway ?? undefined)
   const googleSignIn = googleSignInOption === undefined ? defaultGoogleSignIn() : (googleSignInOption ?? undefined)
+  const calendarFeature = calendarFeatureOption === undefined ? defaultCalendarFeature(db) : (calendarFeatureOption ?? undefined)
   const originAuthSecret = originAuthSecretOption === undefined ? env.originAuthSecret : (originAuthSecretOption ?? undefined)
 
   // A fixed number of hops, never `true`: `true` believes the whole X-Forwarded-For header, whose
@@ -255,6 +279,8 @@ export function buildApp({
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
     scope.register(proVerificationRoutes, { prefix: '/api/pro', db, kycDocumentStore })
     scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway: gateway })
+    scope.register(proCalendarRoutes, { prefix: '/api/pro', db, feature: calendarFeature, appUrl: env.appUrl })
+    scope.register(googleCalendarWebhookRoutes, { prefix: '/api/webhooks', feature: calendarFeature })
     scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db, imageStore, kycDocumentStore })
     scope.register(adminRoutes, { prefix: '/api/admin', db })
     scope.register(adminSettingsRoutes, { prefix: '/api/admin', db, requireAdmin })

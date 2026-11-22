@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { queueCalendarSync } from '../lib/google/calendarSync.js'
 import { notifyAppointmentCancelledByBusiness } from '../lib/notifications/appointmentNotices.js'
 import {
   notifyBusinessBanned,
@@ -335,6 +336,7 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
       [business.id, admin.id],
     )
     await logModerationAction(db, admin.id, 'ban', business.id, business.legal_name, null)
+    await queueCalendarSync(db, cancelled.rows.map((r) => r.id), request.log)
 
     // §15: the owner learns the ban is final (§9.6).
     await notifyBusinessBanned(db, business.id, 'Entreprise bannie', request.log)

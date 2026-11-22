@@ -8,6 +8,7 @@ import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
 import type { GoogleSignIn } from '../../src/routes/googleAuth.js'
+import type { CalendarFeature } from '../../src/routes/proCalendar.js'
 
 export class RecordingOtpProvider implements OtpProvider {
   sent: OtpSendRequest[] = []
@@ -121,6 +122,7 @@ export function buildTestApp({
   objectStorage = false,
   wrapDb = (db) => db,
   googleSignIn = null,
+  calendarFeature = null,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -129,6 +131,8 @@ export function buildTestApp({
   wrapDb?: (db: Queryable) => Queryable
   /** Google sign-in against a fake; explicitly off unless a test asks, whatever the machine's .env says. */
   googleSignIn?: GoogleSignIn | null
+  /** Google Calendar sync against fakes; off unless a test asks. */
+  calendarFeature?: CalendarFeature | null
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
@@ -145,6 +149,7 @@ export function buildTestApp({
     trustedProxyHops,
     originAuthSecret: originAuthSecret ?? null,
     googleSignIn,
+    calendarFeature,
   })
   return { app, otpProvider, emailProvider, paymentGateway, publicBucket, kycBucket }
 }

@@ -235,3 +235,21 @@ export async function notifyPaymentReceipt(
     },
   })
 }
+
+/**
+ * §8.5 / §15 gcal_sync_error: the Google Calendar sync stopped (the owner revoked access, or Google
+ * refused the stored token). Bookings are unaffected; the owner is asked to reconnect. Keyed on the
+ * moment the sync broke, so one breakage sends one e-mail however many attempts fail after it.
+ */
+export async function notifyCalendarSyncError(db: Queryable, businessId: string, brokeAt: Date, logger?: Logger): Promise<void> {
+  const context = await loadContext(db, businessId)
+  if (!context) return
+  await safeEnqueue(db, logger, 'gcal_sync_error', {
+    logicalKey: `biz:${businessId}:gcal-error:${brokeAt.getTime()}`,
+    recipientUserId: context.owner_user_id,
+    addresses: { email: context.owner_email },
+    locale: localeOf(context.owner_locale),
+    businessId,
+    payload: { businessName: context.business_name },
+  })
+}

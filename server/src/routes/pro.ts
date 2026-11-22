@@ -3,6 +3,7 @@ import type { Queryable } from '../db.js'
 import { minutesToTime, timeToMinutes } from '../lib/availability.js'
 import { computeAvailabilityDays, isSlotStillAvailable } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
+import { queueCalendarSync } from '../lib/google/calendarSync.js'
 import {
   notifyAppointmentConfirmed,
   notifyAppointmentDeclined,
@@ -509,6 +510,8 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
       user.id,
       appointment.id,
     ])
+    // §8.5 point 1: a confirmed appointment becomes an event in the linked calendar.
+    await queueCalendarSync(db, appointment.id, request.log)
     await db.query(
       `INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, from_status, to_status, payload)
        VALUES ($1, 'business', $2, 'EN_ATTENTE', 'CONFIRME', '{}')`,

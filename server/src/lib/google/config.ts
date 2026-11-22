@@ -45,3 +45,35 @@ function checkRedirectUri(name: string, value: string, isProduction: boolean): v
   if (url.protocol === 'http:' && isLocal && !isProduction) return
   throw new GoogleConfigError(`${name} must use https${isProduction ? '' : ' (or http://localhost in development)'}.`)
 }
+
+export interface GoogleCalendarConfig {
+  /** Where Google sends the browser back after the calendar consent: …/api/pro/calendar/callback. */
+  redirectUri: string
+  /** TOKEN_ENCRYPTION_KEYS, `id:base64key[,…]`: seals the stored OAuth tokens (lib/tokenCipher.ts). */
+  tokenKeys: string
+  /**
+   * Public HTTPS address of POST /api/webhooks/google-calendar. Optional: without it, busy times are
+   * imported by the scheduled pass alone (every 15 minutes) instead of also on Google's push.
+   */
+  webhookUrl?: string
+}
+
+/**
+ * Calendar sync (§8.5) on top of the OAuth client. Off unless GOOGLE_CALENDAR_REDIRECT_URI is set;
+ * then the encryption keys are mandatory, because tokens are never stored in the clear.
+ */
+export function parseGoogleCalendarConfig(
+  read: (name: string) => string | undefined,
+  isProduction: boolean,
+  oauth: GoogleOAuthConfig | undefined,
+): GoogleCalendarConfig | undefined {
+  const redirectUri = read('GOOGLE_CALENDAR_REDIRECT_URI')
+  if (!redirectUri) return undefined
+  if (!oauth) throw new GoogleConfigError('GOOGLE_CALENDAR_REDIRECT_URI is set but the Google OAuth client (GOOGLE_CLIENT_ID, …) is not.')
+  const tokenKeys = read('TOKEN_ENCRYPTION_KEYS')
+  if (!tokenKeys) throw new GoogleConfigError('TOKEN_ENCRYPTION_KEYS is required with GOOGLE_CALENDAR_REDIRECT_URI: calendar tokens are stored encrypted.')
+  checkRedirectUri('GOOGLE_CALENDAR_REDIRECT_URI', redirectUri, isProduction)
+  const webhookUrl = read('GOOGLE_CALENDAR_WEBHOOK_URL')
+  if (webhookUrl && new URL(webhookUrl).protocol !== 'https:') throw new GoogleConfigError('GOOGLE_CALENDAR_WEBHOOK_URL must use https (Google refuses anything else).')
+  return { redirectUri, tokenKeys, webhookUrl }
+}

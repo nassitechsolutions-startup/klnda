@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { queueCalendarSync } from '../lib/google/calendarSync.js'
 import { revokeAllSessionsForUser } from '../lib/sessions.js'
 import { effectiveKycStatusSql, effectiveUserStatusSql } from '../lib/suspension.js'
 import { suspendBusinessBodySchema } from '../lib/validation.js'
@@ -171,16 +172,19 @@ export async function adminAccountRoutes(fastify: FastifyInstance, opts: AdminAc
     await db.query(`UPDATE users SET status = 'banned', banned_at = now(), updated_at = now() WHERE id = $1`, [client.id])
     // §9.6: the account is removed from the platform, so whatever it is signed in to ends now.
     await revokeAllSessionsForUser(db, client.id)
-    await db.query(
+    const cancelled = await db.query<{ appointment_id: string }>(
       `WITH cancelled AS (
          UPDATE appointments SET status = 'ANNULE', cancelled_at = now(), cancelled_by = 'admin'
          WHERE client_user_id = $1 AND status IN ('EN_ATTENTE','CONFIRME','MODIFIE') AND starts_at > now()
          RETURNING id
        )
        INSERT INTO appointment_events (appointment_id, actor_type, actor_user_id, to_status, reason)
-       SELECT id, 'admin', $2, 'ANNULE', 'Client banni' FROM cancelled`,
+       SELECT id, 'admin', $2, 'ANNULE', 'Client banni' FROM cancelled
+       RETURNING appointment_id`,
       [client.id, admin.id],
     )
+    // §8.5: the cancelled appointments leave the businesses' Google Calendars.
+    await queueCalendarSync(db, cancelled.rows.map((r) => r.appointment_id), request.log)
     await db.query(
       `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label)
        VALUES ($1, 'ban', 'user', $2, $3)`,
