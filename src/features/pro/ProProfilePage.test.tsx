@@ -8,6 +8,9 @@ import { ThemeProvider } from '../../providers/ThemeProvider'
 import type { ProCalendar, ProVerification } from './lib/proApi'
 import { ProProfilePage } from './ProProfilePage'
 
+const navigateAway = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/browserNavigation', () => ({ navigateAway }))
+
 type RequestInfo_ = { method: string; body: unknown; isFormData: boolean }
 type RouteHandler = (info: RequestInfo_) => Response
 
@@ -60,7 +63,7 @@ const VERIFICATION: ProVerification = {
   ],
 }
 
-const CALENDAR: ProCalendar = { state: 'off', accountEmail: null, calendarName: null, lastError: null }
+const CALENDAR: ProCalendar = { state: 'off', accountEmail: null, calendarName: null, needsCalendarChoice: false }
 
 const CATEGORIES = {
   categories: [
@@ -81,11 +84,11 @@ function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<s
   }
 }
 
-function renderPage() {
+function renderPage(path = '/pro/profil') {
   return render(
     <ThemeProvider>
       <SessionProvider>
-        <MemoryRouter initialEntries={['/pro/profil']}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/pro/profil" element={<ProProfilePage />} />
             <Route path="/connexion" element={<p>login screen</p>} />
@@ -572,7 +575,7 @@ describe('ProProfilePage', () => {
     it('warns on a broken sync while stating that bookings continue', async () => {
       vi.stubGlobal(
         'fetch',
-        withCalendar({ state: 'error', accountEmail: 'chantal@gmail.com', lastError: 'invalid_grant' }),
+        withCalendar({ state: 'error', accountEmail: 'chantal@gmail.com' }),
       )
       renderPage()
 
@@ -583,21 +586,11 @@ describe('ProProfilePage', () => {
       expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeEnabled()
     })
 
-    // The raw refresh failure is for support, not for the business.
-    it('never shows the raw Google error to the business', async () => {
-      vi.stubGlobal('fetch', withCalendar({ state: 'error', accountEmail: 'chantal@gmail.com', lastError: 'invalid_grant' }))
-      renderPage()
-      await screen.findByText('Synchronisation interrompue — reconnectez votre compte.')
-
-      expect(screen.queryByText('invalid_grant')).not.toBeInTheDocument()
-    })
-
     // The server hands back the consent URL rather than redirecting, so the session cookie never
     // rides a cross-origin redirect chain.
     it('sends the browser to the Google consent URL the server returns', async () => {
       const user = userEvent.setup()
-      const assign = vi.fn()
-      vi.stubGlobal('location', { ...window.location, assign })
+      navigateAway.mockClear()
       vi.stubGlobal(
         'fetch',
         withCalendar({ state: 'off' }, {
@@ -609,7 +602,44 @@ describe('ProProfilePage', () => {
 
       await user.click(screen.getByRole('button', { name: 'Connecter Google Calendar' }))
 
-      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
+      await waitFor(() => expect(navigateAway).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
+    })
+
+    // §18.11: one calendar, chosen by the business, never preselected.
+    it('asks which calendar to sync after the Google consent, with nothing preselected', async () => {
+      const user = userEvent.setup()
+      const chosen = vi.fn((info: RequestInfo_) => jsonResponse(200, { state: 'on', accountEmail: 'chantal@gmail.com', calendarName: 'Salon', needsCalendarChoice: false, body: info.body }))
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/pro/calendar': (info) =>
+              info.method === 'PUT' ? chosen(info) : jsonResponse(200, { ...CALENDAR, accountEmail: 'chantal@gmail.com', needsCalendarChoice: true }),
+            '/api/pro/calendar/calendars': () =>
+              jsonResponse(200, { calendars: [{ id: 'cal-salon', name: 'Salon', primary: false }, { id: 'me', name: 'Personnel', primary: true }] }),
+          }),
+        ),
+      )
+      renderPage('/pro/profil?calendar=choose')
+
+      expect(await screen.findByText('Quel agenda synchroniser ?')).toBeInTheDocument()
+      const confirm = await screen.findByRole('button', { name: 'Utiliser cet agenda' })
+      expect(confirm).toBeDisabled()
+      expect(screen.getByRole('radio', { name: /Personnel/ })).not.toBeChecked()
+
+      await user.click(screen.getByRole('radio', { name: 'Salon' }))
+      await user.click(confirm)
+
+      await waitFor(() => expect(chosen).toHaveBeenCalledWith(expect.objectContaining({ body: { calendarId: 'cal-salon' } })))
+      expect(await screen.findByText('Google Calendar connecté.')).toBeInTheDocument()
+      expect(screen.queryByText('Quel agenda synchroniser ?')).not.toBeInTheDocument()
+    })
+
+    it('explains a consent where a permission was unticked', async () => {
+      vi.stubGlobal('fetch', withCalendar({ state: 'off' }))
+      renderPage('/pro/profil?calendar=scopes')
+
+      expect(await screen.findByText('Autorisations incomplètes.')).toBeInTheDocument()
     })
 
     it('disconnects and falls back to the unlinked state', async () => {

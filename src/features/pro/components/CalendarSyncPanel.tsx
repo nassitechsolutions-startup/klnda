@@ -1,13 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
-import type { ProCalendar } from '../lib/proApi'
+import { cn } from '@/lib/utils'
+import type { ProCalendar, ProOwnedCalendar } from '../lib/proApi'
 
 interface CalendarSyncPanelProps {
   calendar: ProCalendar
   onConnect: () => Promise<void>
   onDisconnect: () => Promise<void>
+  /** The calendars the linked account owns, once consent is given. */
+  onLoadCalendars: () => Promise<ProOwnedCalendar[]>
+  onChoose: (calendarId: string) => Promise<void>
 }
 
 /**
@@ -17,9 +21,31 @@ interface CalendarSyncPanelProps {
  * it non-negotiable that a sync outage must not stop bookings, so the panel says so in as many
  * words and keeps every other control working.
  */
-export function CalendarSyncPanel({ calendar, onConnect, onDisconnect }: CalendarSyncPanelProps) {
+export function CalendarSyncPanel({ calendar, onConnect, onDisconnect, onLoadCalendars, onChoose }: CalendarSyncPanelProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const [owned, setOwned] = useState<ProOwnedCalendar[] | null>(null)
+  const [selected, setSelected] = useState<string>()
+  const [listFailed, setListFailed] = useState(false)
+
+  // §18.11: one calendar, chosen by the business. Asked once the Google consent is given.
+  useEffect(() => {
+    if (!calendar.needsCalendarChoice) return
+    let cancelled = false
+    onLoadCalendars()
+      .then((list) => {
+        if (cancelled) return
+        setOwned(list)
+        // Nothing is preselected: the personal calendar must be a deliberate choice, not a default.
+        setSelected(undefined)
+      })
+      .catch(() => !cancelled && setListFailed(true))
+    return () => {
+      cancelled = true
+    }
+    // The loader is stable per page; re-running on its identity would refetch on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calendar.needsCalendarChoice])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -63,12 +89,43 @@ export function CalendarSyncPanel({ calendar, onConnect, onDisconnect }: Calenda
             warning strip when broken. Repeating it here would make a screen reader read the same
             sentence twice, so only the unconnected state needs it in the body.
           */}
-          {calendar.state === 'off' && (
+          {calendar.state === 'off' && !calendar.needsCalendarChoice && (
             <div className="text-body font-semibold text-ink-strong">{t('pro.profile.calendar.states.off.title')}</div>
           )}
-          <p className="mt-1.5 max-w-[64ch] text-body-sm text-ink-muted">
-            {t(`pro.profile.calendar.states.${calendar.state}.body`)}
-          </p>
+          {calendar.needsCalendarChoice && (
+            <fieldset className="min-w-0">
+              <legend className="text-body font-semibold text-ink-strong">{t('pro.profile.calendar.choose.title')}</legend>
+              <p className="mt-1.5 max-w-[64ch] text-body-sm text-ink-muted">{t('pro.profile.calendar.choose.body')}</p>
+              {listFailed && <p className="mt-3 text-body-sm text-status-danger-fg">{t('pro.profile.calendar.choose.failed')}</p>}
+              {owned && owned.length === 0 && <p className="mt-3 text-body-sm text-ink-muted">{t('pro.profile.calendar.choose.empty')}</p>}
+              {owned && owned.length > 0 && (
+                <div className="mt-3 flex flex-col gap-2">
+                  {owned.map((c) => (
+                    <label
+                      key={c.id}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-3 rounded-md border px-3.5 py-2.5 text-body-sm',
+                        selected === c.id ? 'border-rose-500 bg-rose-50 dark:bg-rose-500/10' : 'border-border-subtle',
+                      )}
+                    >
+                      <input type="radio" name="calendar" value={c.id} checked={selected === c.id} onChange={() => setSelected(c.id)} className="accent-rose-500" />
+                      <span className="min-w-0 flex-1 truncate text-ink-strong">{c.name}</span>
+                      {c.primary && <span className="text-caption text-ink-muted">{t('pro.profile.calendar.choose.primary')}</span>}
+                    </label>
+                  ))}
+                  <div>
+                    <Button className="mt-1" disabled={!selected || busy} onClick={() => selected && run(() => onChoose(selected))}>
+                      <Icon name="calendar-check" size={16} aria-hidden="true" />
+                      {t('pro.profile.calendar.choose.confirm')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </fieldset>
+          )}
+          {!calendar.needsCalendarChoice && (
+            <p className="mt-1.5 max-w-[64ch] text-body-sm text-ink-muted">{t(`pro.profile.calendar.states.${calendar.state}.body`)}</p>
+          )}
 
           {calendar.accountEmail && (
             <div className="mt-3.5 flex items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken px-3.5 py-3">
@@ -86,13 +143,13 @@ export function CalendarSyncPanel({ calendar, onConnect, onDisconnect }: Calenda
           )}
 
           <div className="mt-4 flex flex-wrap gap-2.5">
-            {!connected && (
+            {!connected && !calendar.needsCalendarChoice && (
               <Button onClick={() => run(onConnect)} disabled={busy}>
                 <Icon name="calendar-plus" size={16} aria-hidden="true" />
                 {broken ? t('pro.profile.calendar.reconnect') : t('pro.profile.calendar.connect')}
               </Button>
             )}
-            {calendar.state !== 'off' && (
+            {(calendar.state !== 'off' || calendar.needsCalendarChoice) && (
               <Button variant="outline" onClick={() => run(onDisconnect)} disabled={busy}>
                 <Icon name="unlink" size={16} aria-hidden="true" />
                 {t('pro.profile.calendar.disconnect')}

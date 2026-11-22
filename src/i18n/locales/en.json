@@ -988,6 +988,8 @@
         "reconnect": "Reconnect",
         "disconnect": "Disconnect",
         "disconnectNotice": "On disconnecting, events already sent stay in your Google calendar. Your appointments stay in klnda.",
+        "choose": {"title":"Which calendar should be synced?","body":"klnda only reads and writes the calendar you choose. Prefer a calendar dedicated to the business over your personal one.","primary":"Main calendar","confirm":"Use this calendar","empty":"This Google account owns no calendar. Create one in Google Calendar, then try again.","failed":"Your calendars couldn't be loaded. Please try again in a moment."},
+        "outcomes": {"cancelled":{"title":"Connection cancelled.","body":"Google Calendar wasn't connected."},"scopes":{"title":"Missing permissions.","body":"To sync, tick every permission on the Google screen, then reconnect."},"failed":{"title":"The connection failed.","body":"Google Calendar couldn't be connected. Please try again."}},
         "states": {
           "off": {
             "title": "No calendar connected",
@@ -1025,6 +1027,7 @@
         },
         "calendarOn": { "title": "Google Calendar connected.", "body": "Your confirmed appointments are added to it automatically." },
         "calendarOff": { "title": "Google Calendar disconnected.", "body": "Your appointments stay in klnda." },
+        "calendarOn": { "title": "Google Calendar connected.", "body": "Your confirmed appointments now go to this calendar." },
         "saved": { "title": "Profile saved.", "body": "Your public information is up to date." },
         "logo": { "title": "Logo updated.", "body": "Visible in search and on your booking confirmations." },
         "banner": { "title": "Banner updated.", "body": "Published on your booking page." },
