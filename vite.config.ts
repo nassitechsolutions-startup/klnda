@@ -6,6 +6,13 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    // Fonts are never inlined as data: URLs, whatever their size. The site's CSP (public/_headers)
+    // allows fonts from 'self' only, and an inlined font is refused: the default 4 KB limit inlined
+    // the small subsets of the bundled families, which the browser then blocked, silently falling
+    // back to system fonts on every page. Other assets keep Vite's default.
+    assetsInlineLimit: (filePath: string) => (/\.(woff2?|ttf|otf)$/.test(filePath) ? false : undefined),
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
