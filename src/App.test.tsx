@@ -117,7 +117,8 @@ describe('App', () => {
     await user.type(screen.getByPlaceholderText('Douala, Bonapriso…'), 'Akwa')
     await user.click(screen.getByRole('button', { name: 'Rechercher' }))
 
-    expect(await screen.findByText('1 entreprise trouvée')).toBeInTheDocument()
+    // The search page is its own chunk now (App.tsx): it loads, then fetches, hence the margin.
+    expect(await screen.findByText('1 entreprise trouvée', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.getByText('« tresses »')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Akwa')).toBeInTheDocument()
 
