@@ -709,6 +709,7 @@
     "businesses": {
       "title": "Entreprises",
       "searchPlaceholder": "Rechercher une entreprise, une ville…",
+      "registry": {"queueBadge":"Numéro déjà banni","queueHint":"Ce dossier partage son RCCM ou son NIU avec une entreprise bannie ou suspendue.","alertTitle":"RCCM ou NIU déjà utilisé par une entreprise bannie ou suspendue.","alertBody":"Vérifiez qu'il ne s'agit pas de la même entreprise revenue sous un autre compte avant de valider.","infoTitle":"Même RCCM ou NIU que d’autres entreprises.","infoBody":"Un second point de vente de la même société partage ses numéros : c'est normal s'il s'agit bien de la même entreprise.","shared":"{{numbers}} identique"},
       "filters": { "all": "Tous" },
       "statusLabels": {
         "ATTENTE": "En attente",

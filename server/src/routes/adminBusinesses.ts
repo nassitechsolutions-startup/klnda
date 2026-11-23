@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { requireAdmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
+import { findRegistryMatches, REGISTRY_MIN_COMPARABLE_LENGTH, sharesNumberWithBannedSql } from '../lib/registryNumbers.js'
 import { queueCalendarSync } from '../lib/google/calendarSync.js'
 import { notifyAppointmentCancelledByBusiness } from '../lib/notifications/appointmentNotices.js'
 import {
@@ -32,6 +33,8 @@ interface BusinessListRow {
   created_at: Date
   category_name_fr: string
   category_name_en: string
+  /** Shares its RCCM or NIU with a banned or suspended business (lib/registryNumbers.ts). */
+  registry_alert?: boolean
 }
 
 interface BusinessDetailRow extends BusinessListRow {
@@ -65,6 +68,7 @@ function serializeListRow(row: BusinessListRow) {
     kycStatus: row.kyc_status,
     registeredAt: (row.kyc_submitted_at ?? row.created_at).toISOString(),
     category: { nameFr: row.category_name_fr, nameEn: row.category_name_en },
+    registryAlert: row.registry_alert === true,
   }
 }
 
@@ -111,7 +115,8 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     const [listResult, countsResult] = await Promise.all([
       db.query<BusinessListRow>(
         `SELECT b.id, b.public_ref, b.legal_name, b.city, b.kyc_status, b.kyc_submitted_at, b.created_at,
-                c.name_fr AS category_name_fr, c.name_en AS category_name_en
+                c.name_fr AS category_name_fr, c.name_en AS category_name_en,
+                ${sharesNumberWithBannedSql('b', String(REGISTRY_MIN_COMPARABLE_LENGTH))} AS registry_alert
          FROM businesses b
          JOIN business_categories c ON c.id = b.category_id
          WHERE ${conditions.join(' AND ')}
@@ -147,6 +152,7 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     const business = result.rows[0]
     if (!business) throw Errors.notFound()
 
+    const registryMatches = await findRegistryMatches(db, business.id)
     const docsResult = await db.query<KycDocumentRow>(
       `SELECT kind, file_url, mime_type, size_bytes, submission_no, uploaded_at FROM kyc_documents
        WHERE business_id = $1 AND superseded_at IS NULL ORDER BY kind`,
@@ -155,6 +161,11 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
 
     reply.send({
       ...serializeListRow(business),
+      registryAlert: registryMatches.some((m) => m.alert),
+      // Other businesses that declared the same RCCM or NIU: a banned one coming back under a new
+      // account is the case this is for (spec §9.6). Shared numbers can be legitimate (a second
+      // outlet of the same company, §2), so only banned or suspended matches are an alert.
+      registryMatches,
       address: business.address,
       area: business.area,
       ownerFullName: business.owner_full_name,

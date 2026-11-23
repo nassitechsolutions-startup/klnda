@@ -10,6 +10,19 @@ export interface AdminBusinessListItem {
   kycStatus: KycStatus
   registeredAt: string
   category: { nameFr: string; nameEn: string }
+  /** Shares its RCCM or NIU with a banned or suspended business. */
+  registryAlert: boolean
+}
+
+/** Another business that declared the same RCCM or NIU. */
+export interface AdminRegistryMatch {
+  id: string
+  publicRef: string
+  legalName: string
+  kycStatus: KycStatus
+  shared: ('RCCM' | 'NIU')[]
+  /** Banned or suspended: worth a second look before validating. */
+  alert: boolean
 }
 
 export interface AdminBusinessListResponse {
@@ -39,6 +52,7 @@ export interface AdminBusinessDetail extends AdminBusinessListItem {
   kycReason: string | null
   suspendedUntil: string | null
   documents: AdminBusinessDocument[]
+  registryMatches: AdminRegistryMatch[]
 }
 
 export function getBusinesses(params: { status?: KycStatus | 'all'; q?: string } = {}) {
