@@ -60,6 +60,57 @@ describe('POST /api/pro/onboarding/submit', () => {
     expect(response.statusCode).toBe(409)
   })
 
+  // Ban evasion: the guard used to look only at non-banned businesses, so the owner of a banned
+  // business could register a new one and be back on the platform.
+  it('rejects a submission from the owner of a banned business', async () => {
+    const { app } = buildTestApp()
+    const { businessId, ownerEmail } = await createTestBusiness({ kycStatus: 'BANNI', bannedAt: new Date() })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const categorySlug = await insertCategory()
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie }, payload: validPayload({ categorySlug }) })
+
+    expect(response.statusCode).toBe(409)
+    const owned = await testDb().query('SELECT id FROM businesses WHERE owner_user_id = (SELECT owner_user_id FROM businesses WHERE id = $1)', [businessId])
+    expect(owned.rows).toHaveLength(1)
+  })
+
+  it('refuses a draft save from the owner of a banned business too', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail } = await createTestBusiness({ kycStatus: 'BANNI', bannedAt: new Date() })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding', headers: { cookie }, payload: { step1: { name: 'Nouveau' } } })
+
+    expect(response.statusCode).toBe(409)
+  })
+
+  // The race: two submissions at once both pass the read-only check. Simulated by making the check
+  // blind (as if the other submission had not committed yet); the database's unique index decides.
+  it('creates one business, not two, when two submissions race', async () => {
+    let blindCheck = false
+    const { app, kycBucket } = buildTestApp({
+      objectStorage: true,
+      wrapDb: (db) => ({
+        query: (text, params) =>
+          blindCheck && text.startsWith('SELECT 1 FROM businesses WHERE owner_user_id') ? db.query('SELECT 1 WHERE false', []) : db.query(text, params),
+      }),
+    })
+    const { ownerEmail, businessId } = await createTestBusiness({ kycStatus: 'ATTENTE' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const categorySlug = await insertCategory()
+    const filesBefore = kycBucket!.objects.size
+    blindCheck = true
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie }, payload: validPayload({ categorySlug }) })
+
+    expect(response.statusCode).toBe(409)
+    const owned = await testDb().query('SELECT id FROM businesses WHERE owner_user_id = (SELECT owner_user_id FROM businesses WHERE id = $1)', [businessId])
+    expect(owned.rows).toHaveLength(1)
+    // The losing submission's documents are not left in the bucket.
+    expect(kycBucket!.objects.size).toBe(filesBefore)
+  })
+
   it('creates a pending business with documents and default weekly hours (spec §9.0/§8.3)', async () => {
     const { app } = buildTestApp()
     const { cookie } = await createBusinessOwnerSession(app)

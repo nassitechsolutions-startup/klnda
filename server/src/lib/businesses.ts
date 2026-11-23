@@ -112,10 +112,23 @@ export function isWritable(row: BusinessRow, now: Date = new Date()): boolean {
 // (klnda-spec.md §9.7: a banned business has no espace pro access at all).
 export async function loadOwnedBusiness(db: Queryable, ownerUserId: string): Promise<BusinessRow | undefined> {
   const result = await db.query<BusinessRow>(
-    `${BUSINESS_SELECT} WHERE b.owner_user_id = $1 AND b.deleted_at IS NULL AND b.banned_at IS NULL`,
+    // Ordered, so the answer never depends on the order Postgres happens to return rows in. The
+    // database allows one non-deleted business per owner (migration 0016); this keeps the lookup
+    // deterministic even for data written before that rule existed.
+    `${BUSINESS_SELECT} WHERE b.owner_user_id = $1 AND b.deleted_at IS NULL AND b.banned_at IS NULL ORDER BY b.created_at, b.id LIMIT 1`,
     [ownerUserId],
   )
   return result.rows[0]
+}
+
+/**
+ * Whether the account already has a business, BANNED ONES INCLUDED (§17 #31: one account, one
+ * business). loadOwnedBusiness hides banned businesses, which is right for the espace pro and wrong
+ * here: used as the onboarding guard, it let the owner of a banned business register a new one.
+ */
+export async function ownerHasBusiness(db: Queryable, ownerUserId: string): Promise<boolean> {
+  const result = await db.query('SELECT 1 FROM businesses WHERE owner_user_id = $1 AND deleted_at IS NULL LIMIT 1', [ownerUserId])
+  return result.rows.length > 0
 }
 
 export interface ActiveServiceRow {
