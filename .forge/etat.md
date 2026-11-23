@@ -91,6 +91,16 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
         jamais annulé, recherche admin) · #92 FAQ/confidentialité · #94 TLS base non contournable
   - [x] #93 connexion Google (+ temps de réponse égal pour les comptes sans mot de passe)
   - [x] #95 synchronisation Google Calendar (deux sens, jetons chiffrés, file d'envoi)
+- Second audit (2026-11-23), sur la version de production servie avec ses en-têtes réels ; toutes
+  les pages et 19/19 étapes des parcours OK, 0 violation de CSP. Corrigé :
+  - [x] #97 une seule entreprise par compte, imposée en base : le propriétaire d'une entreprise
+        bannie pouvait en recréer une ; deux envois simultanés en créaient deux
+  - [x] #98 `COOKIE_SECRET` réservé à l'API ; webhook Google Calendar soumis à la limite de débit
+  - [x] #99 en-têtes de sécurité du site (`public/_headers` : CSP, anti-clickjacking…), polices
+        servies par le site (plus Google Fonts), `lang="fr"`, vitest corrigé
+  - [x] #100 chargement par page : premier chargement 372 Ko → 114 Ko compressés
+  - Données de démo : les 7 entreprises de `contact@saloneclat.cm` ont chacune leur compte
+    `pro.<slug>@klnda.cm` (même mot de passe de démo)
 
 ## Mise en ligne
 - [x] Domaine délégué à Cloudflare — vérifié le 2026-11-18 (`check-domain.sh`)
@@ -115,6 +125,8 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
 - [ ] Surveillance (Sentry, Better Stack + signaux des 3 tâches), sauvegarde quotidienne de la base
       vers R2 avec test de restauration
 - [ ] HSTS une fois tout vérifié
+- [ ] Photos de la page d'accueil chargées depuis Pexels : garder ou remplacer par celles du client
+      (si remplacées, retirer `images.pexels.com` de la CSP) — décision de contenu
 
 ## Livraison
 - Dernière tranche payée : non.
