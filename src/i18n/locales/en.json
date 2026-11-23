@@ -703,6 +703,7 @@
     "businesses": {
       "title": "Businesses",
       "searchPlaceholder": "Search a business, a city…",
+      "registry": {"queueBadge":"Number already banned","queueHint":"This file shares its RCCM or NIU with a banned or suspended business.","alertTitle":"RCCM or NIU already used by a banned or suspended business.","alertBody":"Check that this is not the same business back under another account before approving.","infoTitle":"Same RCCM or NIU as other businesses.","infoBody":"A second outlet of the same company shares its numbers: that is expected if it is indeed the same business.","shared":"same {{numbers}}"},
       "filters": { "all": "All" },
       "statusLabels": {
         "ATTENTE": "Pending",

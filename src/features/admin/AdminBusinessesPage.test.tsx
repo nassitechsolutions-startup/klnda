@@ -36,6 +36,7 @@ const BUSINESS_ATTENTE = {
   kycStatus: 'ATTENTE',
   registeredAt: '2026-08-01T10:00:00Z',
   category: CATEGORY,
+  registryAlert: false,
 }
 
 const COUNTS = { all: 1, ATTENTE: 1, VALIDE: 0, REJETE: 0, SUSPENDU: 0, BANNI: 0 }
@@ -55,6 +56,7 @@ function detailFor(status: string) {
     kycReviewedAt: null,
     kycReason: status === 'REJETE' ? 'Document illisible' : null,
     suspendedUntil: null,
+    registryMatches: [],
     documents: [
       { kind: 'RCCM', fileUrl: 'data:application/pdf;base64,cmNjbQ==', mimeType: 'application/pdf', sizeBytes: 100, submissionNo: 1, uploadedAt: '2026-08-01T10:00:00Z' },
       { kind: 'NIU', fileUrl: 'data:application/pdf;base64,bml1', mimeType: 'application/pdf', sizeBytes: 90, submissionNo: 1, uploadedAt: '2026-08-01T10:00:00Z' },
@@ -94,6 +96,53 @@ function renderPage(initialPath: string, handlers: Record<string, RouteHandler>)
 }
 
 describe('AdminBusinessesPage', () => {
+  // Ban evasion (spec §9.6): the same RCCM/NIU as a banned business, under a new account.
+  it('flags in the queue a file that shares a number with a banned business', async () => {
+    renderPage('/admin/entreprises', {
+      '/api/admin/businesses': () => jsonResponse(200, { businesses: [{ ...BUSINESS_ATTENTE, registryAlert: true }], counts: COUNTS }),
+    })
+
+    expect(await screen.findByText('Numéro déjà banni')).toBeInTheDocument()
+  })
+
+  it('names the banned business in the file, with a link to it', async () => {
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () =>
+        jsonResponse(200, {
+          ...detailFor('ATTENTE'),
+          registryAlert: true,
+          registryMatches: [{ id: 'b9', publicRef: 'KL-0042', legalName: 'Ancien Salon', kycStatus: 'BANNI', shared: ['RCCM'], alert: true }],
+        }),
+    })
+
+    const panel = await screen.findByRole('alert')
+    expect(panel).toHaveTextContent('RCCM ou NIU déjà utilisé par une entreprise bannie ou suspendue.')
+    expect(screen.getByRole('link', { name: 'Ancien Salon' })).toHaveAttribute('href', '/admin/entreprises/b9')
+    expect(panel).toHaveTextContent('RCCM identique')
+  })
+
+  // §2: a second outlet of the same company shares its numbers. Information, not an alarm.
+  it('shows a match with a business in good standing as information only', async () => {
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () =>
+        jsonResponse(200, {
+          ...detailFor('ATTENTE'),
+          registryMatches: [{ id: 'b8', publicRef: 'KL-0043', legalName: 'Salon Éclat Akwa', kycStatus: 'VALIDE', shared: ['RCCM', 'NIU'], alert: false }],
+        }),
+    })
+
+    expect(await screen.findByText('Même RCCM ou NIU que d’autres entreprises.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows nothing when no other business shares the numbers', async () => {
+    renderPage('/admin/entreprises/b1', { '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')) })
+
+    expect(await screen.findByText('Chantal Mballa')).toBeInTheDocument()
+    expect(screen.queryByText(/RCCM ou NIU/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Numéro déjà banni')).not.toBeInTheDocument()
+  })
+
   it('shows an unauthorized message for a non-admin session', async () => {
     renderPage('/admin/entreprises', {
       '/api/me': () => jsonResponse(200, { id: 'c1', role: 'client', fullName: 'Client Test', email: 'c@test.cm', phoneVerifiedAt: null }),

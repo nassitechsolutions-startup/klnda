@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/formatting'
 import { cn } from '@/lib/utils'
 import { AdminLayout } from './AdminLayout'
 import { DocumentViewerModal } from './components/DocumentViewerModal'
+import { RegistryMatchesPanel } from './components/RegistryMatchesPanel'
 import { MotifModal, type MotifModalKind } from './components/MotifModal'
 import * as adminBusinessesApi from './lib/adminBusinessesApi'
 import type {
@@ -104,6 +105,15 @@ function BusinessListView({
                   </div>
                 </div>
                 <span className="hidden text-caption text-ink-muted sm:block">{formatDate(b.registeredAt, i18n.language)}</span>
+                {b.registryAlert && (
+                  <span
+                    title={t('admin.businesses.registry.queueHint')}
+                    className="inline-flex items-center gap-1 rounded-pill bg-status-danger-bg px-2.5 py-1 text-caption font-semibold text-status-danger-fg"
+                  >
+                    <Icon name="shield-alert" size={13} aria-hidden="true" />
+                    {t('admin.businesses.registry.queueBadge')}
+                  </span>
+                )}
                 <span className={cn('rounded-pill px-2.5 py-1 text-caption font-semibold', kycStatusClassName(b.kycStatus))}>
                   {t(`admin.businesses.statusLabels.${b.kycStatus}`)}
                 </span>
@@ -309,6 +319,8 @@ export function AdminBusinessesPage() {
                     </div>
                   ))}
                 </div>
+
+                <RegistryMatchesPanel matches={detail.registryMatches ?? []} />
 
                 {(detail.kycStatus === 'REJETE' || detail.kycStatus === 'SUSPENDU') && detail.kycReason && (
                   <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-status-danger-fg bg-status-danger-bg p-3.5 text-body-sm">
