@@ -30,10 +30,8 @@ import { meRoutes } from './routes/me.js'
 import { guideRoutes } from './routes/guides.js'
 import { googleAuthRoutes, type GoogleSignIn } from './routes/googleAuth.js'
 import { HttpGoogleOAuthClient } from './lib/google/oauth.js'
-import { HttpGoogleCalendarApi } from './lib/google/calendarApi.js'
-import { CalendarSync } from './lib/google/calendarSync.js'
-import { AesGcmTokenCipher, parseTokenKeys } from './lib/tokenCipher.js'
-import { googleCalendarWebhookRoutes, proCalendarRoutes, type CalendarFeature } from './routes/proCalendar.js'
+import { defaultCalendarFeature, type CalendarFeature } from './lib/google/calendarFeature.js'
+import { googleCalendarWebhookRoutes, proCalendarRoutes } from './routes/proCalendar.js'
 import { proRoutes } from './routes/pro.js'
 import { proOnboardingRoutes } from './routes/proOnboarding.js'
 import { proProfileRoutes } from './routes/proProfile.js'
@@ -106,22 +104,6 @@ export interface BuildAppOptions {
   googleSignIn?: GoogleSignIn | null
   /** Google Calendar sync (§8.5). Same convention: omitted reads the environment, `null` is off. */
   calendarFeature?: CalendarFeature | null
-}
-
-/** The calendar sync as configured in the environment, or nothing. Also used by scripts/calendar.ts. */
-export function defaultCalendarFeature(db: Queryable, log?: { warn: (details: Record<string, unknown>, message: string) => void }): CalendarFeature | undefined {
-  const oauth = env.google
-  const calendar = env.googleCalendar
-  if (!oauth || !calendar) return undefined
-  const sync = new CalendarSync({
-    db,
-    cipher: new AesGcmTokenCipher(parseTokenKeys(calendar.tokenKeys)),
-    tokens: new HttpGoogleOAuthClient({ clientId: oauth.clientId, clientSecret: oauth.clientSecret }),
-    api: new HttpGoogleCalendarApi(),
-    webhookUrl: calendar.webhookUrl,
-    log,
-  })
-  return { oauth, calendar, sync }
 }
 
 function defaultGoogleSignIn(): GoogleSignIn | undefined {

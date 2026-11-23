@@ -53,13 +53,18 @@ const readTrustedProxyHops = lazy(() => parseTrustedProxyHops(optional('TRUSTED_
 const readOriginAuthSecret = lazy(() => parseOriginAuthSecret(optional('ORIGIN_AUTH_SECRET'), readTrustedProxyHops(), isProduction))
 const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
 const readGoogle = lazy(() => parseGoogleConfig(optional, isProduction))
+const readCookieSecret = lazy(() => required('COOKIE_SECRET'))
 const readGoogleCalendar = lazy(() => parseGoogleCalendarConfig(optional, isProduction, readGoogle()))
 
 export const env = {
   databaseUrl: required('DATABASE_URL'),
   port: Number(process.env.PORT ?? 8787),
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
-  cookieSecret: required('COOKIE_SECRET'),
+  // Signs the session cookie: the HTTP server's alone. Read lazily like the settings below, so the
+  // scheduled processes, which never set or read a cookie, are not handed it (ASVS V13).
+  get cookieSecret(): string {
+    return readCookieSecret()
+  },
   // Base URL of the frontend — used to build the password-reset link (server/src/routes/auth.ts).
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
   isProduction,

@@ -2,18 +2,14 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import { z } from 'zod'
 import type { Queryable } from '../db.js'
 import { Errors } from '../lib/errors.js'
-import type { GoogleCalendarConfig, GoogleOAuthConfig } from '../lib/google/config.js'
-import { CalendarSync, queueCalendarSync, sealContext } from '../lib/google/calendarSync.js'
+import type { CalendarFeature } from '../lib/google/calendarFeature.js'
+import { queueCalendarSync, sealContext } from '../lib/google/calendarSync.js'
 import { authorizationUrl, pkceChallenge } from '../lib/google/oauth.js'
 import { decodeTransaction, encodeTransaction, GOOGLE_OAUTH_TTL_SECONDS, newTransaction } from '../lib/google/transaction.js'
 import { requirePro, requireWritable } from '../lib/proAuth.js'
 import { sameSecret } from '../lib/tokens.js'
 
-export interface CalendarFeature {
-  oauth: GoogleOAuthConfig
-  calendar: GoogleCalendarConfig
-  sync: CalendarSync
-}
+export type { CalendarFeature }
 
 interface ProCalendarRoutesOptions extends FastifyPluginOptions {
   db: Queryable

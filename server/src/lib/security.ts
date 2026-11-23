@@ -51,13 +51,20 @@ export const GLOBAL_RATE_LIMIT = {
 } as const
 
 /**
- * Paths the global limit does not apply to.
+ * Paths the global limit does not apply to: the payment and messaging callbacks, by exact path.
  *
- * Webhooks come from a provider's infrastructure, not a user: a burst of payment callbacks after
- * an outage is exactly when they must all arrive, and rate-limiting them would silently drop
- * money notifications. They carry a signature instead, which is the right control for a caller
- * that authenticates itself.
+ * They come from a provider's infrastructure, not a user: a burst of payment callbacks after an
+ * outage is exactly when they must all arrive, and rate-limiting them would silently drop money
+ * notifications. They carry a signature instead, the right control for a caller that
+ * authenticates itself.
+ *
+ * Deliberately NOT every /api/webhooks/ path. The Google Calendar push (§8.5) costs a database
+ * lookup per request and loses nothing when limited (the 15-minute pass re-reads the calendar
+ * anyway), so it stays under the limit like any other public route. A prefix rule exempted it
+ * without anyone deciding to, and would exempt the next webhook too.
  */
+const RATE_LIMIT_EXEMPT_PATHS = new Set(['/api/webhooks/mobile-money', '/api/webhooks/whatsapp'])
+
 export function isRateLimitExempt(url: string): boolean {
-  return url.startsWith('/api/webhooks/')
+  return RATE_LIMIT_EXEMPT_PATHS.has(url.split('?')[0] ?? url)
 }

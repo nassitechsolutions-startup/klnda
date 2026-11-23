@@ -1,4 +1,4 @@
-# klnda API image. The same image runs the HTTP server and the three one-off processes; only the
+# klnda API image. The same image runs the HTTP server and the four one-off processes; only the
 # command differs (Twelve-Factor, factor 12: admin processes run in the same codebase and
 # environment as the app):
 #
@@ -7,6 +7,10 @@
 #   node --enable-source-maps scripts/jobs.js      scheduled work, every 15 minutes
 #   node --enable-source-maps scripts/worker.js    drain the notification queue
 #   node --enable-source-maps scripts/reconcile.js reconcile pending Mobile Money payments
+#   node --enable-source-maps scripts/calendar.js  Google Calendar sync both ways, every 15 minutes
+#                                                  (exits 0 doing nothing when the sync is not configured)
+#
+# None of the one-off processes needs COOKIE_SECRET: give it to the API service only.
 #
 # Configuration comes only from the environment, never from a file in the image: server/.env is
 # excluded by .dockerignore, and must stay that way.
