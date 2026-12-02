@@ -33,9 +33,16 @@ function directives(): Map<string, string[]> {
 }
 
 describe('public/_headers', () => {
-  it('runs scripts from the site only: no inline script, no eval, no other origin', () => {
-    expect(directives().get('script-src')).toEqual(["'self'"])
+  // One origin besides the site, and only that one: Cloudflare Web Analytics, which Cloudflare
+  // injects into every page. Still no inline script and no eval.
+  it('runs scripts from the site and Cloudflare Web Analytics only: no inline script, no eval', () => {
+    expect(directives().get('script-src')).toEqual(["'self'", 'https://static.cloudflareinsights.com'])
     expect(headersFile).not.toContain("'unsafe-eval'")
+    expect(directives().get('script-src')).not.toContain("'unsafe-inline'")
+  })
+
+  it('connects to the site, the API and the analytics beacon only', () => {
+    expect(directives().get('connect-src')).toEqual(["'self'", 'https://api.klnda.cm', 'https://cloudflareinsights.com'])
   })
 
   it('refuses framing by any site (clickjacking)', () => {
