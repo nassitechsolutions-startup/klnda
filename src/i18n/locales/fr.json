@@ -675,6 +675,8 @@
         "lastLogin": "Dernière connexion :",
         "neverLoggedIn": "jamais connecté",
         "codeHint": "Requis pour toute création de compte admin. Connu des superadmins uniquement.",
+        "showCode": "Afficher le code",
+        "hideCode": "Masquer le code",
         "roles": { "superadmin": "Superadmin", "admin": "Admin" },
         "fields": { "name": "Nom", "email": "E-mail", "code": "Code superadmin" },
         "placeholders": { "name": "Marthe Eyenga", "email": "prenom@klnda.cm" },
