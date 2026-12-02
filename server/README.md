@@ -51,16 +51,29 @@ counterpart creates only what the platform cannot work without (`src/lib/bootstr
 - one superadmin, with a random temporary password that expires after 72 hours and must be
   changed at first sign-in. The back office stays closed until it is.
 
+Run it **once, from the operator's own machine**, never as a platform job: the credentials go to a
+local file, and a job's container would take the file with it. The script refuses to run where a
+hosting platform's variables say it is inside one.
+
 ```bash
+# DATABASE_URL: the production database. The BOOTSTRAP_* values: the client's.
 BOOTSTRAP_SUPERADMIN_EMAIL=… BOOTSTRAP_SUPERADMIN_NAME=… \
 BOOTSTRAP_CONTACT_PHONE=+2376… BOOTSTRAP_CONTACT_EMAIL=… BOOTSTRAP_CONTACT_ADDRESS=… \
-node scripts/bootstrap.js ./klnda-credentials.env
+npm run bootstrap -- ./klnda-credentials.env
 ```
 
-The superadmin code and the temporary password go to that file, which is readable by its owner
-only, and are never printed. Hand them to the superadmin, then delete the file. Running the script
-again creates only what is missing: it never overwrites settings, resets the code, or adds a second
-superadmin.
+The superadmin code and the temporary password go to that file, never to the output. The file is
+created readable by its owner only on Linux and macOS; Windows ignores that mode, so write it to a
+private folder outside anything synced. The script refuses to overwrite an existing file. If the
+file cannot be written, nothing is created, and if the commit fails, the file is removed. Hand the
+values to the superadmin, then delete the file.
+
+Running it again creates only what is missing: it never overwrites settings, never adds a second
+superadmin, and concurrent runs are serialised by a database lock. Recovery:
+
+- a lost temporary password: the superadmin uses « Mot de passe oublié »;
+- a lost superadmin code: run again with `--reset-superadmin-code`, which replaces it and writes the
+  new one to a new file. Nothing else in the platform can reset it.
 
 ## Running the API
 

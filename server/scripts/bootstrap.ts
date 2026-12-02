@@ -2,64 +2,68 @@
  * Prepares a freshly migrated production database (src/lib/bootstrap.ts): categories, platform
  * settings with a random superadmin code, and one superadmin with a temporary password.
  *
- *   BOOTSTRAP_SUPERADMIN_EMAIL=… BOOTSTRAP_SUPERADMIN_NAME=… \
- *   BOOTSTRAP_CONTACT_PHONE=+237… BOOTSTRAP_CONTACT_EMAIL=… BOOTSTRAP_CONTACT_ADDRESS=… \
- *   node scripts/bootstrap.js <credentials file>
+ *   npm run bootstrap -- <credentials file> [--reset-superadmin-code]    (from the source tree)
+ *   node scripts/bootstrap.js <credentials file> [...]                    (from the built image)
+ *
+ * with BOOTSTRAP_SUPERADMIN_EMAIL, BOOTSTRAP_SUPERADMIN_NAME, BOOTSTRAP_CONTACT_PHONE (+237…),
+ * BOOTSTRAP_CONTACT_EMAIL and BOOTSTRAP_CONTACT_ADDRESS set, and DATABASE_URL pointing at the
+ * production database.
  *
  * The production counterpart of seed/seed.ts, which must never run there. Safe to run again: it
- * creates only what is missing and never overwrites anything.
+ * creates only what is missing and never overwrites anything, except the superadmin code when
+ * --reset-superadmin-code asks for a new one (the recovery path if it was lost).
  *
- * The superadmin code and the temporary password are written to the credentials file, readable by
- * its owner only, and never printed. The script refuses to overwrite that file. Hand the two values
- * to the superadmin through a channel of their choosing, then delete the file: the password expires
- * after 72 hours and must be changed at first sign-in.
+ * Run it from the operator's own machine, never as a platform job: the credentials go to a local
+ * file, and a job's container takes the file with it when it exits, losing the only copy. It
+ * refuses to run where a hosting platform's variables say it is inside one.
+ *
+ * The file is created readable by its owner only on Linux and macOS. Windows ignores that mode:
+ * write it to a folder only you can read, outside anything synced (OneDrive, Dropbox). Hand the
+ * values to the superadmin, then delete the file. The password expires after 72 hours and must be
+ * changed at first sign-in; a lost one is recovered with « Mot de passe oublié ».
  */
-import { writeFileSync } from 'node:fs'
+import { unlinkSync, writeFileSync } from 'node:fs'
 import { getPool } from '../src/db.js'
-import { bootstrapPlatform } from '../src/lib/bootstrap.js'
+import { runBootstrap } from '../src/lib/bootstrap.js'
 
-const outputPath = process.argv[2]
+const args = process.argv.slice(2)
+const outputPath = args.find((arg) => !arg.startsWith('--'))
+const resetSuperadminCode = args.includes('--reset-superadmin-code')
 if (!outputPath) {
-  console.error('Usage: node scripts/bootstrap.js <credentials file>')
+  console.error('Usage: node scripts/bootstrap.js <credentials file> [--reset-superadmin-code]')
   process.exit(2)
 }
 
-const input = {
-  superadminEmail: process.env.BOOTSTRAP_SUPERADMIN_EMAIL ?? '',
-  superadminName: process.env.BOOTSTRAP_SUPERADMIN_NAME ?? '',
-  contactPhone: process.env.BOOTSTRAP_CONTACT_PHONE ?? '',
-  contactEmail: process.env.BOOTSTRAP_CONTACT_EMAIL ?? '',
-  contactAddress: process.env.BOOTSTRAP_CONTACT_ADDRESS ?? '',
+// Cloud Run services and jobs, and Render, set these in every container they start.
+const platform = ['K_SERVICE', 'CLOUD_RUN_JOB', 'RENDER'].find((name) => process.env[name])
+if (platform) {
+  console.error(JSON.stringify({ error: `Refusing to run on a hosting platform (${platform} is set): the credentials file would leave with the container.` }))
+  process.exit(1)
+}
+if (process.platform === 'win32') {
+  console.error(JSON.stringify({ warning: 'Windows ignores the owner-only file mode: write the credentials file to a private, unsynced folder.' }))
 }
 
 const pool = getPool()
 const client = await pool.connect()
 try {
-  await client.query('BEGIN')
-  const result = await bootstrapPlatform(client, input)
-
-  const lines: string[] = []
-  if (result.superadminCode) lines.push(`SUPERADMIN_CODE=${result.superadminCode}`)
-  if (result.superadmin) {
-    lines.push(`SUPERADMIN_EMAIL=${result.superadmin.email}`)
-    lines.push(`SUPERADMIN_TEMPORARY_PASSWORD=${result.superadmin.temporaryPassword}`)
-    lines.push(`# The temporary password expires ${result.superadmin.expiresInHours} hours after this run.`)
-  }
-  // Written before the commit: if the file cannot be written, nothing is created, rather than an
-  // account whose only password was lost.
-  if (lines.length > 0) writeFileSync(outputPath, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 })
-  await client.query('COMMIT')
-
-  console.log(
-    JSON.stringify({
-      categoriesAdded: result.categories,
-      settingsCreated: Boolean(result.superadminCode),
-      superadminCreated: Boolean(result.superadmin),
-      credentials: lines.length > 0 ? outputPath : null,
-    }),
+  const summary = await runBootstrap(
+    client,
+    {
+      superadminEmail: process.env.BOOTSTRAP_SUPERADMIN_EMAIL ?? '',
+      superadminName: process.env.BOOTSTRAP_SUPERADMIN_NAME ?? '',
+      contactPhone: process.env.BOOTSTRAP_CONTACT_PHONE ?? '',
+      contactEmail: process.env.BOOTSTRAP_CONTACT_EMAIL ?? '',
+      contactAddress: process.env.BOOTSTRAP_CONTACT_ADDRESS ?? '',
+    },
+    { resetSuperadminCode },
+    {
+      write: (content) => writeFileSync(outputPath, content, { flag: 'wx', mode: 0o600 }),
+      remove: () => unlinkSync(outputPath),
+    },
   )
+  console.log(JSON.stringify({ ...summary, credentials: summary.credentialsWritten ? outputPath : null }))
 } catch (err) {
-  await client.query('ROLLBACK')
   console.error(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }))
   process.exitCode = 1
 } finally {

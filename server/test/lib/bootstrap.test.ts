@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
-import { describe, expect, it } from 'vitest'
-import { bootstrapPlatform, validateBootstrapInput, type BootstrapInput } from '../../src/lib/bootstrap.js'
+import { describe, expect, it, vi } from 'vitest'
+import type { Queryable } from '../../src/db.js'
+import { BOOTSTRAP_LOCK_SQL, bootstrapPlatform, runBootstrap, validateBootstrapInput, type BootstrapInput } from '../../src/lib/bootstrap.js'
 import { CATEGORIES } from '../../src/lib/categories.js'
 import { unique } from '../helpers/fixtures.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
@@ -135,5 +136,97 @@ describe('bootstrapPlatform', () => {
     const db = await asFreshDatabase()
     await expect(bootstrapPlatform(db, input({ contactPhone: 'nope' }))).rejects.toThrow()
     expect((await db.query('SELECT 1 FROM platform_settings')).rowCount).toBe(0)
+  })
+})
+
+describe('bootstrapPlatform — recovery and concurrency', () => {
+  // Nothing else in the platform can reset the superadmin code: this is the way back if it is lost.
+  it('replaces the superadmin code only when asked, and hands back the new one', async () => {
+    const db = await asFreshDatabase()
+    const { superadminCode: first } = await bootstrapPlatform(db, input())
+
+    const { superadminCode: second } = await bootstrapPlatform(db, input(), { resetSuperadminCode: true })
+
+    const hash = (await db.query<{ h: string }>('SELECT superadmin_code_hash AS h FROM platform_settings')).rows[0]!.h
+    expect(second).toBeDefined()
+    expect(second).not.toBe(first)
+    expect(await bcrypt.compare(second!, hash)).toBe(true)
+    expect(await bcrypt.compare(first!, hash)).toBe(false)
+  })
+
+  // Two runs at once must not both find no superadmin and both create one: the lock comes first.
+  it('takes the bootstrap lock before reading anything', async () => {
+    const statements: string[] = []
+    const db = {
+      async query(text: string) {
+        statements.push(text)
+        return { rows: [], rowCount: 0 }
+      },
+    } as unknown as Queryable
+
+    await bootstrapPlatform(db, input())
+
+    expect(statements[0]).toBe(BOOTSTRAP_LOCK_SQL)
+  })
+})
+
+describe('runBootstrap — the credentials file and the commit', () => {
+  /** A connection that answers everything with no rows, and can be made to fail at COMMIT. */
+  function fakeClient(failAt?: 'COMMIT') {
+    const statements: string[] = []
+    const client = {
+      async query(text: string) {
+        statements.push(text)
+        if (text === failAt) throw new Error('connection lost')
+        return { rows: [], rowCount: 0 }
+      },
+    } as unknown as Queryable
+    return { client, statements }
+  }
+
+  it('writes the credentials before committing, and prints no secret', async () => {
+    const { client, statements } = fakeClient()
+    let writtenWhen = -1
+    let content = ''
+    const summary = await runBootstrap(client, input(), {}, {
+      write: (c) => {
+        writtenWhen = statements.length
+        content = c
+      },
+      remove: () => undefined,
+    })
+
+    expect(writtenWhen).toBeGreaterThan(0)
+    expect(statements.indexOf('COMMIT')).toBe(writtenWhen)
+    expect(content).toMatch(/^SUPERADMIN_CODE=.+\nSUPERADMIN_EMAIL=.+\nSUPERADMIN_TEMPORARY_PASSWORD=.+/)
+    expect(summary).toEqual({ categoriesAdded: 0, settingsCreatedOrCodeReset: true, superadminCreated: true, credentialsWritten: true })
+    const password = content.match(/SUPERADMIN_TEMPORARY_PASSWORD=(.+)/)![1]!
+    expect(JSON.stringify(summary)).not.toContain(password)
+  })
+
+  // An existing file (wx refuses it): nothing is created, rather than an account whose only
+  // password could not be written down.
+  it('rolls everything back when the file cannot be written', async () => {
+    const { client, statements } = fakeClient()
+    const remove = vi.fn()
+    const write = () => {
+      throw Object.assign(new Error('EEXIST: file already exists'), { code: 'EEXIST' })
+    }
+
+    await expect(runBootstrap(client, input(), {}, { write, remove })).rejects.toThrow('EEXIST')
+
+    expect(statements).toContain('ROLLBACK')
+    expect(statements).not.toContain('COMMIT')
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('removes the file when the commit fails, so it never holds credentials that do not exist', async () => {
+    const { client, statements } = fakeClient('COMMIT')
+    const remove = vi.fn()
+
+    await expect(runBootstrap(client, input(), {}, { write: () => undefined, remove })).rejects.toThrow('connection lost')
+
+    expect(statements).toContain('ROLLBACK')
+    expect(remove).toHaveBeenCalledTimes(1)
   })
 })

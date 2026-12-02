@@ -4,6 +4,8 @@
 #
 #   node --enable-source-maps src/server.js        the API (default)
 #   node --enable-source-maps scripts/migrate.js   apply pending migrations, before a deploy
+#   node --enable-source-maps scripts/bootstrap.js prepare a fresh production database, ONCE, from the
+#                                                  operator's machine (see the script; it refuses to run on a platform)
 #   node --enable-source-maps scripts/jobs.js      scheduled work, every 15 minutes
 #   node --enable-source-maps scripts/worker.js    drain the notification queue
 #   node --enable-source-maps scripts/reconcile.js reconcile pending Mobile Money payments
