@@ -342,3 +342,35 @@ describe('smsBody', () => {
     expect(smsBody(aNotification(), variables as Record<string, string>)).toBe('appt_reminder_h2')
   })
 })
+
+describe('drainQueue — stopping on shutdown', () => {
+  // A deploy stops the process while the queue drains. The message in flight is always recorded;
+  // the ones not reached are handed back for the next run instead of being cut off half-sent.
+  it('finishes the send in flight, stops before the next, and hands the rest back', async () => {
+    const stop = new AbortController()
+    const { deps, recorded } = buildDeps([aNotification({ id: 'n1' }), aNotification({ id: 'n2' }), aNotification({ id: 'n3' })])
+    const send = deps.zindua.send.bind(deps.zindua)
+    deps.zindua.send = (async (request: Parameters<typeof send>[0]) => {
+      const sent = await send(request)
+      stop.abort()
+      return sent
+    }) as typeof deps.zindua.send
+
+    const result = await drainQueue({ ...deps, signal: stop.signal })
+
+    expect(recorded.zinduaSends).toHaveLength(1)
+    expect(writesTo(recorded, "status = 'sent'")).toHaveLength(1)
+    expect(writesTo(recorded, 'claimed_until = NULL')[0]?.params).toEqual([['n2', 'n3']])
+    expect(result).toMatchObject({ claimed: 3, sent: 1, released: 2 })
+  })
+
+  it('runs to the end when nothing asks it to stop', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ id: 'n1' }), aNotification({ id: 'n2' })])
+
+    const result = await drainQueue({ ...deps, signal: new AbortController().signal })
+
+    expect(result).toMatchObject({ sent: 2 })
+    expect(result.released).toBeUndefined()
+    expect(writesTo(recorded, 'claimed_until = NULL')).toHaveLength(0)
+  })
+})

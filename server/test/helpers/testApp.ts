@@ -1,4 +1,4 @@
-import { buildApp } from '../../src/app.js'
+import { buildApp, type BuildAppOptions } from '../../src/app.js'
 import type { Queryable } from '../../src/db.js'
 import { DataUrlImageStore, ObjectImageStore } from '../../src/lib/imageStore.js'
 import { InlineKycDocumentStore, ObjectKycDocumentStore } from '../../src/lib/kycDocuments.js'
@@ -123,6 +123,7 @@ export function buildTestApp({
   wrapDb = (db) => db,
   googleSignIn = null,
   calendarFeature = null,
+  scheduledTasks = null,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -133,6 +134,8 @@ export function buildTestApp({
   googleSignIn?: GoogleSignIn | null
   /** Google Calendar sync against fakes; off unless a test asks. */
   calendarFeature?: CalendarFeature | null
+  /** POST /internal/tasks/:name with fake tasks; off unless a test asks, whatever the machine's .env says. */
+  scheduledTasks?: BuildAppOptions['scheduledTasks']
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const emailProvider = new RecordingEmailProvider()
@@ -150,6 +153,7 @@ export function buildTestApp({
     originAuthSecret: originAuthSecret ?? null,
     googleSignIn,
     calendarFeature,
+    scheduledTasks,
   })
   return { app, otpProvider, emailProvider, paymentGateway, publicBucket, kycBucket }
 }
@@ -170,6 +174,7 @@ export function buildTestAppWithoutPayments() {
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
     trustedProxyHops: TEST_TRUSTED_PROXY_HOPS,
     originAuthSecret: null,
+    scheduledTasks: null,
   })
   return { app }
 }
