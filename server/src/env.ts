@@ -1,6 +1,7 @@
 import { parseGoogleCalendarConfig, parseGoogleConfig, type GoogleCalendarConfig, type GoogleOAuthConfig } from './lib/google/config.js'
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
+import { parseSchedulerSecret } from './lib/scheduled/secret.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
 
 function required(name: string): string {
@@ -54,6 +55,7 @@ const readOriginAuthSecret = lazy(() => parseOriginAuthSecret(optional('ORIGIN_A
 const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
 const readGoogle = lazy(() => parseGoogleConfig(optional, isProduction))
 const readCookieSecret = lazy(() => required('COOKIE_SECRET'))
+const readSchedulerSecret = lazy(() => parseSchedulerSecret(optional('SCHEDULER_SECRET')))
 const readGoogleCalendar = lazy(() => parseGoogleCalendarConfig(optional, isProduction, readGoogle()))
 
 export const env = {
@@ -77,6 +79,11 @@ export const env = {
   // production when more than one proxy is trusted (lib/proxyTrust.ts).
   get originAuthSecret(): string | undefined {
     return readOriginAuthSecret()
+  },
+  // Bearer secret of POST /internal/tasks/:name, for a host without its own scheduler
+  // (routes/scheduledTasks.ts). Unset: the route does not exist. Read lazily like the settings above.
+  get schedulerSecret(): string | undefined {
+    return readSchedulerSecret()
   },
 
   // Cloudflare R2 for images and KYC documents. Unset locally, where files fall back to data URLs;

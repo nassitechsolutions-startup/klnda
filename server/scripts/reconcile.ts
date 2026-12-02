@@ -14,42 +14,9 @@
  * It refuses to run without credentials rather than reporting a clean pass over work it could not
  * actually check — a reconciliation job that silently does nothing is worse than one that fails,
  * because its own success is what you would be trusting.
+ *
+ * The work itself lives in src/lib/scheduled/tasks.ts, shared with POST /internal/tasks/payments.
  */
-import { getPool } from '../src/db.js'
-import { env } from '../src/env.js'
-import { reconcilePendingPayments } from '../src/lib/jobs/reconcilePayments.js'
-import { KpayClient } from '../src/lib/providers/kpay.js'
+import { runTaskAsProcess } from '../src/lib/scheduled/process.js'
 
-const { kpay } = env
-
-if (!kpay.apiKey || !kpay.secretKey) {
-  console.error(
-    JSON.stringify({
-      error:
-        'KPAY_API_KEY and KPAY_SECRET_KEY are both required. KPay authenticates every call with X-API-Key and X-Secret-Key; without both, every lookup answers 401 and no payment can be reconciled.',
-    }),
-  )
-  process.exit(1)
-}
-
-const pool = getPool()
-
-try {
-  const result = await reconcilePendingPayments({
-    db: pool,
-    gateway: new KpayClient({ apiKey: kpay.apiKey, secretKey: kpay.secretKey, baseUrl: kpay.baseUrl }),
-    // stdout as an event stream, not a log file (Twelve-Factor, factor 11).
-    logger: {
-      info: (details, message) => console.log(JSON.stringify({ level: 'info', message, ...details })),
-      warn: (details, message) => console.log(JSON.stringify({ level: 'warn', message, ...details })),
-    },
-  })
-  console.log(JSON.stringify({ job: 'reconcilePendingPayments', ...result }))
-} catch (err) {
-  // Non-zero so the scheduler notices. A reconciliation that dies quietly leaves payments
-  // unsettled and nothing says so.
-  console.error(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }))
-  process.exitCode = 1
-} finally {
-  await pool.end()
-}
+await runTaskAsProcess('payments')

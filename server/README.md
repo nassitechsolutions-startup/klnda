@@ -103,7 +103,10 @@ docker build --tag klnda-server .     # the API and the one-off processes, one i
 
 The same image runs the API (its default command) and, with a different command, the migrations
 and the four scheduled processes (jobs, worker, reconcile, calendar); the list is at the top of the
-`Dockerfile`. Each process is given only the settings it reads: `COOKIE_SECRET` goes to the API alone. Configuration comes
+`Dockerfile`. On a host that cannot schedule those processes (Render's free plan), set
+`SCHEDULER_SECRET` instead: the API then starts the same tasks itself when the scheduler Worker in
+`deploy/scheduler/` calls `POST /internal/tasks/:name`. Both ways run the one definition of the work
+in `src/lib/scheduled/tasks.ts`. Each process is given only the settings it reads: `COOKIE_SECRET` goes to the API alone. Configuration comes
 only from the environment. The `Server image` CI job builds it on every pull request, applies the
 migrations from it, checks `/health`, and checks that SIGTERM drains and exits 0.
 
