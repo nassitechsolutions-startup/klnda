@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createAdminSession, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
 import { testDb } from '../helpers/testDb.js'
-import { markSent } from '../../src/lib/notifications/queue.js'
+import { markFailed, markSent } from '../../src/lib/notifications/queue.js'
 
 const SUPERADMIN_CODE = 'KLNDA-TEST-CODE'
 
@@ -364,6 +364,37 @@ describe('the admin invitation e-mail (spec §6.5)', () => {
     expect(row?.status).toBe('sent')
     // The rest of the row is intact: only the payload is emptied.
     expect(row?.provider_ref).toBe('provider-ref-1')
+    expect(row?.payload).toEqual({})
+  })
+
+  // The defect: with the e-mail provider refusing (an unfunded account, seen in production), the
+  // invitation failed and its temporary password stayed in the queue row for good.
+  it('clears the password from the queue row when the message fails too', async () => {
+    const { app } = buildTestApp()
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const { cookie } = await createAdminSession(app, 'superadmin')
+    const email = `invited-${unique()}@klnda.test`
+    await app.inject({
+      method: 'POST',
+      url: '/api/admin/admins',
+      headers: { cookie },
+      payload: { fullName: 'Nouvel Admin', email, superadminCode: SUPERADMIN_CODE },
+    })
+    const id = (
+      await testDb().query<{ id: string }>("SELECT id FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1", [email])
+    ).rows[0]?.id
+    if (!id) throw new Error('invitation was not queued')
+
+    await markFailed(testDb(), id, 'Zindua rejected a email send with HTTP 402 (PAYMENT_REQUIRED)')
+
+    const row = (
+      await testDb().query<{ payload: Record<string, unknown>; status: string; error: string }>(
+        'SELECT payload, status, error FROM notifications WHERE id = $1',
+        [id],
+      )
+    ).rows[0]
+    expect(row?.status).toBe('failed')
+    expect(row?.error).toContain('402')
     expect(row?.payload).toEqual({})
   })
 
