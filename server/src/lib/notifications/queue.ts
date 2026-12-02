@@ -195,7 +195,17 @@ export async function markSent(db: Queryable, id: string, providerRef: string | 
  * looking at why something did not arrive, not parsed.
  */
 export async function markFailed(db: Queryable, id: string, error: string): Promise<void> {
-  await db.query("UPDATE notifications SET status = 'failed', error = $2 WHERE id = $1", [id, error.slice(0, 1000)])
+  // A failed row is never retried, so a credential in its payload has no further use, exactly as
+  // after a send (markSent). Kept, an invitation that failed (an unfunded provider account) left a
+  // working back-office password in the queue indefinitely. The SMS fallback, where one applies, is
+  // built from the copy the worker already holds, not from this row.
+  await db.query(
+    `UPDATE notifications
+        SET status = 'failed', error = $2,
+            payload = CASE WHEN template_key = ANY($3::text[]) THEN '{}'::jsonb ELSE payload END
+      WHERE id = $1`,
+    [id, error.slice(0, 1000), SENSITIVE_PAYLOAD_TEMPLATES as readonly string[]],
+  )
 }
 
 /**
