@@ -155,12 +155,14 @@ jobs:
 
     # NODE_ENV=test rather than the image's production: production rightly refuses to start without
     # the messaging keys and a TLS database, and this job checks the image, not the providers.
+    # The migrations run as the database owner; the API runs as the least-privilege role they create
+    # (server/src/lib/appRole.ts), as in production.
     env:
       RUN_ENV: >-
         -e NODE_ENV=test
-        -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/klnda_image?sslmode=disable
         -e COOKIE_SECRET=ci-only-cookie-secret-not-used-for-anything-real
         -e PORT=8080
+      OWNER_DB: -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/klnda_image?sslmode=disable
 
     steps:
       - name: Checkout
@@ -170,10 +172,20 @@ jobs:
         run: docker build --tag klnda-server:ci server
 
       - name: Apply the migrations from the image
-        run: docker run --rm --network host $RUN_ENV klnda-server:ci node scripts/migrate.js
+        run: docker run --rm --network host $RUN_ENV $OWNER_DB klnda-server:ci node scripts/migrate.js
 
-      - name: Start the API
-        run: docker run --detach --name api --network host $RUN_ENV klnda-server:ci
+      - name: Create the API's least-privilege role
+        run: |
+          mkdir role
+          # As the runner's own user, so the file (written readable by its owner only) can be read back.
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/role:/role" $RUN_ENV $OWNER_DB klnda-server:ci node scripts/appRole.js klnda_app /role/app.env
+          test -s role/app.env
+
+      - name: Re-apply the grants through the migration runner
+        run: docker run --rm --network host -e APP_DB_ROLE=klnda_app $RUN_ENV $OWNER_DB klnda-server:ci node scripts/migrate.js
+
+      - name: Start the API as that role
+        run: docker run --detach --name api --network host $RUN_ENV --env-file role/app.env klnda-server:ci
 
       - name: Answer /health
         run: |
@@ -183,6 +195,14 @@ jobs:
           done
           docker logs api
           exit 1
+
+      - name: Read and write rows as the least-privilege role
+        run: |
+          curl --silent --fail --output /dev/null http://localhost:8080/api/businesses/categories
+          curl --silent --fail --output /dev/null http://localhost:8080/api/search
+          signup='{"fullName":"Role Check","email":"role.check@klnda.test","password":"password123","passwordConfirm":"password123","cguAccepted":true}'
+          code="$(curl --silent --output /dev/null --write-out '%{http_code}' --header 'content-type: application/json' --data "$signup" http://localhost:8080/api/auth/signup)"
+          if [ "$code" != "201" ]; then docker logs api | tail -n 20; exit 1; fi
 
       - name: Run as an unprivileged user
         run: test "$(docker exec api id -u)" != "0"

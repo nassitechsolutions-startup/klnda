@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getPool } from '../src/db.js'
+import { appRoleGrantStatements } from '../src/lib/appRole.js'
 
 // Minimal, dependency-free migration runner: applies numbered .sql files from ./migrations in
 // order, once each, tracked in schema_migrations. No down-migrations — this is a brand-new
@@ -46,6 +47,26 @@ async function main() {
     }
 
     console.log(appliedCount > 0 ? `Applied ${appliedCount} migration(s).` : 'Already up to date.')
+
+    // Production runs the API as a role that can only read and write rows (src/lib/appRole.ts).
+    // Re-granted after every run, so a table a migration just added is covered too.
+    const appRole = process.env.APP_DB_ROLE?.trim()
+    if (appRole) {
+      const me = await client.query<{ user: string }>('SELECT current_user AS user')
+      // Narrowing the migration role's own rights would lock the next migration out.
+      if (me.rows[0]?.user === appRole) {
+        throw new Error(`APP_DB_ROLE is ${appRole}, the role running the migrations: it must name the API's own role.`)
+      }
+      await client.query('BEGIN')
+      try {
+        for (const statement of appRoleGrantStatements(appRole)) await client.query(statement)
+        await client.query('COMMIT')
+      } catch (err) {
+        await client.query('ROLLBACK')
+        throw new Error(`Granting the API role failed, rolled back: ${(err as Error).message}`, { cause: err })
+      }
+      console.log(`Granted row access to ${appRole}.`)
+    }
   } finally {
     client.release()
     await pool.end()
