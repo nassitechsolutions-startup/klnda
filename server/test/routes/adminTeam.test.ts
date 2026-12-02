@@ -67,6 +67,29 @@ describe('POST /api/admin/admins', () => {
     expect(stored.rows[0]?.temp_password_expires_at).not.toBeNull()
   })
 
+  // The defect: the invitation stored the temporary password as the account's real password too, so
+  // it kept working after its 72 hours, for as long as the admin never changed it.
+  it('lets the temporary password sign in until it expires, and never after', async () => {
+    const { app } = buildTestApp()
+    const superadmin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const payload = newAdminPayload()
+    await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload })
+    const queued = await testDb().query<{ payload: { temporaryPassword: string } }>(
+      "SELECT payload FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1",
+      [payload.email],
+    )
+    const temporaryPassword = queued.rows[0]!.payload.temporaryPassword
+    const signIn = () => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: payload.email, password: temporaryPassword } })
+
+    expect((await signIn()).statusCode).toBe(200)
+
+    await testDb().query(`UPDATE users SET temp_password_expires_at = now() - interval '1 minute' WHERE email = $1`, [payload.email])
+    const expired = await signIn()
+    expect(expired.statusCode).toBe(401)
+    expect(expired.json()).toEqual({ error: { code: 'INVALID_CREDENTIALS' } })
+  })
+
   // The temporary password is a working back-office credential. Returning it would put it in the
   // browser's network log and in any proxy between the two; §6.5 sends it by e-mail.
   it('never returns the temporary password', async () => {
