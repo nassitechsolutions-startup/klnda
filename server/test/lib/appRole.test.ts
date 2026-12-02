@@ -22,7 +22,8 @@ describe('role names and statements', () => {
     expect(() => upsertRoleStatement('klnda_app', "x' SUPERUSER '" + password, false)).toThrow()
     expect(() => upsertRoleStatement('klnda_app', 'short', false)).toThrow()
     expect(upsertRoleStatement('klnda_app', password, false)).toMatch(/^CREATE ROLE "klnda_app" WITH LOGIN NOSUPERUSER /)
-    expect(upsertRoleStatement('klnda_app', password, true)).toMatch(/^ALTER ROLE "klnda_app" WITH /)
+    // Rotation names the password only: a non-superuser owner (Neon's) may not even name SUPERUSER.
+    expect(upsertRoleStatement('klnda_app', password, true)).toBe(`ALTER ROLE "klnda_app" WITH PASSWORD '${password}'`)
   })
 
   it('swaps only the credentials into the connection string', () => {
@@ -32,21 +33,22 @@ describe('role names and statements', () => {
 })
 
 describe('the API role on a real database', () => {
-  async function withRole(run: (asRole: Pool, role: string) => Promise<void>) {
+  async function withRole(run: (asRole: Pool, role: string, password: string) => Promise<void>) {
     const role = `klnda_test_${randomBytes(4).toString('hex')}`
     const password = randomBytes(32).toString('base64url')
     const owner = getPool()
     // Committed, not inside a rolled-back test transaction: the role has to sign in on its own
     // connection, which only sees what is committed. Removed in the finally block.
     await owner.query(upsertRoleStatement(role, password, false))
-    const asRole = createPool(connectionStringFor(process.env.DATABASE_URL!, role, password), false)
+    let asRole: Pool | undefined
     try {
+      asRole = createPool(connectionStringFor(process.env.DATABASE_URL!, role, password), false)
       for (const statement of appRoleGrantStatements(role)) await owner.query(statement)
       // Applied twice: scripts/migrate.ts re-applies the grants after every run.
       for (const statement of appRoleGrantStatements(role)) await owner.query(statement)
-      await run(asRole, role)
+      await run(asRole, role, password)
     } finally {
-      await asRole.end()
+      await asRole?.end()
       await owner.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${role}"`)
       await owner.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM "${role}"`)
       await owner.query(`REVOKE ALL ON SCHEMA public FROM "${role}"`)
@@ -91,6 +93,7 @@ describe('the API role on a real database', () => {
       expect(await refusal(asRole, 'CREATE FUNCTION pwned() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$')).toBe('42501')
       expect(await refusal(asRole, "INSERT INTO schema_migrations (filename) VALUES ('9999_pwned.sql')")).toBe('42501')
       expect(await refusal(asRole, "DELETE FROM schema_migrations WHERE filename = '0001_extensions_and_types.sql'")).toBe('42501')
+      expect(await refusal(asRole, 'CREATE TEMP TABLE pwned (id int)')).toBe('42501')
       // Nor hand itself more power.
       expect(await refusal(asRole, `ALTER ROLE "${role}" CREATEROLE`)).toBe('42501')
       expect(await refusal(asRole, `ALTER ROLE "${role}" SUPERUSER`)).toBe('42501')
@@ -100,8 +103,41 @@ describe('the API role on a real database', () => {
   it('cannot sign in with a wrong password', async () => {
     await withRole(async (_asRole, role) => {
       const wrong = createPool(connectionStringFor(process.env.DATABASE_URL!, role, 'wrong-password'), false)
-      await expect(wrong.query('SELECT 1')).rejects.toMatchObject({ code: '28P01' })
-      await wrong.end()
+      try {
+        await expect(wrong.query('SELECT 1')).rejects.toMatchObject({ code: '28P01' })
+      } finally {
+        await wrong.end()
+      }
+    })
+  })
+
+  it('can add to the audit trails, never rewrite or erase them', async () => {
+    await withRole(async (asRole) => {
+      expect(await refusal(asRole, 'SELECT count(*) FROM moderation_log')).toBeUndefined()
+      expect(await refusal(asRole, 'DELETE FROM moderation_log')).toBe('42501')
+      expect(await refusal(asRole, "UPDATE moderation_log SET reason = 'rewritten'")).toBe('42501')
+      expect(await refusal(asRole, 'DELETE FROM platform_settings_history')).toBe('42501')
+      expect(await refusal(asRole, 'DELETE FROM appointment_events')).toBe('42501')
+      expect(await refusal(asRole, 'UPDATE appointment_events SET created_at = created_at')).toBe('42501')
+    })
+  })
+
+  // The review's finding: rotating sent the creation attributes again, which Postgres 16+ refuses
+  // from an owner that is not a superuser, Neon's included.
+  it('rotates the password as the owner: the old one stops working, the new one works', async () => {
+    await withRole(async (_asRole, role, oldPassword) => {
+      const newPassword = randomBytes(32).toString('base64url')
+      await getPool().query(upsertRoleStatement(role, newPassword, true))
+
+      const withOld = createPool(connectionStringFor(process.env.DATABASE_URL!, role, oldPassword), false)
+      const withNew = createPool(connectionStringFor(process.env.DATABASE_URL!, role, newPassword), false)
+      try {
+        await expect(withOld.query('SELECT 1')).rejects.toMatchObject({ code: '28P01' })
+        expect((await withNew.query('SELECT 1 AS ok')).rows[0]).toEqual({ ok: 1 })
+      } finally {
+        await withOld.end()
+        await withNew.end()
+      }
     })
   })
 })

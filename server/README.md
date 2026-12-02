@@ -77,8 +77,9 @@ migrations from it, checks `/health`, and checks that SIGTERM drains and exits 0
 
 Production uses two roles. The **owner** that Neon creates runs the migrations, and nothing else. The
 **API** runs as `klnda_app`, which can read and write rows and draw from the sequences, and is
-refused CREATE, ALTER, DROP, TRUNCATE and any write to `schema_migrations` (`src/lib/appRole.ts`,
-ASVS V13).
+refused CREATE, ALTER, DROP, TRUNCATE, temporary tables, any write to `schema_migrations`, and any
+update or deletion in the audit trails (`moderation_log`, `platform_settings_history`,
+`appointment_events`), which it can only add to (`src/lib/appRole.ts`, ASVS V13).
 
 ```bash
 # Once per database, with the OWNER's connection string in DATABASE_URL. Writes the API's

@@ -52,6 +52,11 @@ async function main() {
     // Re-granted after every run, so a table a migration just added is covered too.
     const appRole = process.env.APP_DB_ROLE?.trim()
     if (appRole) {
+      const me = await client.query<{ user: string }>('SELECT current_user AS user')
+      // Narrowing the migration role's own rights would lock the next migration out.
+      if (me.rows[0]?.user === appRole) {
+        throw new Error(`APP_DB_ROLE is ${appRole}, the role running the migrations: it must name the API's own role.`)
+      }
       await client.query('BEGIN')
       try {
         for (const statement of appRoleGrantStatements(appRole)) await client.query(statement)
