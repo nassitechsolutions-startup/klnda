@@ -678,7 +678,6 @@
         "invitePending": "invitation en attente",
         "reinvite": {
           "open": "Renvoyer l'invitation à {{name}}",
-          "label": "Renvoyer l'invitation",
           "body": "Un nouveau mot de passe temporaire, valable 72 heures, sera envoyé à {{email}}. L'ancien cessera de fonctionner.",
           "submit": "Envoyer",
           "sending": "Envoi…",
@@ -712,6 +711,8 @@
       "toasts": {
         "adminCreated": { "title": "Admin créé.", "body": "Un e-mail d'activation lui a été envoyé." },
         "adminReinvited": { "title": "Invitation renvoyée.", "body": "Un nouveau mot de passe temporaire part par e-mail." },
+        "inviteTooSoon": { "title": "Invitation déjà envoyée.", "body": "Une invitation vient de partir. Attendez une minute avant d'en renvoyer une." },
+        "emailTaken": { "title": "Adresse déjà utilisée.", "body": "Un compte existe déjà avec cet e-mail." },
         "adminAlreadyActive": { "title": "Compte déjà activé.", "body": "Cet admin a choisi son mot de passe : il peut utiliser « Mot de passe oublié »." },
         "adminRemoved": { "title": "Admin retiré.", "body": "Son accès au back-office est révoqué immédiatement." },
         "messageUpdated": { "title": "Message mis à jour.", "body": "Le statut est enregistré dans le journal." },
@@ -858,7 +859,10 @@
         "suspend": "a suspendu",
         "ban": "a banni",
         "reactivate": "a levé la suspension de",
-        "cut_access": "a coupé l'accès de"
+        "cut_access": "a coupé l'accès de",
+        "admin_create": "a créé le compte admin",
+        "admin_remove": "a retiré le compte admin",
+        "admin_reinvite": "a renvoyé l'invitation de"
       },
       "suspendModal": {
         "title": "Suspendre le compte",

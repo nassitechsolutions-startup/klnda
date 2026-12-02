@@ -672,7 +672,6 @@
         "invitePending": "invitation pending",
         "reinvite": {
           "open": "Resend the invitation to {{name}}",
-          "label": "Resend the invitation",
           "body": "A new temporary password, valid for 72 hours, will be emailed to {{email}}. The previous one will stop working.",
           "submit": "Send",
           "sending": "Sending…",
@@ -706,6 +705,8 @@
       "toasts": {
         "adminCreated": { "title": "Admin created.", "body": "An activation email has been sent to them." },
         "adminReinvited": { "title": "Invitation resent.", "body": "A new temporary password is on its way by email." },
+        "inviteTooSoon": { "title": "Invitation already sent.", "body": "An invitation just went out. Wait a minute before sending another." },
+        "emailTaken": { "title": "Address already in use.", "body": "An account already exists with this email." },
         "adminAlreadyActive": { "title": "Account already active.", "body": "This admin has chosen their password: they can use \"Forgot password\"." },
         "adminRemoved": { "title": "Admin removed.", "body": "Their back-office access is revoked immediately." },
         "messageUpdated": { "title": "Message updated.", "body": "The status is recorded in the log." },
@@ -852,7 +853,10 @@
         "suspend": "suspended",
         "ban": "banned",
         "reactivate": "lifted the suspension of",
-        "cut_access": "cut access for"
+        "cut_access": "cut access for",
+        "admin_create": "created the admin account",
+        "admin_remove": "removed the admin account",
+        "admin_reinvite": "resent the invitation to"
       },
       "suspendModal": {
         "title": "Suspend this account",

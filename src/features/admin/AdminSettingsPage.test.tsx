@@ -542,6 +542,31 @@ describe('AdminSettingsPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent("Trop d'essais. Réessayez dans 15 minutes.")
     })
 
+    // Before, any failure other than a refused code vanished: the form cleared and nothing said why.
+    it('says when the address already has an account', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/admins': (info) =>
+              info.method === 'POST'
+                ? jsonResponse(409, { error: { code: 'EMAIL_TAKEN', field: 'email' } })
+                : jsonResponse(200, { admins: ADMINS }),
+          }),
+        ),
+      )
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'marthe@klnda.cm')
+      await user.type(screen.getByLabelText(/Code superadmin/), 'KLNDA-2026')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByText('Adresse déjà utilisée.')).toBeInTheDocument()
+    })
+
     describe('resending an invitation', () => {
       const PENDING: AdminAccount[] = [ADMINS[0]!, { ...ADMINS[1]!, invitePending: true }]
 
@@ -615,6 +640,21 @@ describe('AdminSettingsPage', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Code superadmin incorrect.')
         expect(panelCode).toHaveValue('')
         expect(panelCode).toHaveAttribute('type', 'password')
+      })
+
+      it('says to wait when an invitation just went out', async () => {
+        const user = userEvent.setup()
+        vi.stubGlobal('fetch', mockApi(reinviteHandlers(() => jsonResponse(429, { error: { code: 'ADMIN_INVITE_TOO_SOON' } }))))
+        renderPage()
+        await openTeam(user)
+
+        await user.click(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" }))
+        // The panel sits in the list, above the creation form, so its field comes first.
+        const [panelCode] = screen.getAllByLabelText(/Code superadmin/)
+        await user.type(panelCode!, 'KLNDA-2026')
+        await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+        expect(await screen.findByText('Invitation déjà envoyée.')).toBeInTheDocument()
       })
 
       it('removes the offer when the admin activated their account meanwhile', async () => {

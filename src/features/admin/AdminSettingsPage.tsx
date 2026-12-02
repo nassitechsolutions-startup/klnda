@@ -34,6 +34,11 @@ function isDirty(a: AdminSettings, b: AdminSettings): boolean {
  * sees, and switching the platform into maintenance must be a deliberate, confirmed act rather
  * than the side effect of clicking a toggle.
  */
+/** A refused or locked superadmin code: the team tab shows it on the code field itself. */
+function isCodeError(err: unknown): boolean {
+  return err instanceof ApiRequestError && err.code.startsWith('SUPERADMIN_CODE_')
+}
+
 export function AdminSettingsPage() {
   const { t } = useTranslation()
   const location = useLocation()
@@ -184,9 +189,23 @@ export function AdminSettingsPage() {
               <SettingsTeamTab
                 admins={admins}
                 onCreate={async (input) => {
-                  const { admin } = await settingsApi.createAdmin(input)
-                  setAdmins((prev) => [...prev, admin])
-                  showToast('user-plus', t('admin.settings.toasts.adminCreated.title'), t('admin.settings.toasts.adminCreated.body'))
+                  try {
+                    const { admin } = await settingsApi.createAdmin(input)
+                    setAdmins((prev) => [...prev, admin])
+                    showToast('user-plus', t('admin.settings.toasts.adminCreated.title'), t('admin.settings.toasts.adminCreated.body'))
+                  } catch (err) {
+                    // A refused code is shown on its field by the tab; anything else (an address
+                    // already in use, a server error) would otherwise leave no trace at all.
+                    if (!isCodeError(err)) {
+                      const taken = err instanceof ApiRequestError && err.code === 'EMAIL_TAKEN'
+                      showToast(
+                        'alert-circle',
+                        t(taken ? 'admin.settings.toasts.emailTaken.title' : 'admin.errors.generic'),
+                        t(taken ? 'admin.settings.toasts.emailTaken.body' : 'admin.errors.generic'),
+                      )
+                    }
+                    throw err
+                  }
                 }}
                 onReinvite={async (admin, superadminCode) => {
                   try {
@@ -198,7 +217,9 @@ export function AdminSettingsPage() {
                       // The admin finished their first sign-in meanwhile: the list is stale.
                       setAdmins((prev) => prev.map((item) => (item.id === admin.id ? { ...item, invitePending: false } : item)))
                       showToast('info', t('admin.settings.toasts.adminAlreadyActive.title'), t('admin.settings.toasts.adminAlreadyActive.body'))
-                    } else if (!(err instanceof ApiRequestError && err.code.startsWith('SUPERADMIN_CODE_'))) {
+                    } else if (err instanceof ApiRequestError && err.code === 'ADMIN_INVITE_TOO_SOON') {
+                      showToast('mail', t('admin.settings.toasts.inviteTooSoon.title'), t('admin.settings.toasts.inviteTooSoon.body'))
+                    } else if (!isCodeError(err)) {
                       showToast('alert-circle', t('admin.errors.generic'), t('admin.errors.generic'))
                     }
                     // Rethrown so the panel can show a refused code on its field and stay open.

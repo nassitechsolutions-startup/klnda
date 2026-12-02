@@ -124,8 +124,6 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
                 {t('admin.settings.team.lastLogin')} {admin.lastLoginAt ?? t('admin.settings.team.neverLoggedIn')}
                 {admin.invitePending && ` · ${t('admin.settings.team.invitePending')}`}
               </span>
-              {/* §6.5: a superadmin cannot be removed from the UI, so the control is absent
-                  rather than present-and-disabled. */}
               {admin.invitePending && (
                 <button
                   type="button"
@@ -137,6 +135,8 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
                   <Icon name="mail" size={16} aria-hidden="true" />
                 </button>
               )}
+              {/* §6.5: a superadmin cannot be removed from the UI, so the control is absent
+                  rather than present-and-disabled. */}
               {admin.role !== 'superadmin' && (
                 <button
                   type="button"
