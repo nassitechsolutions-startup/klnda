@@ -515,7 +515,13 @@ describe('POST /api/admin/admins/:id/reinvite (spec §6.5)', () => {
     const payload = newAdminPayload()
     const created = await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload })
     const id = created.json().admin.id as string
+    await pastCooldown(id)
     return { superadmin, id, email: payload.email, firstPassword: await latestInvitePassword(payload.email) }
+  }
+
+  /** Moves the last issue back past the one-minute cooldown, as if it was sent an hour ago. */
+  async function pastCooldown(id: string) {
+    await testDb().query(`UPDATE users SET temp_password_expires_at = temp_password_expires_at - interval '1 hour' WHERE id = $1`, [id])
   }
 
   async function latestInvitePassword(email: string): Promise<string> {
@@ -650,6 +656,82 @@ describe('POST /api/admin/admins/:id/reinvite (spec §6.5)', () => {
     expect((await reinvite(app, client.cookie, id)).statusCode).toBe(403)
   })
 
+  // A double click, or a script, must not flood the admin's mailbox with passwords that each
+  // cancel the last.
+  it('refuses a second invitation within a minute of the previous one', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+    expect((await reinvite(app, superadmin.cookie, id)).statusCode).toBe(200)
+    const issued = await latestInvitePassword(email)
+
+    const again = await reinvite(app, superadmin.cookie, id)
+
+    expect(again.statusCode).toBe(429)
+    expect(again.json()).toEqual({ error: { code: 'ADMIN_INVITE_TOO_SOON' } })
+    expect(await latestInvitePassword(email)).toBe(issued)
+  })
+
+  // The review's race: the loser of two resends cancelled the winner's e-mail, leaving the admin
+  // with a password that did not match the stored hash.
+  it('lets only one of two simultaneous resends through, and its e-mail carries the working password', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+
+    const results = await Promise.all([reinvite(app, superadmin.cookie, id), reinvite(app, superadmin.cookie, id)])
+
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 429])
+    const queued = await testDb().query("SELECT 1 FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1 AND status = 'queued'", [email])
+    expect(queued.rows).toHaveLength(1)
+    expect((await signIn(app, email, await latestInvitePassword(email))).statusCode).toBe(200)
+  })
+
+  // A claimed row is being sent right now: flipping it to cancelled would only make the trail lie.
+  it('leaves alone an invitation the worker is already sending', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+    await testDb().query(
+      `UPDATE notifications SET claimed_until = now() + interval '10 minutes'
+        WHERE template_key = 'admin_invite' AND to_address = $1`,
+      [email],
+    )
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const claimed = await testDb().query<{ status: string }>(
+      "SELECT status::text AS status FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1 AND claimed_until IS NOT NULL",
+      [email],
+    )
+    expect(claimed.rows.map((r) => r.status)).toEqual(['queued'])
+  })
+
+  // The admin this exists for may have locked their address retrying the expired password.
+  it('lifts the login lock on the invited address so the fresh password works at once', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+    await testDb().query(
+      `INSERT INTO auth_throttle (key, hits, window_start, blocked_until) VALUES ($1, 10, now(), now() + interval '15 minutes')`,
+      [`login:${email.toLowerCase()}`],
+    )
+
+    await reinvite(app, superadmin.cookie, id)
+
+    expect((await signIn(app, email, await latestInvitePassword(email))).statusCode).toBe(200)
+  })
+
+  it("writes the new invitation in the admin's own language", async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+    await testDb().query("UPDATE users SET locale = 'en' WHERE id = $1", [id])
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const queued = await testDb().query<{ locale: string }>(
+      "SELECT locale FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1 AND status = 'queued'",
+      [email],
+    )
+    expect(queued.rows.map((r) => r.locale)).toEqual(['en'])
+  })
+
   it('journals the new invitation', async () => {
     const { app } = buildTestApp()
     const { superadmin, id } = await setup(app)
@@ -680,6 +762,19 @@ describe('the superadmin code throttle', () => {
 
     expect(locked.statusCode).toBe(429)
     expect(locked.json()).toEqual({ error: { code: 'SUPERADMIN_CODE_RATE_LIMITED', field: 'superadminCode' } })
+  })
+
+  // The review's bypass: checking the lock, then comparing, then counting let every request
+  // already in flight past the lock. The attempt is now counted before the comparison.
+  it('lets no more than five guesses through when they all arrive at once', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+
+    const results = await Promise.all(Array.from({ length: 10 }, () => attempt(app, admin.cookie, 'MAUVAIS-CODE')))
+
+    expect(results.filter((r) => r.statusCode === 400)).toHaveLength(5)
+    expect(results.filter((r) => r.statusCode === 429)).toHaveLength(5)
   })
 
   it('counts each admin separately', async () => {

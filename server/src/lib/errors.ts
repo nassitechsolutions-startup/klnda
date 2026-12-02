@@ -67,6 +67,8 @@ export const Errors = {
   superadminCodeRateLimited: () => new ApiError(429, 'SUPERADMIN_CODE_RATE_LIMITED', { field: 'superadminCode' }),
   /** The admin already chose their own password: there is no invitation left to resend. */
   adminAlreadyActive: () => new ApiError(409, 'ADMIN_ALREADY_ACTIVE'),
+  /** An invitation went to this admin less than a minute ago (REINVITE_COOLDOWN_SECONDS). */
+  adminInviteTooSoon: () => new ApiError(429, 'ADMIN_INVITE_TOO_SOON'),
   paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
   /**
    * The provider refused or could not be reached while starting a collection.

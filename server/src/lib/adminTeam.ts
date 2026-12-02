@@ -80,3 +80,11 @@ export function generateTemporaryPassword(): string {
 
 /** How long a temporary password stays usable before the admin has to be re-invited. */
 export const TEMP_PASSWORD_TTL_HOURS = 72
+
+/**
+ * Minimum gap between two invitations to the same admin.
+ *
+ * It serialises concurrent resends (see the reinvite route) and keeps a double click, or a script,
+ * from flooding the admin's mailbox with passwords that each cancel the last.
+ */
+export const REINVITE_COOLDOWN_SECONDS = 60

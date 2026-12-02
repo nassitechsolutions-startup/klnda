@@ -7,10 +7,11 @@ import {
   adminAccountView,
   canRemoveAdmin,
   generateTemporaryPassword,
+  REINVITE_COOLDOWN_SECONDS,
   TEMP_PASSWORD_TTL_HOURS,
   type AdminAccountRow,
 } from '../lib/adminTeam.js'
-import { clearThrottle, isThrottled, recordFailure, superadminCodeThrottleRules } from '../lib/authThrottle.js'
+import { clearThrottle, loginEmailThrottleRule, reserveAttempt, superadminCodeThrottleRules } from '../lib/authThrottle.js'
 import { Errors } from '../lib/errors.js'
 import { enqueue } from '../lib/notifications/queue.js'
 import { hashPassword } from '../lib/passwords.js'
@@ -37,11 +38,14 @@ const reinviteSchema = z.object({
  * bcrypt rather than ===, so a wrong code costs the same time whatever its length, and so the
  * stored value never has to be a plaintext comparison target. The throttle is keyed on the actor:
  * the code is only ever checked behind an admin session, and that session, or a stolen one, is
- * who would be guessing. A locked actor costs no bcrypt comparison.
+ * who would be guessing. The attempt is counted before the comparison (reserveAttempt), so
+ * parallel requests cannot all slip past the limit, and a locked actor costs no bcrypt comparison.
  */
 async function verifySuperadminCode(db: Queryable, actorId: string, code: string): Promise<void> {
   const rules = superadminCodeThrottleRules(actorId)
-  if (await isThrottled(db, rules)) throw Errors.superadminCodeRateLimited()
+  for (const rule of rules) {
+    if (!(await reserveAttempt(db, rule))) throw Errors.superadminCodeRateLimited()
+  }
 
   const settings = await db.query<{ superadmin_code_hash: string }>(
     'SELECT superadmin_code_hash FROM platform_settings WHERE id = 1',
@@ -50,7 +54,6 @@ async function verifySuperadminCode(db: Queryable, actorId: string, code: string
   if (!codeHash) throw new Error('platform_settings row id=1 is missing — run the seed')
 
   if (!(await bcrypt.compare(code, codeHash))) {
-    await recordFailure(db, rules)
     throw Errors.validation('superadminCode', 'SUPERADMIN_CODE_INVALID')
   }
   await clearThrottle(db, rules)
@@ -185,48 +188,74 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
       await verifySuperadminCode(db, actor.id, body.superadminCode)
 
       const temporaryPassword = generateTemporaryPassword()
-      // Conditional on the account still having no password of its own: the check above is only
-      // for the error message. If the admin finishes their first change between the two, nothing
-      // is overwritten and the caller gets the same 409.
-      const updated = await db.query<AdminAccountRow>(
-        `UPDATE users
-            SET temp_password_hash = $2,
-                temp_password_expires_at = now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours',
-                must_change_password = true
-          WHERE id = $1 AND role = 'admin' AND password_hash IS NULL AND deleted_at IS NULL
-          RETURNING ${SELECT_COLUMNS}`,
-        [request.params.id, await hashPassword(temporaryPassword)],
+      // One statement, so the credential, the end of its sessions, the cancellation of the previous
+      // invitation and the journal entry are committed together or not at all. (Not BEGIN/COMMIT:
+      // the test suite isolates each case in a transaction, see lib/paymentsStore.ts.)
+      //
+      // The WHERE is the whole guard, re-checked by Postgres on the locked row:
+      // - only an admin who never chose a password: the check above only picks the error message;
+      // - not within REINVITE_COOLDOWN_SECONDS of the previous issue, read from the expiry it set.
+      //   Two resends racing for the same account therefore cannot both win: the second one
+      //   waits on the row lock, re-reads the new expiry and matches nothing. Without this, the
+      //   loser could cancel the winner's e-mail and leave the admin holding a dead password.
+      //
+      // An invitation the worker has already claimed is left alone: it is being sent right now and
+      // will be marked sent with its payload cleared. Its password no longer works, which the new
+      // e-mail supersedes.
+      const reissued = await db.query<AdminAccountRow & { locale: 'fr' | 'en' }>(
+        `WITH reissued AS (
+           UPDATE users
+              SET temp_password_hash = $2,
+                  temp_password_expires_at = now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours',
+                  must_change_password = true
+            WHERE id = $1 AND role = 'admin' AND password_hash IS NULL AND deleted_at IS NULL
+              AND (temp_password_expires_at IS NULL
+                   OR temp_password_expires_at
+                      <= now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours' - interval '${REINVITE_COOLDOWN_SECONDS} seconds')
+            RETURNING ${SELECT_COLUMNS}, locale
+         ), revoked AS (
+           UPDATE sessions SET revoked_at = now()
+            WHERE user_id IN (SELECT id FROM reissued) AND revoked_at IS NULL
+           RETURNING 1
+         ), cancelled AS (
+           UPDATE notifications SET status = 'cancelled', payload = '{}'::jsonb
+            WHERE recipient_user_id IN (SELECT id FROM reissued)
+              AND template_key = 'admin_invite' AND status = 'queued'
+              AND (claimed_until IS NULL OR claimed_until <= now())
+           RETURNING 1
+         ), journalled AS (
+           INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label)
+           SELECT $3, 'admin_reinvite', 'admin', id, full_name || ' <' || email || '>' FROM reissued
+           RETURNING 1
+         )
+         SELECT * FROM reissued`,
+        [request.params.id, await hashPassword(temporaryPassword), actor.id],
       )
-      const row = updated.rows[0]
-      if (!row) throw Errors.adminAlreadyActive()
+      const row = reissued.rows[0]
+      if (!row) {
+        const again = await db.query<{ activated: boolean }>('SELECT password_hash IS NOT NULL AS activated FROM users WHERE id = $1', [
+          request.params.id,
+        ])
+        throw again.rows[0]?.activated ? Errors.adminAlreadyActive() : Errors.adminInviteTooSoon()
+      }
 
-      // A credential change ends every other session (V7): a session opened with the previous
-      // temporary password, by the admin or by whoever read that e-mail, does not survive it.
-      await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.id])
+      // The admin this exists for may have locked their address by retrying the expired password.
+      // The fresh password must work when they open the e-mail, not fifteen minutes later.
+      await clearThrottle(db, [loginEmailThrottleRule(row.email)])
 
-      // An earlier invitation still waiting in the queue carries the previous password. It no
-      // longer works, but it is still a credential-shaped secret at rest: cancel it and clear it.
-      await db.query(
-        `UPDATE notifications SET status = 'cancelled', payload = '{}'::jsonb
-          WHERE recipient_user_id = $1 AND template_key = 'admin_invite' AND status = 'queued'`,
-        [row.id],
-      )
-
-      await db.query(
-        `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label)
-         VALUES ($1, 'admin_reinvite', 'admin', $2, $3)`,
-        [actor.id, row.id, `${row.full_name} <${row.email}>`],
-      )
-
-      // A fresh logical key per issue: the queue is idempotent on it, and the previous invitation
-      // already used the account's own key. Same template, same payload shape, same clearing of
-      // the password once the message is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
+      // After the statement above, not inside it: enqueue owns the channel routing (§15). If it
+      // failed, the account would hold a password nobody received; the superadmin sends again once
+      // the cooldown has passed, and nothing is granted meanwhile.
+      //
+      // A fresh logical key per issue: the queue is idempotent on it, and the first invitation
+      // already used the account's own key. The password is cleared from the queue row once the
+      // message is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
       await enqueue(db, {
         templateKey: 'admin_invite',
         logicalKey: `admin:${row.id}:invite:${randomUUID()}`,
         recipientUserId: row.id,
         addresses: { email: row.email },
-        locale: 'fr',
+        locale: row.locale,
         payload: { fullName: row.full_name, temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
       })
 
