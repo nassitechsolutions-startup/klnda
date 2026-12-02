@@ -484,6 +484,39 @@ describe('AdminSettingsPage', () => {
 
       expect(screen.getByLabelText(/Code superadmin/)).toHaveAttribute('type', 'password')
     })
+
+    // A mistyped code is hard to spot behind dots; the eye shows it on demand, and only then.
+    it('shows the code on demand, and masks it again once submitted', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/admins': (info) =>
+              info.method === 'POST'
+                ? jsonResponse(403, { error: { code: 'SUPERADMIN_CODE_INVALID' } })
+                : jsonResponse(200, { admins: ADMINS }),
+          }),
+        ),
+      )
+      renderPage()
+      await openTeam(user)
+      const code = screen.getByLabelText(/Code superadmin/)
+
+      await user.click(screen.getByRole('button', { name: 'Afficher le code' }))
+      expect(code).toHaveAttribute('type', 'text')
+      await user.click(screen.getByRole('button', { name: 'Masquer le code' }))
+      expect(code).toHaveAttribute('type', 'password')
+
+      await user.click(screen.getByRole('button', { name: 'Afficher le code' }))
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      await user.type(code, 'MAUVAIS')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      await screen.findByRole('alert')
+      expect(code).toHaveAttribute('type', 'password')
+    })
   })
 
   describe('Messages Contact tab', () => {

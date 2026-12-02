@@ -39,6 +39,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
+  const [showCode, setShowCode] = useState(false)
   const [error, setError] = useState<AddAdminError | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -68,6 +69,8 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
       // Cleared whatever happened: a rejected code must not stay in the field waiting to be
       // resubmitted, and a successful creation must not leave the secret on screen.
       setCode('')
+      // Hidden again for the next one: a code shown once must not be shown by default after.
+      setShowCode(false)
       setSubmitting(false)
     }
   }
@@ -166,10 +169,20 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
             <IconInput
               id="superadmin-code"
               icon="shield-alert"
-              type="password"
+              type={showCode ? 'text' : 'password'}
               autoComplete="off"
               placeholder="••••••••"
               value={code}
+              trailing={
+                <button
+                  type="button"
+                  onClick={() => setShowCode((s) => !s)}
+                  aria-label={t(showCode ? 'admin.settings.team.hideCode' : 'admin.settings.team.showCode')}
+                  className="shrink-0 text-ink-subtle hover:text-ink-strong"
+                >
+                  <Icon name={showCode ? 'eye-off' : 'eye'} size={17} />
+                </button>
+              }
               error={error === 'codeRequired' || error === 'codeWrong'}
               aria-describedby="superadmin-code-hint"
               onChange={(event) => {
