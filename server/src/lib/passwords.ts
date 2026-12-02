@@ -25,3 +25,13 @@ export function verifyPassword(password: string, hash: string): Promise<boolean>
  * per request would hand an attacker a way to spend our CPU by naming accounts at random.
  */
 export const ABSENT_USER_PASSWORD_HASH = '$2a$12$C6UzMDM.H6dfI/f/IKcEe.Nn4ptQBXnuLNgfcPbS4HJgrCdPo2tUK'
+
+/**
+ * Whether an issued temporary password may still be used (spec §6.5): there is one, and it has an
+ * expiry that has not passed. A temporary password without an expiry is NOT usable: failing closed,
+ * so a row written without one (a manual fix, a future insert path) cannot open an account forever.
+ * Shared by sign-in and change-password, so the two can never disagree on it.
+ */
+export function temporaryPasswordUsable(hash: string | null, expiresAt: string | Date | null, now: Date = new Date()): hash is string {
+  return Boolean(hash) && expiresAt !== null && new Date(expiresAt) > now
+}

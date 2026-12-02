@@ -5,7 +5,7 @@ import type { EmailProvider } from '../lib/email.js'
 import { Errors } from '../lib/errors.js'
 import { clearThrottle, isThrottled, loginThrottleRules, recordFailure, resetThrottleRules } from '../lib/authThrottle.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
-import { ABSENT_USER_PASSWORD_HASH, hashPassword, verifyPassword } from '../lib/passwords.js'
+import { ABSENT_USER_PASSWORD_HASH, hashPassword, temporaryPasswordUsable, verifyPassword } from '../lib/passwords.js'
 import type { Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, requireSessionUser as requireSessionUserShared, revokeAllSessionsForUser, revokeSession, type SessionUser } from '../lib/sessions.js'
@@ -122,9 +122,8 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     // superadmin issued them, until they complete the forced first-login change — password_hash
     // stays null until then.
     const passwordOk = user.password_hash ? await verifyPassword(body.password, user.password_hash) : false
-    const tempStillValid = !user.temp_password_expires_at || new Date(user.temp_password_expires_at) > new Date()
-    const hasUsableTemp = Boolean(user.temp_password_hash && tempStillValid)
-    const tempOk = hasUsableTemp && user.temp_password_hash ? await verifyPassword(body.password, user.temp_password_hash) : false
+    const hasUsableTemp = temporaryPasswordUsable(user.temp_password_hash, user.temp_password_expires_at)
+    const tempOk = hasUsableTemp ? await verifyPassword(body.password, user.temp_password_hash!) : false
     // An account with no password at all (created through Google, §6.2) would otherwise answer
     // without any bcrypt work, as fast as the unknown-account path used to: the clock would say
     // "this address exists". One comparison against the absent-user hash keeps the timing level.
@@ -338,7 +337,14 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     if (!tokenRow) throw Errors.linkExpired()
 
     const passwordHash = await hashPassword(body.password)
-    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, tokenRow.user_id])
+    // The temporary password an admin was issued dies with the reset: otherwise an intercepted
+    // invitation kept signing in until its expiry, next to the password just chosen. The forced
+    // change (must_change_password) stays: a reset follows the ordinary password rules, and an admin
+    // still has to pass the stricter ones before the back office opens.
+    await db.query(
+      'UPDATE users SET password_hash = $1, temp_password_hash = NULL, temp_password_expires_at = NULL WHERE id = $2',
+      [passwordHash, tokenRow.user_id],
+    )
     // spec §6.4 point 5: every session the user had is revoked once the password changes.
     await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [tokenRow.user_id])
 
@@ -361,9 +367,15 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     if (!row) throw Errors.unauthenticated()
 
     const passwordOk = row.password_hash ? await verifyPassword(body.currentPassword, row.password_hash) : false
-    const tempStillValid = !row.temp_password_expires_at || new Date(row.temp_password_expires_at) > new Date()
-    const tempOk = row.temp_password_hash && tempStillValid ? await verifyPassword(body.currentPassword, row.temp_password_hash) : false
-    if (!passwordOk && !tempOk) throw Errors.validation('currentPassword', 'CURRENT_PASSWORD_INCORRECT')
+    const tempUsable = temporaryPasswordUsable(row.temp_password_hash, row.temp_password_expires_at)
+    const tempOk = tempUsable ? await verifyPassword(body.currentPassword, row.temp_password_hash!) : false
+    if (!passwordOk && !tempOk) {
+      // An admin who signed in with the temporary password and came back after it expired has no
+      // password left that this form accepts: say so, and point to the reset, rather than call
+      // their correct password wrong.
+      if (!row.password_hash && row.temp_password_hash && !tempUsable) throw Errors.validation('currentPassword', 'TEMP_PASSWORD_EXPIRED')
+      throw Errors.validation('currentPassword', 'CURRENT_PASSWORD_INCORRECT')
+    }
 
     const passwordError = validateStrictPasswordField(body.newPassword, body.currentPassword)
     if (passwordError) throw Errors.validation('newPassword', passwordError)
@@ -371,11 +383,15 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     if (confirmError) throw Errors.validation('newPasswordConfirm', confirmError)
 
     const newHash = await hashPassword(body.newPassword)
-    await db.query(
+    // Conditional on the hashes just verified: two changes racing with the same current password
+    // (the admin, and someone holding the intercepted invitation) cannot both win. The second finds
+    // the hashes changed and is refused, before any session is touched.
+    const changed = await db.query(
       `UPDATE users SET password_hash = $1, must_change_password = false, temp_password_hash = NULL, temp_password_expires_at = NULL
-       WHERE id = $2`,
-      [newHash, user.id],
+       WHERE id = $2 AND password_hash IS NOT DISTINCT FROM $3 AND temp_password_hash IS NOT DISTINCT FROM $4`,
+      [newHash, user.id, row.password_hash, row.temp_password_hash],
     )
+    if (changed.rowCount !== 1) throw Errors.validation('currentPassword', 'CURRENT_PASSWORD_INCORRECT')
 
     // Every other session ends here, as it already does after a reset (§6.4 point 5). If the
     // reason for changing a password is that someone else had it, leaving their session alive

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { describe, expect, it } from 'vitest'
 import { createAdminSession, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
-import { buildTestApp } from '../helpers/testApp.js'
+import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
 import { testDb } from '../helpers/testDb.js'
 import { markSent } from '../../src/lib/notifications/queue.js'
 
@@ -65,6 +65,29 @@ describe('POST /api/admin/admins', () => {
     // §6.5: "Première connexion : changement de mot de passe obligatoire et non contournable."
     expect(stored.rows[0]?.must_change_password).toBe(true)
     expect(stored.rows[0]?.temp_password_expires_at).not.toBeNull()
+  })
+
+  // The defect: the invitation stored the temporary password as the account's real password too, so
+  // it kept working after its 72 hours, for as long as the admin never changed it.
+  it('lets the temporary password sign in until it expires, and never after', async () => {
+    const { app } = buildTestApp()
+    const superadmin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const payload = newAdminPayload()
+    await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload })
+    const queued = await testDb().query<{ payload: { temporaryPassword: string } }>(
+      "SELECT payload FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1",
+      [payload.email],
+    )
+    const temporaryPassword = queued.rows[0]!.payload.temporaryPassword
+    const signIn = () => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: payload.email, password: temporaryPassword } })
+
+    expect((await signIn()).statusCode).toBe(200)
+
+    await testDb().query(`UPDATE users SET temp_password_expires_at = now() - interval '1 minute' WHERE email = $1`, [payload.email])
+    const expired = await signIn()
+    expect(expired.statusCode).toBe(401)
+    expect(expired.json()).toEqual({ error: { code: 'INVALID_CREDENTIALS' } })
   })
 
   // The temporary password is a working back-office credential. Returning it would put it in the
@@ -363,5 +386,90 @@ describe('the admin invitation e-mail (spec §6.5)', () => {
       await db.query<{ payload: Record<string, unknown> }>('SELECT payload FROM notifications WHERE id = $1', [id])
     ).rows[0]
     expect(row?.payload).toEqual({ businessName: 'Salon' })
+  })
+})
+
+describe("an invited admin's temporary password (spec §6.5)", () => {
+  /** Invites an admin and returns its address and the temporary password the invitation carries. */
+  async function invite(app: ReturnType<typeof buildTestApp>['app']) {
+    const superadmin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const payload = newAdminPayload()
+    await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload })
+    const queued = await testDb().query<{ payload: { temporaryPassword: string } }>(
+      "SELECT payload FROM notifications WHERE template_key = 'admin_invite' AND to_address = $1",
+      [payload.email],
+    )
+    return { email: payload.email, temporaryPassword: queued.rows[0]!.payload.temporaryPassword }
+  }
+  const signIn = (app: ReturnType<typeof buildTestApp>['app'], email: string, password: string) =>
+    app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } })
+  const NEW_PASSWORD = 'GoodPassw0rd12'
+
+  // Failing closed: a temporary password with no expiry is not a temporary password that never ends.
+  it('is refused when it has no expiry at all', async () => {
+    const { app } = buildTestApp()
+    const { email, temporaryPassword } = await invite(app)
+    await testDb().query('UPDATE users SET temp_password_expires_at = NULL WHERE email = $1', [email])
+
+    expect((await signIn(app, email, temporaryPassword)).statusCode).toBe(401)
+  })
+
+  // The review's finding: a reset left the invitation's password working next to the new one.
+  it('stops working once the admin resets their password by e-mail, and the forced change remains', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const { email, temporaryPassword } = await invite(app)
+    await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    const token = emailProvider.lastResetToken()
+    const reset = await app.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password',
+      payload: { token, password: 'chosen-by-reset-1', passwordConfirm: 'chosen-by-reset-1' },
+    })
+    expect(reset.statusCode).toBe(200)
+
+    expect((await signIn(app, email, temporaryPassword)).statusCode).toBe(401)
+    const withNew = await signIn(app, email, 'chosen-by-reset-1')
+    expect(withNew.statusCode).toBe(200)
+    expect(withNew.json()).toEqual({ nextStep: 'change-password' })
+  })
+
+  it('tells an admin whose temporary password expired mid-session to use the reset', async () => {
+    const { app } = buildTestApp()
+    const { email, temporaryPassword } = await invite(app)
+    const session = await signIn(app, email, temporaryPassword)
+    await testDb().query(`UPDATE users SET temp_password_expires_at = now() - interval '1 minute' WHERE email = $1`, [email])
+
+    const change = await app.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { cookie: sessionCookieHeader(session) },
+      payload: { currentPassword: temporaryPassword, newPassword: NEW_PASSWORD, newPasswordConfirm: NEW_PASSWORD },
+    })
+
+    expect(change.statusCode).toBe(400)
+    expect(change.json()).toEqual({ error: { code: 'TEMP_PASSWORD_EXPIRED', field: 'currentPassword' } })
+  })
+
+  // Two changes racing with the same temporary password (the admin, and someone holding the
+  // intercepted invitation): exactly one wins.
+  it('lets only one of two simultaneous changes with the same current password through', async () => {
+    const { app } = buildTestApp()
+    const { email, temporaryPassword } = await invite(app)
+    const session = await signIn(app, email, temporaryPassword)
+    const cookie = sessionCookieHeader(session)
+
+    const attempts = await Promise.all(
+      [NEW_PASSWORD, 'OtherPassw0rd34'].map((newPassword) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/auth/change-password',
+          headers: { cookie },
+          payload: { currentPassword: temporaryPassword, newPassword, newPasswordConfirm: newPassword },
+        }),
+      ),
+    )
+
+    expect(attempts.map((a) => a.statusCode).sort()).toEqual([200, 400])
   })
 })

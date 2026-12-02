@@ -431,6 +431,7 @@
     "errors": {
       "currentRequired": "Enter your current password.",
       "currentIncorrect": "Wrong current password.",
+      "tempExpired": "Your temporary password has expired. Use “Forgot password” on the sign-in page to choose a new one.",
       "passwordWeak": "The password does not meet the rules below.",
       "passwordMismatch": "The two entries do not match."
     }

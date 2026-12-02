@@ -79,13 +79,16 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
 
     let created
     try {
+      // The temporary password goes in temp_password_hash ONLY. password_hash stays NULL until the
+      // forced first change sets a real one: sign-in honours temp_password_expires_at for the
+      // temporary hash alone, so a copy in password_hash would never expire.
       created = await db.query<AdminAccountRow>(
         `INSERT INTO users (
            role, full_name, email, password_hash, temp_password_hash, temp_password_expires_at,
            must_change_password, cgu_accepted_at
          )
          VALUES (
-           'admin', $1, $2, $3, $3, now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours',
+           'admin', $1, $2, NULL, $3, now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours',
            true, now()
          )
          RETURNING ${SELECT_COLUMNS}`,

@@ -82,6 +82,22 @@ describe('AdminChangePasswordPage', () => {
     expect(await screen.findByText('Mot de passe actuel incorrect.')).toBeInTheDocument()
   })
 
+  it('tells an admin whose temporary password expired to use the reset, instead of calling it wrong', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/auth/change-password': () => jsonResponse(400, { error: { code: 'TEMP_PASSWORD_EXPIRED', field: 'currentPassword' } }),
+      }),
+    )
+    renderPage()
+
+    await fillForm(user, { current: 'Klnda-7F2K9Q', password: 'GoodPassw0rd12', confirm: 'GoodPassw0rd12' })
+    await user.click(screen.getByRole('button', { name: 'Enregistrer et accéder au back-office' }))
+
+    expect(await screen.findByText(/Votre mot de passe temporaire a expiré/)).toBeInTheDocument()
+  })
+
   it('rejects a new password matching the current one, client-side, without calling the API', async () => {
     const user = userEvent.setup()
     const fetchMock = vi.fn()
