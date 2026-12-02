@@ -41,6 +41,40 @@ matching `src/features/booking/data.ts`'s mock catalog) with an owner, a client,
 and a trial subscription. Safe to re-run — every insert is idempotent. Never run against
 anything resembling production data; the script prints the demo login credentials it creates.
 
+## Production bootstrap
+
+A migrated production database is empty, and the seed above must never run there. Its production
+counterpart creates only what the platform cannot work without (`src/lib/bootstrap.ts`):
+
+- the 7 business categories (`src/lib/categories.ts`, shared with the seed);
+- the `platform_settings` row, with the client's contact details and a random superadmin code;
+- one superadmin, with a random temporary password that expires after 72 hours and must be
+  changed at first sign-in. The back office stays closed until it is.
+
+Run it **once, from the operator's own machine**, never as a platform job: the credentials go to a
+local file, and a job's container would take the file with it. The script refuses to run where a
+hosting platform's variables say it is inside one.
+
+```bash
+# DATABASE_URL: the production database. The BOOTSTRAP_* values: the client's.
+BOOTSTRAP_SUPERADMIN_EMAIL=… BOOTSTRAP_SUPERADMIN_NAME=… \
+BOOTSTRAP_CONTACT_PHONE=+2376… BOOTSTRAP_CONTACT_EMAIL=… BOOTSTRAP_CONTACT_ADDRESS=… \
+npm run bootstrap -- ./klnda-credentials.env
+```
+
+The superadmin code and the temporary password go to that file, never to the output. The file is
+created readable by its owner only on Linux and macOS; Windows ignores that mode, so write it to a
+private folder outside anything synced. The script refuses to overwrite an existing file. If the
+file cannot be written, nothing is created, and if the commit fails, the file is removed. Hand the
+values to the superadmin, then delete the file.
+
+Running it again creates only what is missing: it never overwrites settings, never adds a second
+superadmin, and concurrent runs are serialised by a database lock. Recovery:
+
+- a lost temporary password: the superadmin uses « Mot de passe oublié »;
+- a lost superadmin code: run again with `--reset-superadmin-code`, which replaces it and writes the
+  new one to a new file. Nothing else in the platform can reset it.
+
 ## Running the API
 
 ```bash
