@@ -300,12 +300,19 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           [user.id, sha256Hex(token), request.ip],
         )
         const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
-        await emailProvider.sendPasswordResetEmail({
-          to: email,
-          resetUrl,
-          locale: user.locale ?? 'fr',
-          ttlMinutes: RESET_TOKEN_TTL_MINUTES,
-        })
+        // Sent after the response, never awaited by it, and its failure never reaches it. Awaited,
+        // the provider made this path both slower than the unknown-address one and, when it
+        // failed (a 402 from an unfunded account, seen in production), a 500 where an unknown
+        // address got a 200: two ways to tell which addresses have an account. The failure is
+        // logged against the account id, never the address, and the token is withdrawn so the
+        // person can ask again at once. A send cut short by a shutdown is simply asked for again.
+        const userId = user.id
+        void emailProvider
+          .sendPasswordResetEmail({ to: email, resetUrl, locale: user.locale ?? 'fr', ttlMinutes: RESET_TOKEN_TTL_MINUTES })
+          .catch(async (err: unknown) => {
+            request.log.error({ userId, error: err instanceof Error ? err.message : String(err) }, 'password reset e-mail not sent')
+            await db.query('DELETE FROM password_reset_tokens WHERE token_hash = $1', [sha256Hex(token)]).catch(() => undefined)
+          })
         devResetUrl = resetUrl
       }
     }

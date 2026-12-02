@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { hashPassword } from '../../src/lib/passwords.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
@@ -298,6 +298,38 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
     const response = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email: uniqueEmail() } })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ resendAfterSeconds: 60 })
+  })
+
+  // The defect, seen in production: with the e-mail provider refusing (402, unfunded account), a
+  // known address answered 500 and an unknown one 200, which told anyone which addresses have an
+  // account. The provider's failure must change nothing in the answer.
+  it('answers a known address like an unknown one when the e-mail provider fails, and withdraws the link', async () => {
+    const { app, emailProvider } = buildTestApp()
+    const email = uniqueEmail()
+    await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    let failed!: () => void
+    const providerFailed = new Promise<void>((resolve) => (failed = resolve))
+    emailProvider.sendPasswordResetEmail = async () => {
+      failed()
+      throw new Error('Zindua rejected a email send with HTTP 402 (PAYMENT_REQUIRED)')
+    }
+
+    const known = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    const unknown = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email: uniqueEmail() } })
+
+    expect(known.statusCode).toBe(200)
+    expect(unknown.statusCode).toBe(200)
+    expect(known.json().resendAfterSeconds).toBe(unknown.json().resendAfterSeconds)
+
+    // The link that was never delivered is withdrawn, so a new request is not held by the cooldown.
+    await providerFailed
+    await vi.waitFor(async () => {
+      const tokens = await testDb().query(
+        'SELECT 1 FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = $1',
+        [email],
+      )
+      expect(tokens.rowCount).toBe(0)
+    })
   })
 
   it('sends a reset email for an existing account', async () => {
