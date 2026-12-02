@@ -7,6 +7,7 @@ import type { ZinduaClient } from '../providers/zindua.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from './matrix.js'
 import {
   claimDue,
+  releaseClaims,
   enqueueFallback,
   loadPreferences,
   markFailed,
@@ -35,6 +36,12 @@ export interface WorkerDeps {
   email: EmailProvider
   logger?: WorkerLogger
   /**
+   * Aborted when the process is shutting down. Checked between sends, never during one: a message
+   * already handed to a provider is always recorded, and the rows not reached yet are handed back
+   * (releaseClaims) for the next run, instead of waiting out their reservation.
+   */
+  signal?: AbortSignal
+  /**
    * Pause between sends, in milliseconds.
    *
    * Zindua's dashboard marks an anti-ban Guardian as required and states that bursts are blocked.
@@ -55,6 +62,8 @@ export interface WorkerResult {
   sent: number
   failed: number
   fellBackToSms: number
+  /** Handed back unsent because the run was stopped (WorkerDeps.signal). */
+  released?: number
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -148,6 +157,12 @@ export async function drainQueue(deps: WorkerDeps): Promise<WorkerResult> {
   for (const [index, notification] of due.entries()) {
     // Between sends, never before the first: an empty or single-item queue should not wait.
     if (index > 0 && pacingMs > 0) await sleep(pacingMs)
+    if (deps.signal?.aborted) {
+      const left = due.slice(index).map((n) => n.id)
+      await releaseClaims(db, left)
+      result.released = left.length
+      break
+    }
 
     try {
       const providerRef = await deliver(deps, notification)

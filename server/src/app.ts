@@ -42,7 +42,7 @@ import { searchRoutes } from './routes/search.js'
 import { adminTeamRoutes } from './routes/adminTeam.js'
 import { webhookRoutes } from './routes/webhooks.js'
 import { scheduledTaskRoutes } from './routes/scheduledTasks.js'
-import { defaultTaskRunners, type TaskRunners } from './lib/scheduled/tasks.js'
+import { defaultTaskRunners, environmentTaskConfig, unavailableReason, type TaskName, type TaskRunners } from './lib/scheduled/tasks.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 function hasClientStatusCode(err: unknown): err is { statusCode: number } {
@@ -110,7 +110,12 @@ export interface BuildAppOptions {
    * POST /internal/tasks/:name (routes/scheduledTasks.ts). Omitted: on when SCHEDULER_SECRET is set,
    * with the real tasks; `null`: off. Injectable so the tests drive it with fake tasks.
    */
-  scheduledTasks?: { secret: string; runners: TaskRunners; onRun?: (run: Promise<void>) => void } | null
+  scheduledTasks?: {
+    secret: string
+    runners: TaskRunners
+    unavailableReason?: (name: TaskName) => string | undefined
+    onRun?: (run: Promise<void>) => void
+  } | null
 }
 
 function defaultGoogleSignIn(): GoogleSignIn | undefined {
@@ -180,7 +185,11 @@ export function buildApp({
   const scheduledTasks =
     scheduledTasksOption === undefined
       ? schedulerSecret
-        ? { secret: schedulerSecret, runners: defaultTaskRunners(db, app.log) }
+        ? {
+            secret: schedulerSecret,
+            runners: defaultTaskRunners(db, app.log),
+            unavailableReason: (name: TaskName) => unavailableReason(name, environmentTaskConfig()),
+          }
         : undefined
       : (scheduledTasksOption ?? undefined)
 

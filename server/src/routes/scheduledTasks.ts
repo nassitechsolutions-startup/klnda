@@ -13,14 +13,23 @@ import { isTaskName, TaskUnavailableError, type TaskName, type TaskRunners } fro
  *
  * Authenticated like a webhook, and failing closed:
  *   - registered only when the secret is configured, so an unconfigured deployment exposes nothing;
- *   - `Authorization: Bearer <secret>`, compared in constant time; anything else is 401;
- *   - rate-limited like every other route.
+ *   - `Authorization: Bearer <secret>`, compared in constant time, before anything else is looked
+ *     at; anything else is 401;
+ *   - behind the origin lock and the rate limit, like every other route.
  *
  * Answers 202 and runs the task after the response: the outer proxy closes a request after 100
  * seconds, and draining the queue with paced sends can take longer. The outcome goes to the log.
- * A second call for a task still running in this process is refused with 409. Two instances
- * running the same task at once is safe, because every task is idempotent and claims its rows
- * (SKIP LOCKED, conditional updates); the guard only avoids pointless duplicate work.
+ * A task its configuration does not allow to run (no KPay keys, console delivery) is refused with
+ * 503 up front, so the caller's log shows it rather than a 202 for work that can only fail.
+ *
+ * A second call for a task still running in this process is refused with 409. Two instances running
+ * the same task at once is safe: each task reserves the rows it works on (notifications.claimed_until,
+ * the calendar outbox lease) or writes conditionally (payments, jobs); the guard only avoids
+ * pointless duplicate work.
+ *
+ * On shutdown (app.close), every running task is told to stop at its next safe point and awaited,
+ * before the database pool is closed: a deploy never cuts a send between the provider call and the
+ * row that records it.
  */
 
 function bearerMatches(header: string | undefined, secret: string): boolean {
@@ -37,17 +46,24 @@ function bearerMatches(header: string | undefined, secret: string): boolean {
 export interface ScheduledTasksOptions extends FastifyPluginOptions {
   secret: string
   runners: TaskRunners
+  /** Why a task cannot run with this configuration (lib/scheduled/tasks.ts unavailableReason). */
+  unavailableReason?: (name: TaskName) => string | undefined
   /** Called with each started run; lets a test wait for the work started after the 202. */
   onRun?: (run: Promise<void>) => void
 }
 
-export async function scheduledTaskRoutes(fastify: FastifyInstance, { secret, runners, onRun }: ScheduledTasksOptions) {
-  const running = new Set<TaskName>()
+export async function scheduledTaskRoutes(fastify: FastifyInstance, { secret, runners, unavailableReason, onRun }: ScheduledTasksOptions) {
+  const running = new Map<TaskName, { stop: AbortController; done: Promise<void> }>()
 
-  async function run(name: TaskName, log: FastifyBaseLogger) {
+  fastify.addHook('onClose', async () => {
+    for (const run of running.values()) run.stop.abort()
+    await Promise.allSettled([...running.values()].map((run) => run.done))
+  })
+
+  async function run(name: TaskName, signal: AbortSignal, log: FastifyBaseLogger) {
     const started = Date.now()
     try {
-      const report = await runners[name]()
+      const report = await runners[name](signal)
       log.info({ task: name, durationMs: Date.now() - started, ...report }, 'scheduled task finished')
     } catch (err) {
       // The message only: never a payload or a response body.
@@ -67,11 +83,19 @@ export async function scheduledTaskRoutes(fastify: FastifyInstance, { secret, ru
     }
     const { name } = request.params
     if (!isTaskName(name)) throw Errors.notFound()
+    const reason = unavailableReason?.(name)
+    if (reason) {
+      request.log.error({ task: name, error: reason }, 'scheduled task cannot run with this configuration')
+      return reply.code(503).send({ error: { code: 'TASK_UNAVAILABLE' } })
+    }
     if (running.has(name)) return reply.code(409).send({ error: { code: 'TASK_ALREADY_RUNNING' } })
 
-    running.add(name)
-    const work = run(name, request.log)
-    onRun?.(work)
+    // Marked running before the task starts: a task that fails at once must still find its own
+    // entry to remove, or it would stay "running" forever.
+    const entry = { stop: new AbortController(), done: Promise.resolve() }
+    running.set(name, entry)
+    entry.done = run(name, entry.stop.signal, request.log)
+    onRun?.(entry.done)
     return reply.code(202).send({ task: name, started: true })
   })
 }

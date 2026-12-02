@@ -1,6 +1,6 @@
 import type { Queryable } from '../../db.js'
 import { env } from '../../env.js'
-import { defaultCalendarFeature } from '../google/calendarFeature.js'
+import { defaultCalendarFeature, type CalendarFeature } from '../google/calendarFeature.js'
 import { runScheduledJobs } from '../jobs/runJobs.js'
 import { reconcilePendingPayments } from '../jobs/reconcilePayments.js'
 import { kycDocumentStoreFor } from '../kycDocuments.js'
@@ -9,6 +9,7 @@ import { KpayClient } from '../providers/kpay.js'
 import { MboaSmsClient } from '../providers/mboaSms.js'
 import { ZinduaClient } from '../providers/zindua.js'
 import { ZinduaEmailProvider } from '../providers/zinduaEmail.js'
+import type { StorageConfig } from '../storageConfig.js'
 
 /**
  * The scheduled work, one function per task, shared by the two ways it can be started:
@@ -32,7 +33,8 @@ export function isTaskName(value: string): value is TaskName {
 
 /** What a task reports: counts and durations, never a payload. */
 export type TaskReport = Record<string, unknown>
-export type TaskRunner = () => Promise<TaskReport>
+/** Runs a task. The signal is aborted when the process shuts down; a task stops at a safe point. */
+export type TaskRunner = (signal: AbortSignal) => Promise<TaskReport>
 export type TaskRunners = Record<TaskName, TaskRunner>
 
 /**
@@ -48,55 +50,100 @@ export interface TaskLogger {
   error(details: Record<string, unknown>, message: string): void
 }
 
-/** The tasks as configured by the environment. Each reads only the settings it needs, when it runs. */
-export function defaultTaskRunners(db: Queryable, logger: TaskLogger): TaskRunners {
+/** The settings the tasks read. The environment's by default; injectable so the refusals are tested. */
+export interface TaskConfig {
+  /** Throws in production when object storage is not configured (lib/storageConfig.ts). */
+  storage: () => StorageConfig | undefined
+  messaging: Pick<
+    typeof env.messaging,
+    'delivery' | 'zinduaApiKey' | 'zinduaBaseUrl' | 'mboaSmsApiKey' | 'mboaSmsBaseUrl' | 'mboaSmsSenderId' | 'timeoutMs' | 'zinduaPasswordResetTemplate'
+  >
+  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl'>
+  calendar: (db: Queryable, logger: TaskLogger) => CalendarFeature | undefined
+}
+
+export function environmentTaskConfig(): TaskConfig {
+  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature }
+}
+
+/**
+ * Why a task cannot run with this configuration, or undefined when it can. Checked before a task is
+ * started over HTTP, so the caller is told (503) instead of a 202 for work that will only fail.
+ */
+export function unavailableReason(name: TaskName, config: TaskConfig): string | undefined {
+  switch (name) {
+    case 'jobs':
+      // The KYC retention jobs delete documents from the private bucket: no storage, no retention.
+      try {
+        config.storage()
+        return undefined
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err)
+      }
+    case 'notifications':
+      if (config.messaging.delivery === 'console') {
+        return 'MESSAGING_DELIVERY is "console", so draining the queue would mark every notification sent while delivering nothing.'
+      }
+      if (!config.messaging.zinduaApiKey || !config.messaging.mboaSmsApiKey) {
+        return 'ZINDUA_API_KEY and MBOASMS_API_KEY are both required: the SMS fallback of §15 has no transport without them.'
+      }
+      return undefined
+    case 'payments':
+      if (!config.kpay.apiKey || !config.kpay.secretKey) {
+        return 'KPAY_API_KEY and KPAY_SECRET_KEY are both required: without them every lookup answers 401.'
+      }
+      return undefined
+    // Without the calendar configuration there is nothing to sync, which is not a failure: a
+    // deployment that does not offer the sync can still schedule it harmlessly.
+    case 'calendar':
+      return undefined
+  }
+}
+
+/** The tasks as configured. Each refuses with TaskUnavailableError when its configuration is missing. */
+export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: TaskConfig = environmentTaskConfig()): TaskRunners {
+  const ensureAvailable = (name: TaskName) => {
+    const reason = unavailableReason(name, config)
+    if (reason) throw new TaskUnavailableError(reason)
+  }
+
   return {
-    // The KYC retention jobs delete documents from the private bucket, so this task needs the
-    // storage settings, and refuses to run in production without them (kycDocumentStoreFor) rather
-    // than skip the retention rule silently.
     async jobs() {
+      ensureAvailable('jobs')
       const started = Date.now()
-      const results = await runScheduledJobs(db, kycDocumentStoreFor(env.storage))
+      const results = await runScheduledJobs(db, kycDocumentStoreFor(config.storage()))
       return { jobs: Object.fromEntries(results.map((r) => [r.name, r.processed])), durationMs: Date.now() - started }
     },
 
-    async notifications() {
-      const { messaging } = env
-      if (messaging.delivery === 'console') {
-        throw new TaskUnavailableError(
-          'MESSAGING_DELIVERY is "console", so draining the queue would mark every notification sent while delivering nothing.',
-        )
-      }
-      if (!messaging.zinduaApiKey || !messaging.mboaSmsApiKey) {
-        throw new TaskUnavailableError('ZINDUA_API_KEY and MBOASMS_API_KEY are both required: the SMS fallback of §15 has no transport without them.')
-      }
-      const zindua = new ZinduaClient({ apiKey: messaging.zinduaApiKey, baseUrl: messaging.zinduaBaseUrl, timeoutMs: messaging.timeoutMs })
+    async notifications(signal) {
+      ensureAvailable('notifications')
+      const { messaging } = config
+      const zindua = new ZinduaClient({ apiKey: messaging.zinduaApiKey!, baseUrl: messaging.zinduaBaseUrl, timeoutMs: messaging.timeoutMs })
       const sms = new MboaSmsClient({
-        apiKey: messaging.mboaSmsApiKey,
+        apiKey: messaging.mboaSmsApiKey!,
         baseUrl: messaging.mboaSmsBaseUrl,
         senderId: messaging.mboaSmsSenderId,
         timeoutMs: messaging.timeoutMs,
       })
       const email = new ZinduaEmailProvider({ zindua, passwordResetTemplate: messaging.zinduaPasswordResetTemplate })
-      return { ...(await drainQueue({ db, zindua, sms, email, logger })) }
+      return { ...(await drainQueue({ db, zindua, sms, email, logger, signal })) }
     },
 
     async payments() {
-      const { kpay } = env
-      if (!kpay.apiKey || !kpay.secretKey) {
-        throw new TaskUnavailableError('KPAY_API_KEY and KPAY_SECRET_KEY are both required: without them every lookup answers 401.')
-      }
-      const gateway = new KpayClient({ apiKey: kpay.apiKey, secretKey: kpay.secretKey, baseUrl: kpay.baseUrl })
+      ensureAvailable('payments')
+      const { kpay } = config
+      const gateway = new KpayClient({ apiKey: kpay.apiKey!, secretKey: kpay.secretKey!, baseUrl: kpay.baseUrl })
       return { ...(await reconcilePendingPayments({ db, gateway, logger })) }
     },
 
-    // Without the calendar configuration there is nothing to sync: a deployment that does not offer
-    // the sync can still schedule it harmlessly.
     async calendar() {
-      const feature = defaultCalendarFeature(db, logger)
+      const feature = config.calendar(db, logger)
       if (!feature) return { skipped: 'Google Calendar sync is not configured' }
       const started = Date.now()
       const outbox = await feature.sync.drainOutbox()
+      // Logged before the import, so the events already pushed to Google are on record even if the
+      // import that follows fails.
+      logger.info({ task: 'calendar', ...outbox }, 'calendar outbox drained')
       const imported = await feature.sync.syncAll()
       return { outbox: { ...outbox }, imported: { ...imported }, durationMs: Date.now() - started }
     },

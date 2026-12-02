@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseSchedulerSecret } from '../../src/lib/scheduled/secret.js'
-import { TASK_NAMES, TaskUnavailableError, type TaskRunners } from '../../src/lib/scheduled/tasks.js'
+import { TASK_NAMES, TaskUnavailableError, type TaskName, type TaskRunners } from '../../src/lib/scheduled/tasks.js'
 import { ORIGIN_AUTH_HEADER } from '../../src/lib/proxyTrust.js'
 import { buildTestApp } from '../helpers/testApp.js'
 
@@ -18,9 +18,13 @@ function fakeRunners(overrides: Partial<TaskRunners> = {}) {
   return Object.assign(runners, overrides) as TaskRunners & typeof runners
 }
 
-function appWith(runners: TaskRunners, extra: { originAuthSecret?: string } = {}) {
+function appWith(
+  runners: TaskRunners,
+  extra: { originAuthSecret?: string; unavailableReason?: (name: TaskName) => string | undefined } = {},
+) {
   const runs: Promise<void>[] = []
-  const { app } = buildTestApp({ ...extra, scheduledTasks: { secret: SECRET, runners, onRun: (run) => runs.push(run) } })
+  const { unavailableReason, ...appOptions } = extra
+  const { app } = buildTestApp({ ...appOptions, scheduledTasks: { secret: SECRET, runners, unavailableReason, onRun: (run) => runs.push(run) } })
   return { app, settled: () => Promise.all(runs) }
 }
 
@@ -128,5 +132,41 @@ describe('POST /internal/tasks/:name', () => {
     expect((await call(app, 'jobs', `Bearer ${SECRET}`)).statusCode).toBe(403)
     expect(runners.jobs).not.toHaveBeenCalled()
     expect((await call(app, 'jobs', `Bearer ${SECRET}`, { [ORIGIN_AUTH_HEADER]: originSecret })).statusCode).toBe(202)
+  })
+
+  // A 202 for a task that can only fail would read as success in the caller's log.
+  it('refuses with 503 a task its configuration does not allow to run, and runs nothing', async () => {
+    const runners = fakeRunners()
+    const { app } = appWith(runners, { unavailableReason: (name) => (name === 'payments' ? 'KPAY_SECRET_KEY is missing' : undefined) })
+
+    const refused = await call(app, 'payments', `Bearer ${SECRET}`)
+
+    expect(refused.statusCode).toBe(503)
+    expect(refused.json()).toEqual({ error: { code: 'TASK_UNAVAILABLE' } })
+    expect(refused.payload).not.toContain('KPAY')
+    expect(runners.payments).not.toHaveBeenCalled()
+    expect((await call(app, 'jobs', `Bearer ${SECRET}`)).statusCode).toBe(202)
+  })
+
+  // The review's finding: a deploy closed the pool under a task still sending, which then could not
+  // record what it had sent, and the next run sent it again.
+  it('on shutdown, tells a running task to stop and waits for it before the app is closed', async () => {
+    let seen: AbortSignal | undefined
+    let finished = false
+    const runners = fakeRunners({
+      notifications: vi.fn(async (signal: AbortSignal) => {
+        seen = signal
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => setTimeout(resolve, 20)))
+        finished = true
+        return { released: 3 }
+      }),
+    })
+    const { app } = appWith(runners)
+    expect((await call(app, 'notifications', `Bearer ${SECRET}`)).statusCode).toBe(202)
+
+    await app.close()
+
+    expect(seen?.aborted).toBe(true)
+    expect(finished).toBe(true)
   })
 })

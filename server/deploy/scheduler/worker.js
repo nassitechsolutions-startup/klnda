@@ -10,15 +10,23 @@
 import { tasksDueAt } from '../../src/lib/scheduled/cadence.ts'
 
 async function start(env, task) {
-  const response = await fetch(`${env.API_URL}/internal/tasks/${task}`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${env.SCHEDULER_SECRET}`,
-      'x-klnda-origin-auth': env.ORIGIN_AUTH_SECRET,
-    },
-  })
-  // 202 started, 409 still running from the previous call: both fine. Anything else is logged and
-  // visible in the Worker's logs; the status only, never a header or a body.
+  let response
+  try {
+    response = await fetch(`${env.API_URL}/internal/tasks/${task}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.SCHEDULER_SECRET}`,
+        'x-klnda-origin-auth': env.ORIGIN_AUTH_SECRET,
+      },
+    })
+  } catch (err) {
+    // Unreachable API, DNS or TLS failure: logged, or a silent outage would leave no trace at all.
+    console.error(JSON.stringify({ task, error: err instanceof Error ? err.message : String(err) }))
+    return
+  }
+  // 202 started, 409 still running from the previous call: both fine. Anything else (401 a secret
+  // mismatch, 503 a task its configuration does not allow to run) is an error to look at. The
+  // status only, never a header or a body.
   const ok = response.status === 202 || response.status === 409
   console[ok ? 'log' : 'error'](JSON.stringify({ task, status: response.status }))
 }
