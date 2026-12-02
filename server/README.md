@@ -41,6 +41,27 @@ matching `src/features/booking/data.ts`'s mock catalog) with an owner, a client,
 and a trial subscription. Safe to re-run — every insert is idempotent. Never run against
 anything resembling production data; the script prints the demo login credentials it creates.
 
+## Production bootstrap
+
+A migrated production database is empty, and the seed above must never run there. Its production
+counterpart creates only what the platform cannot work without (`src/lib/bootstrap.ts`):
+
+- the 7 business categories (`src/lib/categories.ts`, shared with the seed);
+- the `platform_settings` row, with the client's contact details and a random superadmin code;
+- one superadmin, with a random temporary password that expires after 72 hours and must be
+  changed at first sign-in. The back office stays closed until it is.
+
+```bash
+BOOTSTRAP_SUPERADMIN_EMAIL=… BOOTSTRAP_SUPERADMIN_NAME=… \
+BOOTSTRAP_CONTACT_PHONE=+2376… BOOTSTRAP_CONTACT_EMAIL=… BOOTSTRAP_CONTACT_ADDRESS=… \
+node scripts/bootstrap.js ./klnda-credentials.env
+```
+
+The superadmin code and the temporary password go to that file, which is readable by its owner
+only, and are never printed. Hand them to the superadmin, then delete the file. Running the script
+again creates only what is missing: it never overwrites settings, resets the code, or adds a second
+superadmin.
+
 ## Running the API
 
 ```bash
