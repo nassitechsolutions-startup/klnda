@@ -58,6 +58,17 @@ export const Errors = {
    * whether or not the address exists, because the counter is keyed before anything is looked up.
    */
   loginRateLimited: () => new ApiError(429, 'LOGIN_RATE_LIMITED'),
+  /**
+   * Too many wrong superadmin codes from this admin session (§6.5).
+   *
+   * The code guards the creation of back-office credentials, so a signed-in admin, or whoever
+   * stole their session, must not be able to guess it at request speed.
+   */
+  superadminCodeRateLimited: () => new ApiError(429, 'SUPERADMIN_CODE_RATE_LIMITED', { field: 'superadminCode' }),
+  /** The admin already chose their own password: there is no invitation left to resend. */
+  adminAlreadyActive: () => new ApiError(409, 'ADMIN_ALREADY_ACTIVE'),
+  /** An invitation went to this admin less than a minute ago (REINVITE_COOLDOWN_SECONDS). */
+  adminInviteTooSoon: () => new ApiError(429, 'ADMIN_INVITE_TOO_SOON'),
   paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
   /**
    * The provider refused or could not be reached while starting a collection.

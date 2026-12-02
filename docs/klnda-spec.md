@@ -97,7 +97,7 @@ Côté back-office : `ESSAI` (Période d'essai) · `ACTIF` · `IMPAYE` · `COUPE
 
 ### 3.6 Actions de modération journalisées
 
-`validate` · `reject` · `suspend` · `ban` · `cut_access` · `reactivate` · `settings_update` · `admin_create` · `admin_remove`.
+`validate` · `reject` · `suspend` · `ban` · `cut_access` · `reactivate` · `settings_update` · `admin_create` · `admin_remove` · `admin_reinvite`.
 
 ---
 
@@ -145,7 +145,8 @@ CREATE TYPE trial_unit            AS ENUM ('days','weeks','months');
 CREATE TYPE platform_status       AS ENUM ('normal','maintenance');
 CREATE TYPE contact_msg_status    AS ENUM ('new','read','done');
 CREATE TYPE moderation_action     AS ENUM ('validate','reject','suspend','ban','cut_access',
-                                           'reactivate','settings_update','admin_create','admin_remove');
+                                           'reactivate','settings_update','admin_create','admin_remove',
+                                           'admin_reinvite');
 CREATE TYPE notif_channel         AS ENUM ('sms','email','whatsapp');
 CREATE TYPE notif_status          AS ENUM ('queued','sent','failed','cancelled');
 CREATE TYPE suspension_duration   AS ENUM ('7','30','inf');
@@ -713,6 +714,8 @@ Un numéro déjà vérifié sur un autre compte est refusé (`users_phone_uniq`)
   5. les deux saisies identiques
 - Le mot de passe temporaire devient invalide immédiatement après (`Le mot de passe temporaire est désormais invalide.`).
 - « Retirer » un admin **révoque son accès immédiatement** (sessions comprises). Un `superadmin` **ne peut pas être retiré** depuis l'UI.
+- Le mot de passe temporaire est valable **72 heures**. Tant qu'un admin n'a pas choisi son propre mot de passe (« invitation en attente »), un admin muni du code superadmin peut **renvoyer l'invitation** : nouveau mot de passe temporaire par e-mail, l'ancien et ses sessions cessent de fonctionner, une invitation encore en file est annulée. Au plus une par minute. Un admin déjà activé utilise « Mot de passe oublié ».
+- Le code superadmin se verrouille **15 minutes après 5 essais faux** pour l'admin qui le saisit (création comme renvoi) : `Trop d'essais. Réessayez dans 15 minutes.`
 
 ---
 
@@ -1287,6 +1290,7 @@ GET    /api/admin/moderation-log
 GET/PUT /api/admin/settings
 GET    /api/admin/admins
 POST   /api/admin/admins                    -- exige le code superadmin
+POST   /api/admin/admins/:id/reinvite       -- exige le code superadmin ; admin jamais activé uniquement
 DELETE /api/admin/admins/:id
 GET    /api/admin/contact-messages?status=
 PATCH  /api/admin/contact-messages/:id      -- read | done

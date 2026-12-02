@@ -26,6 +26,13 @@ import type { Queryable } from '../db.js'
 export const LOGIN_MAX_ATTEMPTS_PER_EMAIL = 10
 export const LOGIN_MAX_ATTEMPTS_PER_IP = 30
 export const RESET_MAX_ATTEMPTS_PER_IP = 10
+/**
+ * Wrong superadmin codes allowed per admin session's user before the code is locked for them.
+ *
+ * Lower than the login limit: the person typing it already holds a back-office session, knows the
+ * code if they are entitled to it, and has no reason to miss it five times in a quarter of an hour.
+ */
+export const SUPERADMIN_CODE_MAX_ATTEMPTS = 5
 
 /**
  * The counting window, and the lockout once it is exceeded.
@@ -46,12 +53,22 @@ export interface ThrottleRule {
 
 /** §5.2's own key shapes, in one place so the two call sites cannot invent variants. */
 export function loginThrottleRules(email: string, ip: string): ThrottleRule[] {
-  return [
-    // Lowercased: addresses are compared case-insensitively at login, so the counter must be too,
-    // or `Aicha@` and `aicha@` would each get their own quota against the same account.
-    { key: `login:${email.trim().toLowerCase()}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_EMAIL },
-    { key: `login:ip:${ip}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_IP },
-  ]
+  return [loginEmailThrottleRule(email), { key: `login:ip:${ip}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_IP }]
+}
+
+/** The per-address half of the login throttle, on its own for the code that must clear it. */
+export function loginEmailThrottleRule(email: string): ThrottleRule {
+  // Lowercased: addresses are compared case-insensitively at login, so the counter must be too,
+  // or `Aicha@` and `aicha@` would each get their own quota against the same account.
+  return { key: `login:${email.trim().toLowerCase()}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_EMAIL }
+}
+
+/**
+ * Keyed on the signed-in admin rather than the address: the code is checked only behind an admin
+ * session, and the threat is that session (or a stolen one) guessing it.
+ */
+export function superadminCodeThrottleRules(actorUserId: string): ThrottleRule[] {
+  return [{ key: `superadmin-code:${actorUserId}`, maxAttempts: SUPERADMIN_CODE_MAX_ATTEMPTS }]
 }
 
 export function resetThrottleRules(ip: string): ThrottleRule[] {
@@ -109,6 +126,35 @@ export async function recordFailure(db: Queryable, rules: ThrottleRule[]): Promi
       [rule.key, String(THROTTLE_WINDOW_SECONDS), rule.maxAttempts, String(THROTTLE_BLOCK_SECONDS)],
     )
   }
+}
+
+/**
+ * Counts an attempt BEFORE it is checked, and says whether it may go ahead.
+ *
+ * isThrottled-then-recordFailure leaves a gap the length of a bcrypt comparison: every request
+ * already in flight passes the check before the first failure is written, so a burst of parallel
+ * guesses all get compared. Here the slot is taken in the same upsert that reads the count, so at
+ * most `maxAttempts` attempts per window ever reach the comparison, however many arrive at once.
+ *
+ * A successful attempt calls clearThrottle afterwards, which gives the slots back.
+ */
+export async function reserveAttempt(db: Queryable, rule: ThrottleRule): Promise<boolean> {
+  const result = await db.query<{ hits: number }>(
+    `INSERT INTO auth_throttle (key, hits, window_start)
+     VALUES ($1, 1, now())
+     ON CONFLICT (key) DO UPDATE SET
+       hits = CASE
+                WHEN auth_throttle.window_start < now() - ($2 || ' seconds')::interval THEN 1
+                ELSE auth_throttle.hits + 1
+              END,
+       window_start = CASE
+                        WHEN auth_throttle.window_start < now() - ($2 || ' seconds')::interval THEN now()
+                        ELSE auth_throttle.window_start
+                      END
+     RETURNING hits`,
+    [rule.key, String(THROTTLE_WINDOW_SECONDS)],
+  )
+  return Number(result.rows[0]?.hits ?? Infinity) <= rule.maxAttempts
 }
 
 /**

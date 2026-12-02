@@ -22,6 +22,9 @@ const LOG_ICONS: Record<string, IconName> = {
   suspend: 'pause',
   ban: 'ban',
   cut_access: 'credit-card',
+  admin_create: 'user-plus',
+  admin_remove: 'user-x',
+  admin_reinvite: 'mail',
 }
 
 export function AdminModerationPage() {
