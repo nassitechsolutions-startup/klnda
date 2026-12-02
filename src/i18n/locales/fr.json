@@ -431,6 +431,7 @@
     "errors": {
       "currentRequired": "Saisissez votre mot de passe actuel.",
       "currentIncorrect": "Mot de passe actuel incorrect.",
+      "tempExpired": "Votre mot de passe temporaire a expiré. Utilisez « Mot de passe oublié » sur la page de connexion pour en choisir un nouveau.",
       "passwordWeak": "Le mot de passe ne respecte pas les règles ci-dessous.",
       "passwordMismatch": "Les deux saisies ne sont pas identiques."
     }

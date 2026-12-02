@@ -61,6 +61,8 @@ export function AdminChangePasswordPage() {
       switch (err.code) {
         case 'CURRENT_PASSWORD_INCORRECT':
           return t('adminChangePassword.errors.currentIncorrect')
+        case 'TEMP_PASSWORD_EXPIRED':
+          return t('adminChangePassword.errors.tempExpired')
         case 'PASSWORD_WEAK':
           return t('adminChangePassword.errors.passwordWeak')
         case 'PASSWORD_MISMATCH':
