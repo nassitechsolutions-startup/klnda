@@ -19,6 +19,7 @@ describe('adminAccountView', () => {
         email: 'marthe@klnda.cm',
         role: 'admin',
         last_login_at: new Date('2026-07-12T08:00:00.000Z'),
+        invite_pending: false,
       }),
     ).toEqual({
       id: 'a1',
@@ -26,6 +27,7 @@ describe('adminAccountView', () => {
       email: 'marthe@klnda.cm',
       role: 'admin',
       lastLoginAt: '2026-07-12T08:00:00.000Z',
+      invitePending: false,
     })
   })
 
@@ -38,16 +40,18 @@ describe('adminAccountView', () => {
       email: 'serge@klnda.cm',
       role: 'admin',
       last_login_at: null,
+      invite_pending: true,
     })
 
     expect(view.lastLoginAt).toBeNull()
+    expect(view.invitePending).toBe(true)
   })
 
   // Anything that is not a superadmin is a plain admin, so an unexpected role string cannot
   // accidentally present as elevated.
   it('narrows an unknown role to admin rather than trusting it', () => {
-    expect(adminAccountView({ id: 'a3', full_name: 'X', email: 'x@y.cm', role: 'root', last_login_at: null }).role).toBe('admin')
-    expect(adminAccountView({ id: 'a4', full_name: 'X', email: 'x@y.cm', role: 'superadmin', last_login_at: null }).role).toBe(
+    expect(adminAccountView({ id: 'a3', full_name: 'X', email: 'x@y.cm', role: 'root', last_login_at: null, invite_pending: false }).role).toBe('admin')
+    expect(adminAccountView({ id: 'a4', full_name: 'X', email: 'x@y.cm', role: 'superadmin', last_login_at: null, invite_pending: false }).role).toBe(
       'superadmin',
     )
   })
@@ -55,7 +59,7 @@ describe('adminAccountView', () => {
   // Nothing about credentials belongs in a list the back-office renders.
   it('carries no password material', () => {
     const serialised = JSON.stringify(
-      adminAccountView({ id: 'a5', full_name: 'X', email: 'x@y.cm', role: 'admin', last_login_at: null }),
+      adminAccountView({ id: 'a5', full_name: 'X', email: 'x@y.cm', role: 'admin', last_login_at: null, invite_pending: false }),
     )
 
     expect(serialised).not.toMatch(/password|hash|temp/i)

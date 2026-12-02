@@ -504,3 +504,203 @@ describe("an invited admin's temporary password (spec §6.5)", () => {
     expect(attempts.map((a) => a.statusCode).sort()).toEqual([200, 400])
   })
 })
+
+describe('POST /api/admin/admins/:id/reinvite (spec §6.5)', () => {
+  type App = ReturnType<typeof buildTestApp>['app']
+
+  /** A superadmin session, an invited admin who never activated, and the first temporary password. */
+  async function setup(app: App) {
+    const superadmin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const payload = newAdminPayload()
+    const created = await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload })
+    const id = created.json().admin.id as string
+    return { superadmin, id, email: payload.email, firstPassword: await latestInvitePassword(payload.email) }
+  }
+
+  async function latestInvitePassword(email: string): Promise<string> {
+    const queued = await testDb().query<{ payload: { temporaryPassword: string } }>(
+      `SELECT payload FROM notifications
+        WHERE template_key = 'admin_invite' AND to_address = $1 AND status = 'queued'
+        ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [email],
+    )
+    return queued.rows[0]!.payload.temporaryPassword
+  }
+
+  const reinvite = (app: App, cookie: string, id: string, superadminCode = SUPERADMIN_CODE) =>
+    app.inject({ method: 'POST', url: `/api/admin/admins/${id}/reinvite`, headers: { cookie }, payload: { superadminCode } })
+  const signIn = (app: App, email: string, password: string) =>
+    app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } })
+
+  it('lists an invited admin as pending until they choose their own password', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id } = await setup(app)
+
+    const list = await app.inject({ method: 'GET', url: '/api/admin/admins', headers: { cookie: superadmin.cookie } })
+    const admins = list.json().admins as { id: string; invitePending: boolean }[]
+    expect(admins.find((a) => a.id === id)?.invitePending).toBe(true)
+    expect(admins.find((a) => a.id === superadmin.id)?.invitePending).toBe(false)
+  })
+
+  it('issues a new temporary password that signs in, and retires the previous one', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email, firstPassword } = await setup(app)
+
+    const response = await reinvite(app, superadmin.cookie, id)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json().admin).toMatchObject({ id, invitePending: true })
+    expect(response.payload).not.toMatch(/password|temporaryPassword/i)
+    const secondPassword = await latestInvitePassword(email)
+    expect(secondPassword).not.toBe(firstPassword)
+    expect((await signIn(app, email, firstPassword)).statusCode).toBe(401)
+    expect((await signIn(app, email, secondPassword)).statusCode).toBe(200)
+  })
+
+  // The admin whose 72 hours ran out is the case this exists for.
+  it('gives an expired invitation a fresh 72 hours', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+    await testDb().query(`UPDATE users SET temp_password_expires_at = now() - interval '1 day' WHERE id = $1`, [id])
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const stored = await testDb().query<{ ok: boolean }>(
+      `SELECT temp_password_expires_at > now() + interval '71 hours' AS ok FROM users WHERE id = $1`,
+      [id],
+    )
+    expect(stored.rows[0]?.ok).toBe(true)
+    expect((await signIn(app, email, await latestInvitePassword(email))).statusCode).toBe(200)
+  })
+
+  it('cancels and clears the previous invitation still waiting in the queue', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email } = await setup(app)
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const rows = await testDb().query<{ status: string; payload: Record<string, unknown> }>(
+      `SELECT status::text AS status, payload FROM notifications
+        WHERE template_key = 'admin_invite' AND to_address = $1 ORDER BY status::text`,
+      [email],
+    )
+    expect(rows.rows.map((r) => r.status)).toEqual(['cancelled', 'queued'])
+    expect(rows.rows[0]?.payload).toEqual({})
+  })
+
+  it('ends a session opened with the previous temporary password', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email, firstPassword } = await setup(app)
+    const session = await signIn(app, email, firstPassword)
+    expect(session.statusCode).toBe(200)
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const sessions = await testDb().query('SELECT 1 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [id])
+    expect(sessions.rows).toHaveLength(0)
+  })
+
+  it('refuses a wrong superadmin code and changes nothing', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id, email, firstPassword } = await setup(app)
+
+    const response = await reinvite(app, superadmin.cookie, id, 'MAUVAIS-CODE')
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: { code: 'SUPERADMIN_CODE_INVALID', field: 'superadminCode' } })
+    expect(await latestInvitePassword(email)).toBe(firstPassword)
+    expect((await signIn(app, email, firstPassword)).statusCode).toBe(200)
+  })
+
+  // Otherwise any admin holding the code could take over a colleague's working account.
+  it('refuses an admin who already chose their own password', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id } = await setup(app)
+    await testDb().query(`UPDATE users SET password_hash = 'x', temp_password_hash = NULL WHERE id = $1`, [id])
+
+    const response = await reinvite(app, superadmin.cookie, id)
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'ADMIN_ALREADY_ACTIVE' } })
+    const stored = await testDb().query<{ temp_password_hash: string | null }>('SELECT temp_password_hash FROM users WHERE id = $1', [id])
+    expect(stored.rows[0]?.temp_password_hash).toBeNull()
+  })
+
+  it('refuses a superadmin, an archived admin, a non-admin and an unknown id', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id } = await setup(app)
+    const otherSuperadmin = await createAdminSession(app, 'superadmin')
+    const client = await createVerifiedClientSession(app)
+
+    expect((await reinvite(app, superadmin.cookie, otherSuperadmin.id)).statusCode).toBe(403)
+    expect((await reinvite(app, superadmin.cookie, client.id)).statusCode).toBe(404)
+    expect((await reinvite(app, superadmin.cookie, '00000000-0000-0000-0000-000000000000')).statusCode).toBe(404)
+    await testDb().query('UPDATE users SET deleted_at = now() WHERE id = $1', [id])
+    expect((await reinvite(app, superadmin.cookie, id)).statusCode).toBe(404)
+  })
+
+  it('requires an admin session', async () => {
+    const { app } = buildTestApp()
+    const { id } = await setup(app)
+    const client = await createVerifiedClientSession(app)
+
+    const anonymous = await app.inject({ method: 'POST', url: `/api/admin/admins/${id}/reinvite`, payload: { superadminCode: SUPERADMIN_CODE } })
+    expect(anonymous.statusCode).toBe(401)
+    expect((await reinvite(app, client.cookie, id)).statusCode).toBe(403)
+  })
+
+  it('journals the new invitation', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, id } = await setup(app)
+
+    await reinvite(app, superadmin.cookie, id)
+
+    const log = await testDb().query(
+      "SELECT 1 FROM moderation_log WHERE action = 'admin_reinvite' AND target_id = $1 AND actor_user_id = $2",
+      [id, superadmin.id],
+    )
+    expect(log.rows).toHaveLength(1)
+  })
+})
+
+describe('the superadmin code throttle', () => {
+  type App = ReturnType<typeof buildTestApp>['app']
+  const attempt = (app: App, cookie: string, superadminCode: string) =>
+    app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie }, payload: newAdminPayload({ superadminCode }) })
+
+  // An admin session, or a stolen one, must not be able to guess the code at request speed.
+  it('locks the code for this admin after five wrong attempts, even against the right one', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+
+    for (let i = 0; i < 5; i++) expect((await attempt(app, admin.cookie, 'MAUVAIS-CODE')).statusCode).toBe(400)
+    const locked = await attempt(app, admin.cookie, SUPERADMIN_CODE)
+
+    expect(locked.statusCode).toBe(429)
+    expect(locked.json()).toEqual({ error: { code: 'SUPERADMIN_CODE_RATE_LIMITED', field: 'superadminCode' } })
+  })
+
+  it('counts each admin separately', async () => {
+    const { app } = buildTestApp()
+    const guesser = await createAdminSession(app, 'admin')
+    const other = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+
+    for (let i = 0; i < 5; i++) await attempt(app, guesser.cookie, 'MAUVAIS-CODE')
+
+    expect((await attempt(app, other.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
+  })
+
+  it('starts the count again after a right code', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app, 'superadmin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+
+    for (let i = 0; i < 4; i++) await attempt(app, admin.cookie, 'MAUVAIS-CODE')
+    expect((await attempt(app, admin.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
+    for (let i = 0; i < 4; i++) await attempt(app, admin.cookie, 'MAUVAIS-CODE')
+    expect((await attempt(app, admin.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
+  })
+})

@@ -8,6 +8,7 @@ export interface AdminAccountRow {
   email: string
   role: string
   last_login_at: Date | null
+  invite_pending: boolean
 }
 
 export interface AdminAccountView {
@@ -17,6 +18,11 @@ export interface AdminAccountView {
   role: AdminRole
   /** Null until the first sign-in — the list shows "jamais connecté" (§6.5). */
   lastLoginAt: string | null
+  /**
+   * An admin who has not chosen their own password yet: the invitation can be sent again with a
+   * fresh temporary password (§6.5). Never true for a superadmin.
+   */
+  invitePending: boolean
 }
 
 export function adminAccountView(row: AdminAccountRow): AdminAccountView {
@@ -26,6 +32,7 @@ export function adminAccountView(row: AdminAccountRow): AdminAccountView {
     email: row.email,
     role: row.role === 'superadmin' ? 'superadmin' : 'admin',
     lastLoginAt: row.last_login_at?.toISOString() ?? null,
+    invitePending: row.invite_pending,
   }
 }
 

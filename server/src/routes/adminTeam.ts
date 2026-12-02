@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
@@ -9,19 +10,51 @@ import {
   TEMP_PASSWORD_TTL_HOURS,
   type AdminAccountRow,
 } from '../lib/adminTeam.js'
+import { clearThrottle, isThrottled, recordFailure, superadminCodeThrottleRules } from '../lib/authThrottle.js'
 import { Errors } from '../lib/errors.js'
 import { enqueue } from '../lib/notifications/queue.js'
 import { hashPassword } from '../lib/passwords.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { validateEmailField, validateFullName } from '../lib/validation.js'
 
-const SELECT_COLUMNS = 'id, full_name, email, role::text AS role, last_login_at'
+// invite_pending: an admin with no password of their own has not finished the invitation yet.
+const SELECT_COLUMNS =
+  "id, full_name, email, role::text AS role, last_login_at, (role = 'admin' AND password_hash IS NULL) AS invite_pending"
 
 const createAdminSchema = z.object({
   fullName: z.string().trim().min(1).max(160),
   email: z.string().trim().min(1).max(320),
   superadminCode: z.string().min(1).max(200),
 })
+
+const reinviteSchema = z.object({
+  superadminCode: z.string().min(1).max(200),
+})
+
+/**
+ * Checks the superadmin code (§6.5) for this signed-in admin, behind its own throttle.
+ *
+ * bcrypt rather than ===, so a wrong code costs the same time whatever its length, and so the
+ * stored value never has to be a plaintext comparison target. The throttle is keyed on the actor:
+ * the code is only ever checked behind an admin session, and that session, or a stolen one, is
+ * who would be guessing. A locked actor costs no bcrypt comparison.
+ */
+async function verifySuperadminCode(db: Queryable, actorId: string, code: string): Promise<void> {
+  const rules = superadminCodeThrottleRules(actorId)
+  if (await isThrottled(db, rules)) throw Errors.superadminCodeRateLimited()
+
+  const settings = await db.query<{ superadmin_code_hash: string }>(
+    'SELECT superadmin_code_hash FROM platform_settings WHERE id = 1',
+  )
+  const codeHash = settings.rows[0]?.superadmin_code_hash
+  if (!codeHash) throw new Error('platform_settings row id=1 is missing — run the seed')
+
+  if (!(await bcrypt.compare(code, codeHash))) {
+    await recordFailure(db, rules)
+    throw Errors.validation('superadminCode', 'SUPERADMIN_CODE_INVALID')
+  }
+  await clearThrottle(db, rules)
+}
 
 export interface AdminTeamRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -62,17 +95,7 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
     const emailError = validateEmailField(body.email)
     if (emailError) throw Errors.validation('email', emailError)
 
-    const settings = await db.query<{ superadmin_code_hash: string }>(
-      'SELECT superadmin_code_hash FROM platform_settings WHERE id = 1',
-    )
-    const codeHash = settings.rows[0]?.superadmin_code_hash
-    if (!codeHash) throw new Error('platform_settings row id=1 is missing — run the seed')
-
-    // bcrypt rather than ===, so a wrong code costs the same time whatever its length, and so the
-    // stored value never has to be a plaintext comparison target.
-    if (!(await bcrypt.compare(body.superadminCode, codeHash))) {
-      throw Errors.validation('superadminCode', 'SUPERADMIN_CODE_INVALID')
-    }
+    await verifySuperadminCode(db, actor.id, body.superadminCode)
 
     const temporaryPassword = generateTemporaryPassword()
     const email = body.email.trim()
@@ -129,6 +152,87 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
 
     reply.code(201).send({ admin: adminAccountView(row) })
   })
+
+  /**
+   * Sends an invited admin a fresh temporary password (§6.5).
+   *
+   * For the admin whose first e-mail never arrived, or who let the 72 hours run out: without this,
+   * the only way back was to archive the account and create another under a different address.
+   *
+   * Only an account that never chose its own password qualifies. Once it has one, a new temporary
+   * password would be a way for any admin holding the code to take over a colleague's working
+   * account; that admin uses "mot de passe oublié" instead, which goes to their own mailbox.
+   *
+   * The superadmin code is required, as for the creation: issuing a back-office credential is the
+   * same act whether the account is new or not.
+   */
+  fastify.post(
+    '/admins/:id/reinvite',
+    async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+      const actor = await requireAdmin(db, request)
+      const body = reinviteSchema.parse(request.body)
+
+      const existing = await db.query<{ role: string; activated: boolean }>(
+        `SELECT role::text AS role, password_hash IS NOT NULL AS activated
+           FROM users WHERE id = $1 AND role IN ('admin','superadmin') AND deleted_at IS NULL`,
+        [request.params.id],
+      )
+      const target = existing.rows[0]
+      if (!target) throw Errors.notFound()
+      if (target.role !== 'admin') throw Errors.forbidden()
+      if (target.activated) throw Errors.adminAlreadyActive()
+
+      await verifySuperadminCode(db, actor.id, body.superadminCode)
+
+      const temporaryPassword = generateTemporaryPassword()
+      // Conditional on the account still having no password of its own: the check above is only
+      // for the error message. If the admin finishes their first change between the two, nothing
+      // is overwritten and the caller gets the same 409.
+      const updated = await db.query<AdminAccountRow>(
+        `UPDATE users
+            SET temp_password_hash = $2,
+                temp_password_expires_at = now() + interval '${TEMP_PASSWORD_TTL_HOURS} hours',
+                must_change_password = true
+          WHERE id = $1 AND role = 'admin' AND password_hash IS NULL AND deleted_at IS NULL
+          RETURNING ${SELECT_COLUMNS}`,
+        [request.params.id, await hashPassword(temporaryPassword)],
+      )
+      const row = updated.rows[0]
+      if (!row) throw Errors.adminAlreadyActive()
+
+      // A credential change ends every other session (V7): a session opened with the previous
+      // temporary password, by the admin or by whoever read that e-mail, does not survive it.
+      await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.id])
+
+      // An earlier invitation still waiting in the queue carries the previous password. It no
+      // longer works, but it is still a credential-shaped secret at rest: cancel it and clear it.
+      await db.query(
+        `UPDATE notifications SET status = 'cancelled', payload = '{}'::jsonb
+          WHERE recipient_user_id = $1 AND template_key = 'admin_invite' AND status = 'queued'`,
+        [row.id],
+      )
+
+      await db.query(
+        `INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label)
+         VALUES ($1, 'admin_reinvite', 'admin', $2, $3)`,
+        [actor.id, row.id, `${row.full_name} <${row.email}>`],
+      )
+
+      // A fresh logical key per issue: the queue is idempotent on it, and the previous invitation
+      // already used the account's own key. Same template, same payload shape, same clearing of
+      // the password once the message is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
+      await enqueue(db, {
+        templateKey: 'admin_invite',
+        logicalKey: `admin:${row.id}:invite:${randomUUID()}`,
+        recipientUserId: row.id,
+        addresses: { email: row.email },
+        locale: 'fr',
+        payload: { fullName: row.full_name, temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
+      })
+
+      reply.send({ admin: adminAccountView(row) })
+    },
+  )
 
   fastify.delete('/admins/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const actor = await requireAdmin(db, request)

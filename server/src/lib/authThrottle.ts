@@ -26,6 +26,13 @@ import type { Queryable } from '../db.js'
 export const LOGIN_MAX_ATTEMPTS_PER_EMAIL = 10
 export const LOGIN_MAX_ATTEMPTS_PER_IP = 30
 export const RESET_MAX_ATTEMPTS_PER_IP = 10
+/**
+ * Wrong superadmin codes allowed per admin session's user before the code is locked for them.
+ *
+ * Lower than the login limit: the person typing it already holds a back-office session, knows the
+ * code if they are entitled to it, and has no reason to miss it five times in a quarter of an hour.
+ */
+export const SUPERADMIN_CODE_MAX_ATTEMPTS = 5
 
 /**
  * The counting window, and the lockout once it is exceeded.
@@ -52,6 +59,14 @@ export function loginThrottleRules(email: string, ip: string): ThrottleRule[] {
     { key: `login:${email.trim().toLowerCase()}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_EMAIL },
     { key: `login:ip:${ip}`, maxAttempts: LOGIN_MAX_ATTEMPTS_PER_IP },
   ]
+}
+
+/**
+ * Keyed on the signed-in admin rather than the address: the code is checked only behind an admin
+ * session, and the threat is that session (or a stolen one) guessing it.
+ */
+export function superadminCodeThrottleRules(actorUserId: string): ThrottleRule[] {
+  return [{ key: `superadmin-code:${actorUserId}`, maxAttempts: SUPERADMIN_CODE_MAX_ATTEMPTS }]
 }
 
 export function resetThrottleRules(ip: string): ThrottleRule[] {
