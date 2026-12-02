@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/hooks/useSession'
+import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AdminLayout } from './AdminLayout'
 import { SettingsGeneralTab } from './components/SettingsGeneralTab'
@@ -186,6 +187,23 @@ export function AdminSettingsPage() {
                   const { admin } = await settingsApi.createAdmin(input)
                   setAdmins((prev) => [...prev, admin])
                   showToast('user-plus', t('admin.settings.toasts.adminCreated.title'), t('admin.settings.toasts.adminCreated.body'))
+                }}
+                onReinvite={async (admin, superadminCode) => {
+                  try {
+                    const { admin: updated } = await settingsApi.reinviteAdmin(admin.id, { superadminCode })
+                    setAdmins((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+                    showToast('mail', t('admin.settings.toasts.adminReinvited.title'), t('admin.settings.toasts.adminReinvited.body'))
+                  } catch (err) {
+                    if (err instanceof ApiRequestError && err.code === 'ADMIN_ALREADY_ACTIVE') {
+                      // The admin finished their first sign-in meanwhile: the list is stale.
+                      setAdmins((prev) => prev.map((item) => (item.id === admin.id ? { ...item, invitePending: false } : item)))
+                      showToast('info', t('admin.settings.toasts.adminAlreadyActive.title'), t('admin.settings.toasts.adminAlreadyActive.body'))
+                    } else if (!(err instanceof ApiRequestError && err.code.startsWith('SUPERADMIN_CODE_'))) {
+                      showToast('alert-circle', t('admin.errors.generic'), t('admin.errors.generic'))
+                    }
+                    // Rethrown so the panel can show a refused code on its field and stay open.
+                    throw err
+                  }
                 }}
                 onRemove={async (admin) => {
                   try {

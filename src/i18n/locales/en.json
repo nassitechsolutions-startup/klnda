@@ -669,6 +669,15 @@
         "lastLogin": "Last sign-in:",
         "neverLoggedIn": "never signed in",
         "codeHint": "Required for every admin account creation. Known to superadmins only.",
+        "invitePending": "invitation pending",
+        "reinvite": {
+          "open": "Resend the invitation to {{name}}",
+          "label": "Resend the invitation",
+          "body": "A new temporary password, valid for 72 hours, will be emailed to {{email}}. The previous one will stop working.",
+          "submit": "Send",
+          "sending": "Sending…",
+          "cancel": "Cancel"
+        },
         "showCode": "Show the code",
         "hideCode": "Hide the code",
         "roles": { "superadmin": "Superadmin", "admin": "Admin" },
@@ -677,7 +686,8 @@
         "errors": {
           "identity": "Enter the name and the email.",
           "codeRequired": "Superadmin code required.",
-          "codeWrong": "Incorrect superadmin code."
+          "codeWrong": "Incorrect superadmin code.",
+          "codeLocked": "Too many attempts. Try again in 15 minutes."
         }
       },
       "messages": {
@@ -695,6 +705,8 @@
       },
       "toasts": {
         "adminCreated": { "title": "Admin created.", "body": "An activation email has been sent to them." },
+        "adminReinvited": { "title": "Invitation resent.", "body": "A new temporary password is on its way by email." },
+        "adminAlreadyActive": { "title": "Account already active.", "body": "This admin has chosen their password: they can use \"Forgot password\"." },
         "adminRemoved": { "title": "Admin removed.", "body": "Their back-office access is revoked immediately." },
         "messageUpdated": { "title": "Message updated.", "body": "The status is recorded in the log." },
         "saveFailed": { "title": "Could not save.", "body": "The settings were not saved. Try again." },

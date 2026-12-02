@@ -42,8 +42,8 @@ const SETTINGS: AdminSettings = {
 }
 
 const ADMINS: AdminAccount[] = [
-  { id: 'a1', fullName: 'Celestine Abena', email: 'celestine@klnda.cm', role: 'superadmin', lastLoginAt: '12 juil. 2026' },
-  { id: 'a2', fullName: 'Marthe Eyenga', email: 'marthe@klnda.cm', role: 'admin', lastLoginAt: null },
+  { id: 'a1', fullName: 'Celestine Abena', email: 'celestine@klnda.cm', role: 'superadmin', lastLoginAt: '12 juil. 2026', invitePending: false },
+  { id: 'a2', fullName: 'Marthe Eyenga', email: 'marthe@klnda.cm', role: 'admin', lastLoginAt: null, invitePending: false },
 ]
 
 const MESSAGES: ContactMessage[] = [
@@ -372,7 +372,7 @@ describe('AdminSettingsPage', () => {
           '/api/admin/admins': (info) =>
             info.method === 'POST'
               ? jsonResponse(200, {
-                  admin: { id: 'a3', fullName: 'Serge Fomba', email: 'serge@klnda.cm', role: 'admin', lastLoginAt: null },
+                  admin: { id: 'a3', fullName: 'Serge Fomba', email: 'serge@klnda.cm', role: 'admin', lastLoginAt: null, invitePending: true },
                 })
               : jsonResponse(200, { admins: ADMINS }),
         }),
@@ -516,6 +516,122 @@ describe('AdminSettingsPage', () => {
 
       await screen.findByRole('alert')
       expect(code).toHaveAttribute('type', 'password')
+    })
+
+    it('says when the code is locked after too many attempts', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/admins': (info) =>
+              info.method === 'POST'
+                ? jsonResponse(429, { error: { code: 'SUPERADMIN_CODE_RATE_LIMITED', field: 'superadminCode' } })
+                : jsonResponse(200, { admins: ADMINS }),
+          }),
+        ),
+      )
+      renderPage()
+      await openTeam(user)
+
+      await user.type(screen.getByLabelText('Nom'), 'Serge Fomba')
+      await user.type(screen.getByLabelText('E-mail'), 'serge@klnda.cm')
+      await user.type(screen.getByLabelText(/Code superadmin/), 'KLNDA-2026')
+      await user.click(screen.getByRole('button', { name: 'Créer le compte admin' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent("Trop d'essais. Réessayez dans 15 minutes.")
+    })
+
+    describe('resending an invitation', () => {
+      const PENDING: AdminAccount[] = [ADMINS[0]!, { ...ADMINS[1]!, invitePending: true }]
+
+      function reinviteHandlers(reinvite: RouteHandler) {
+        return defaultHandlers({
+          '/api/admin/admins': () => jsonResponse(200, { admins: PENDING }),
+          '/api/admin/admins/a2/reinvite': reinvite,
+        })
+      }
+
+      it('is offered only for an admin whose invitation is pending', async () => {
+        const user = userEvent.setup()
+        vi.stubGlobal('fetch', mockApi(reinviteHandlers(() => jsonResponse(200, {}))))
+        renderPage()
+        await openTeam(user)
+
+        expect(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: "Renvoyer l'invitation à Celestine Abena" })).not.toBeInTheDocument()
+        expect(screen.getByText(/invitation en attente/)).toBeInTheDocument()
+      })
+
+      it('sends the superadmin code and confirms the new invitation', async () => {
+        const user = userEvent.setup()
+        const fetchMock = mockApi(reinviteHandlers(() => jsonResponse(200, { admin: PENDING[1] })))
+        vi.stubGlobal('fetch', fetchMock)
+        renderPage()
+        await openTeam(user)
+
+        await user.click(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" }))
+        expect(screen.getByText(/marthe@klnda\.cm\. L'ancien cessera de fonctionner/)).toBeInTheDocument()
+        // The panel sits in the list, above the creation form, so its field comes first.
+        const [panelCode] = screen.getAllByLabelText(/Code superadmin/)
+        await user.type(panelCode!, 'KLNDA-2026')
+        await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+        expect(await screen.findByText('Invitation renvoyée.')).toBeInTheDocument()
+        const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/api/admin/admins/a2/reinvite'))
+        expect(JSON.parse((call![1] as RequestInit).body as string)).toEqual({ superadminCode: 'KLNDA-2026' })
+        expect(screen.queryByRole('button', { name: 'Envoyer' })).not.toBeInTheDocument()
+      })
+
+      it('refuses to send without the code', async () => {
+        const user = userEvent.setup()
+        const fetchMock = mockApi(reinviteHandlers(() => jsonResponse(200, { admin: PENDING[1] })))
+        vi.stubGlobal('fetch', fetchMock)
+        renderPage()
+        await openTeam(user)
+
+        await user.click(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" }))
+        await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Code superadmin requis.')
+        expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/reinvite'))).toBe(false)
+      })
+
+      it('shows a wrong code on the field, keeps the panel open and clears the code', async () => {
+        const user = userEvent.setup()
+        vi.stubGlobal(
+          'fetch',
+          mockApi(reinviteHandlers(() => jsonResponse(400, { error: { code: 'SUPERADMIN_CODE_INVALID', field: 'superadminCode' } }))),
+        )
+        renderPage()
+        await openTeam(user)
+
+        await user.click(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" }))
+        // The panel sits in the list, above the creation form, so its field comes first.
+        const [panelCode] = screen.getAllByLabelText(/Code superadmin/)
+        await user.type(panelCode!, 'MAUVAIS')
+        await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Code superadmin incorrect.')
+        expect(panelCode).toHaveValue('')
+        expect(panelCode).toHaveAttribute('type', 'password')
+      })
+
+      it('removes the offer when the admin activated their account meanwhile', async () => {
+        const user = userEvent.setup()
+        vi.stubGlobal('fetch', mockApi(reinviteHandlers(() => jsonResponse(409, { error: { code: 'ADMIN_ALREADY_ACTIVE' } }))))
+        renderPage()
+        await openTeam(user)
+
+        await user.click(screen.getByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" }))
+        // The panel sits in the list, above the creation form, so its field comes first.
+        const [panelCode] = screen.getAllByLabelText(/Code superadmin/)
+        await user.type(panelCode!, 'KLNDA-2026')
+        await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+        expect(await screen.findByText('Compte déjà activé.')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: "Renvoyer l'invitation à Marthe Eyenga" })).not.toBeInTheDocument()
+      })
     })
   })
 

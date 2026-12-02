@@ -46,6 +46,8 @@ export interface AdminAccount {
   role: AdminRole
   /** Null until the account's first sign-in — the list shows "jamais connecté" (§6.5). */
   lastLoginAt: string | null
+  /** Invited but has not chosen a password yet: the invitation can be sent again (§6.5). */
+  invitePending: boolean
 }
 
 export function getAdmins() {
@@ -59,6 +61,14 @@ export function getAdmins() {
  */
 export function createAdmin(body: { fullName: string; email: string; superadminCode: string }) {
   return apiFetch<{ admin: AdminAccount }>('/api/admin/admins', { method: 'POST', body: JSON.stringify(body) })
+}
+
+/**
+ * Sends an invited admin a fresh temporary password by e-mail, valid 72 hours, and retires the
+ * previous one. Needs the superadmin code, like the creation; the password is never returned.
+ */
+export function reinviteAdmin(id: string, body: { superadminCode: string }) {
+  return apiFetch<{ admin: AdminAccount }>(`/api/admin/admins/${id}/reinvite`, { method: 'POST', body: JSON.stringify(body) })
 }
 
 /** Revokes access immediately, sessions included (§6.5). A superadmin cannot be removed. */

@@ -8,13 +8,24 @@ import { validateEmail } from '@/lib/email'
 import { cn } from '@/lib/utils'
 import type { AdminAccount } from '../lib/adminSettingsApi'
 
-/** The three errors §6.5 names, in the order the form checks them. */
-export type AddAdminError = 'identity' | 'codeRequired' | 'codeWrong'
+/** The three errors §6.5 names, in the order the form checks them, and the code lockout. */
+export type AddAdminError = 'identity' | 'codeRequired' | 'codeWrong' | 'codeLocked'
+type CodeError = Exclude<AddAdminError, 'identity'>
+
+/** Maps a refused superadmin code to the message on the field; anything else is not the field's. */
+function codeErrorFrom(err: unknown): CodeError | null {
+  if (!(err instanceof ApiRequestError)) return null
+  if (err.code === 'SUPERADMIN_CODE_INVALID') return 'codeWrong'
+  if (err.code === 'SUPERADMIN_CODE_RATE_LIMITED') return 'codeLocked'
+  return null
+}
 
 interface SettingsTeamTabProps {
   admins: AdminAccount[]
   onCreate: (input: { fullName: string; email: string; superadminCode: string }) => Promise<void>
   onRemove: (admin: AdminAccount) => Promise<void>
+  /** Rejects with the API error so a refused code can be shown on the field. */
+  onReinvite: (admin: AdminAccount, superadminCode: string) => Promise<void>
 }
 
 function initials(fullName: string): string {
@@ -34,7 +45,7 @@ function initials(fullName: string): string {
  * superadmin code. The code is a platform secret, so the field is a password input, its value
  * never leaves this component except in the create request, and it is cleared on every outcome.
  */
-export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabProps) {
+export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: SettingsTeamTabProps) {
   const { t } = useTranslation()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -42,6 +53,8 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
   const [showCode, setShowCode] = useState(false)
   const [error, setError] = useState<AddAdminError | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  /** The id of the admin whose invitation is being resent, if any. */
+  const [reinviting, setReinviting] = useState<string | null>(null)
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -64,7 +77,8 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
     } catch (err) {
       // Only the wrong-code case belongs on this field (§6.5). Anything else is a request
       // failure the page reports as a toast, not a validation message on an input.
-      if (err instanceof ApiRequestError && err.code === 'SUPERADMIN_CODE_INVALID') setError('codeWrong')
+      const codeError = codeErrorFrom(err)
+      if (codeError) setError(codeError)
     } finally {
       // Cleared whatever happened: a rejected code must not stay in the field waiting to be
       // resubmitted, and a successful creation must not leave the secret on screen.
@@ -108,9 +122,21 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
               </span>
               <span className="shrink-0 text-caption text-ink-muted">
                 {t('admin.settings.team.lastLogin')} {admin.lastLoginAt ?? t('admin.settings.team.neverLoggedIn')}
+                {admin.invitePending && ` · ${t('admin.settings.team.invitePending')}`}
               </span>
               {/* §6.5: a superadmin cannot be removed from the UI, so the control is absent
                   rather than present-and-disabled. */}
+              {admin.invitePending && (
+                <button
+                  type="button"
+                  onClick={() => setReinviting(reinviting === admin.id ? null : admin.id)}
+                  aria-label={t('admin.settings.team.reinvite.open', { name: admin.fullName })}
+                  aria-expanded={reinviting === admin.id}
+                  className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+                >
+                  <Icon name="mail" size={16} aria-hidden="true" />
+                </button>
+              )}
               {admin.role !== 'superadmin' && (
                 <button
                   type="button"
@@ -120,6 +146,10 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
                 >
                   <Icon name="trash-2" size={16} aria-hidden="true" />
                 </button>
+              )}
+              {/* Gone with the pending state: an admin who activated meanwhile has nothing to resend. */}
+              {admin.invitePending && reinviting === admin.id && (
+                <ReinvitePanel admin={admin} onReinvite={onReinvite} onClose={() => setReinviting(null)} />
               )}
             </li>
           ))}
@@ -207,5 +237,82 @@ export function SettingsTeamTab({ admins, onCreate, onRemove }: SettingsTeamTabP
         </form>
       </section>
     </div>
+  )
+}
+
+/**
+ * Sends an invited admin a fresh temporary password (§6.5), for when the first e-mail was lost or
+ * its 72 hours ran out. Asks for the superadmin code again, handled like the creation form's:
+ * masked, never kept after a submission.
+ */
+function ReinvitePanel({
+  admin,
+  onReinvite,
+  onClose,
+}: {
+  admin: AdminAccount
+  onReinvite: (admin: AdminAccount, superadminCode: string) => Promise<void>
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<CodeError | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const fieldId = `reinvite-code-${admin.id}`
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!code.trim()) {
+      setError('codeRequired')
+      return
+    }
+    setError(null)
+    setSubmitting(true)
+    try {
+      await onReinvite(admin, code)
+      onClose()
+    } catch (err) {
+      setError(codeErrorFrom(err))
+    } finally {
+      // Cleared whatever happened, like the creation form's code.
+      setCode('')
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className="flex w-full flex-col gap-2.5 border-t border-border-subtle pt-3" onSubmit={handleSubmit} noValidate>
+      <p className="text-body-sm text-ink-muted">{t('admin.settings.team.reinvite.body', { email: admin.email })}</p>
+      <label htmlFor={fieldId} className="text-caption font-medium text-ink-muted">
+        {t('admin.settings.team.fields.code')}
+      </label>
+      <IconInput
+        id={fieldId}
+        icon="shield-alert"
+        type="password"
+        autoComplete="off"
+        placeholder="••••••••"
+        value={code}
+        error={error !== null}
+        onChange={(event) => {
+          setCode(event.target.value)
+          setError(null)
+        }}
+      />
+      {error && (
+        <span className="text-caption text-status-danger-fg" role="alert">
+          {t(`admin.settings.team.errors.${error}`)}
+        </span>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={submitting}>
+          <Icon name="mail" size={15} aria-hidden="true" />
+          {submitting ? t('admin.settings.team.reinvite.sending') : t('admin.settings.team.reinvite.submit')}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onClose} disabled={submitting}>
+          {t('admin.settings.team.reinvite.cancel')}
+        </Button>
+      </div>
+    </form>
   )
 }
