@@ -73,6 +73,25 @@ and the four scheduled processes (jobs, worker, reconcile, calendar); the list i
 only from the environment. The `Server image` CI job builds it on every pull request, applies the
 migrations from it, checks `/health`, and checks that SIGTERM drains and exits 0.
 
+### Database roles
+
+Production uses two roles. The **owner** that Neon creates runs the migrations, and nothing else. The
+**API** runs as `klnda_app`, which can read and write rows and draw from the sequences, and is
+refused CREATE, ALTER, DROP, TRUNCATE and any write to `schema_migrations` (`src/lib/appRole.ts`,
+ASVS V13).
+
+```bash
+# Once per database, with the OWNER's connection string in DATABASE_URL. Writes the API's
+# DATABASE_URL line to the file (readable by its owner only) and prints nothing secret.
+node scripts/appRole.js klnda_app ./klnda_app.env
+# Every migration run afterwards re-grants, which covers the tables a migration adds:
+APP_DB_ROLE=klnda_app node scripts/migrate.js
+```
+
+The API's `DATABASE_URL` is the line from that file; delete the file once it is in the platform's
+secret settings. Running the script again rotates the password, so do it just before redeploying.
+The `Server image` CI job runs the API as this role and checks that it reads and writes rows.
+
 Two variables matter as soon as there is a proxy in front, and production refuses to start
 without the first:
 
