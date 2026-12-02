@@ -39,6 +39,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        # The production address: a production build refuses to run without one (build/apiUrl.ts).
+        env:
+          VITE_API_URL: https://api.klnda.cm
 
       - name: Test
         run: npm run test
