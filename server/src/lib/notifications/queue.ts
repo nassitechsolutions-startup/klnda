@@ -114,28 +114,57 @@ export interface DueNotification {
 }
 
 /**
- * Claims up to `limit` notifications that are due.
+ * How long a claim reserves a notification. Longer than the slowest run can take (a full batch of
+ * 50, paced 1.2 s apart, each send allowed a 10 s timeout and a fallback), so a run never loses its
+ * rows to the next one while still working through them. A run that dies leaves its unsent rows to
+ * be claimed again once this has passed: late, never lost.
+ */
+export const CLAIM_LEASE_MINUTES = 30
+
+/**
+ * Claims up to `limit` notifications that are due, reserving them for this run.
  *
- * `FOR UPDATE SKIP LOCKED` is what makes more than one worker safe: a row another worker is
- * already holding is skipped rather than waited for, so two processes never send the same
- * message and neither blocks on the other. Without it, horizontal scaling (Twelve-Factor, factor
- * 8) would mean duplicate messages to real people.
+ * One UPDATE, so the reservation is written in the same statement that picks the rows: a second
+ * worker running at the same time finds them reserved (claimed_until in the future) and skips them.
+ * `FOR UPDATE SKIP LOCKED` in the subquery covers the instant both pick at once: a row the other
+ * statement is reserving is skipped rather than waited for. The locks alone, as a plain SELECT,
+ * were not enough: they ended with the statement, before the first message was even sent, so two
+ * overlapping workers (a deploy, or two schedulers) both claimed, and both sent, the same message.
  *
  * Ordered by `scheduled_for` so a backlog drains oldest-first, which matters for reminders: an
  * H-2 reminder that waits behind newer work is worthless.
  */
 export async function claimDue(db: Queryable, limit: number): Promise<DueNotification[]> {
-  const result = await db.query<DueNotification>(
-    `SELECT id, channel, template_key, to_address, locale, payload, idempotency_key,
-            recipient_user_id, appointment_id, business_id
-       FROM notifications
-      WHERE status = 'queued' AND scheduled_for <= now()
-      ORDER BY scheduled_for ASC
-      LIMIT $1
-      FOR UPDATE SKIP LOCKED`,
+  const result = await db.query<DueNotification & { scheduled_for: Date }>(
+    `UPDATE notifications n
+        SET claimed_until = now() + interval '${CLAIM_LEASE_MINUTES} minutes'
+       FROM (
+         SELECT id
+           FROM notifications
+          WHERE status = 'queued' AND scheduled_for <= now()
+            AND (claimed_until IS NULL OR claimed_until <= now())
+          ORDER BY scheduled_for ASC
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED
+       ) due
+      WHERE n.id = due.id
+      RETURNING n.id, n.channel, n.template_key, n.to_address, n.locale, n.payload, n.idempotency_key,
+                n.recipient_user_id, n.appointment_id, n.business_id, n.scheduled_for`,
     [limit],
   )
+  // RETURNING keeps no order: put the oldest first again.
   return result.rows
+    .sort((a, b) => new Date(a.scheduled_for).getTime() - new Date(b.scheduled_for).getTime())
+    .map(({ scheduled_for: _scheduledFor, ...notification }) => notification)
+}
+
+/**
+ * Hands claimed notifications back before their reservation lapses, so the next run takes them at
+ * once: for a run that stops early on purpose (the process is shutting down).
+ */
+export async function releaseClaims(db: Queryable, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return
+  await db.query(`UPDATE notifications SET claimed_until = NULL WHERE id = ANY($1::uuid[]) AND status = 'queued'`, [ids])
 }
 
 /**

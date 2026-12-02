@@ -7,6 +7,7 @@ import {
   loadPreferences,
   markFailed,
   markSent,
+  releaseClaims,
 } from '../../../src/lib/notifications/queue.js'
 import { createTestBusiness, createVerifiedClientSession, unique } from '../../helpers/fixtures.js'
 import { buildTestApp } from '../../helpers/testApp.js'
@@ -231,6 +232,64 @@ describe('claimDue', () => {
     }
 
     expect(await claimDue(testDb(), 2)).toHaveLength(2)
+  })
+
+  // The defect: the claim's row locks ended with its SELECT, so a second run starting while the
+  // first was still sending claimed the same rows, and the same people got the same message twice.
+  it('never hands a notification another run has claimed to a second run', async () => {
+    const client = await aClient()
+    const [queued] = await enqueue(testDb(), {
+      templateKey: 'appt_reminder_h2',
+      logicalKey: `appt:${client.id}:overlap`,
+      recipientUserId: client.id,
+      addresses: ADDRESSES,
+      locale: 'fr',
+    })
+
+    const first = await claimDue(testDb(), 500)
+    const second = await claimDue(testDb(), 500)
+
+    expect(first.map((n) => n.id)).toContain(queued!.id)
+    expect(second.map((n) => n.id)).not.toContain(queued!.id)
+  })
+
+  it('claims a notification again once a run that died has let its reservation lapse', async () => {
+    const client = await aClient()
+    const [queued] = await enqueue(testDb(), {
+      templateKey: 'appt_reminder_h2',
+      logicalKey: `appt:${client.id}:lapsed`,
+      recipientUserId: client.id,
+      addresses: ADDRESSES,
+      locale: 'fr',
+    })
+    await claimDue(testDb(), 500)
+    await testDb().query(`UPDATE notifications SET claimed_until = now() - interval '1 second' WHERE id = $1`, [queued!.id])
+
+    expect((await claimDue(testDb(), 500)).map((n) => n.id)).toContain(queued!.id)
+  })
+
+  it('takes back what a run released, and never a notification already sent', async () => {
+    const client = await aClient()
+    const [kept, sent] = await Promise.all(
+      ['released', 'sent'].map(async (suffix) => {
+        const [row] = await enqueue(testDb(), {
+          templateKey: 'appt_reminder_h2',
+          logicalKey: `appt:${client.id}:${suffix}`,
+          recipientUserId: client.id,
+          addresses: ADDRESSES,
+          locale: 'fr',
+        })
+        return row!
+      }),
+    )
+    await claimDue(testDb(), 500)
+    await markSent(testDb(), sent!.id, 'MM-1')
+
+    await releaseClaims(testDb(), [kept!.id, sent!.id])
+
+    const again = (await claimDue(testDb(), 500)).map((n) => n.id)
+    expect(again).toContain(kept!.id)
+    expect(again).not.toContain(sent!.id)
   })
 })
 
