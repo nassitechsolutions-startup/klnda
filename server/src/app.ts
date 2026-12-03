@@ -114,7 +114,8 @@ export interface BuildAppOptions {
     secret: string
     runners: TaskRunners
     unavailableReason?: (name: TaskName) => string | undefined
-    onRun?: (run: Promise<void>) => void
+    onRun?: (run: Promise<boolean>) => void
+    runBeforeReply?: boolean
   } | null
 }
 
@@ -189,6 +190,7 @@ export function buildApp({
             secret: schedulerSecret,
             runners: defaultTaskRunners(db, app.log),
             unavailableReason: (name: TaskName) => unavailableReason(name, environmentTaskConfig()),
+            runBeforeReply: env.tasksRunBeforeReply,
           }
         : undefined
       : (scheduledTasksOption ?? undefined)

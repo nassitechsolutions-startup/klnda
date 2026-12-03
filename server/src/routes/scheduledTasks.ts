@@ -19,6 +19,11 @@ import { isTaskName, TaskUnavailableError, type TaskName, type TaskRunners } fro
  *
  * Answers 202 and runs the task after the response: the outer proxy closes a request after 100
  * seconds, and draining the queue with paced sends can take longer. The outcome goes to the log.
+ *
+ * With `runBeforeReply` (TASKS_RUN_BEFORE_REPLY=true), it runs the task first and answers 200, or
+ * 500 when the task failed. For Cloud Run billed per request, which takes the CPU away from an
+ * instance once its response is sent: work started after a 202 would stall there until the next
+ * request. The scheduler then calls the run.app address directly, which has no 100-second limit.
  * A task its configuration does not allow to run (no KPay keys, console delivery) is refused with
  * 503 up front, so the caller's log shows it rather than a 202 for work that can only fail.
  *
@@ -49,27 +54,35 @@ export interface ScheduledTasksOptions extends FastifyPluginOptions {
   /** Why a task cannot run with this configuration (lib/scheduled/tasks.ts unavailableReason). */
   unavailableReason?: (name: TaskName) => string | undefined
   /** Called with each started run; lets a test wait for the work started after the 202. */
-  onRun?: (run: Promise<void>) => void
+  onRun?: (run: Promise<boolean>) => void
+  /** Run the task before answering (200, or 500 when it failed) instead of after a 202. */
+  runBeforeReply?: boolean
 }
 
-export async function scheduledTaskRoutes(fastify: FastifyInstance, { secret, runners, unavailableReason, onRun }: ScheduledTasksOptions) {
-  const running = new Map<TaskName, { stop: AbortController; done: Promise<void> }>()
+export async function scheduledTaskRoutes(
+  fastify: FastifyInstance,
+  { secret, runners, unavailableReason, onRun, runBeforeReply = false }: ScheduledTasksOptions,
+) {
+  const running = new Map<TaskName, { stop: AbortController; done: Promise<boolean> }>()
 
   fastify.addHook('onClose', async () => {
     for (const run of running.values()) run.stop.abort()
     await Promise.allSettled([...running.values()].map((run) => run.done))
   })
 
-  async function run(name: TaskName, signal: AbortSignal, log: FastifyBaseLogger) {
+  /** Runs one task to its end and logs the outcome. Resolves to whether it succeeded; never rejects. */
+  async function run(name: TaskName, signal: AbortSignal, log: FastifyBaseLogger): Promise<boolean> {
     const started = Date.now()
     try {
       const report = await runners[name](signal)
       log.info({ task: name, durationMs: Date.now() - started, ...report }, 'scheduled task finished')
+      return true
     } catch (err) {
       // The message only: never a payload or a response body.
       const message = err instanceof Error ? err.message : String(err)
       if (err instanceof TaskUnavailableError) log.error({ task: name, error: message }, 'scheduled task cannot run with this configuration')
       else log.error({ task: name, error: message, durationMs: Date.now() - started }, 'scheduled task failed')
+      return false
     } finally {
       running.delete(name)
     }
@@ -92,10 +105,16 @@ export async function scheduledTaskRoutes(fastify: FastifyInstance, { secret, ru
 
     // Marked running before the task starts: a task that fails at once must still find its own
     // entry to remove, or it would stay "running" forever.
-    const entry = { stop: new AbortController(), done: Promise.resolve() }
+    const entry = { stop: new AbortController(), done: Promise.resolve(true) }
     running.set(name, entry)
     entry.done = run(name, entry.stop.signal, request.log)
     onRun?.(entry.done)
+    if (runBeforeReply) {
+      // The outcome only: the report itself is in the log, never in a response.
+      return (await entry.done)
+        ? reply.code(200).send({ task: name, finished: true })
+        : reply.code(500).send({ error: { code: 'TASK_FAILED' } })
+    }
     return reply.code(202).send({ task: name, started: true })
   })
 }

@@ -24,10 +24,11 @@ async function start(env, task) {
     console.error(JSON.stringify({ task, error: err instanceof Error ? err.message : String(err) }))
     return
   }
-  // 202 started, 409 still running from the previous call: both fine. Anything else (401 a secret
-  // mismatch, 503 a task its configuration does not allow to run) is an error to look at. The
-  // status only, never a header or a body.
-  const ok = response.status === 202 || response.status === 409
+  // 202 started, 200 finished (an API with TASKS_RUN_BEFORE_REPLY), 409 still running from the
+  // previous call: all fine. Anything else (401 a secret mismatch, 500 the task failed, 503 a task
+  // its configuration does not allow to run) is an error to look at. The status only, never a
+  // header or a body.
+  const ok = response.status === 200 || response.status === 202 || response.status === 409
   console[ok ? 'log' : 'error'](JSON.stringify({ task, status: response.status }))
 }
 

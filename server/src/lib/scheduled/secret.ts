@@ -12,3 +12,14 @@ export function parseSchedulerSecret(raw: string | undefined): string | undefine
   }
   return secret
 }
+
+/**
+ * An on/off setting: unset or empty is off, and only `true` or `false` are accepted. A typo such
+ * as `yes` or `True ` fails at start-up instead of silently meaning off.
+ */
+export function parseBooleanFlag(name: string, raw: string | undefined): boolean {
+  const value = raw?.trim()
+  if (!value || value === 'false') return false
+  if (value === 'true') return true
+  throw new Error(`${name} must be "true" or "false".`)
+}

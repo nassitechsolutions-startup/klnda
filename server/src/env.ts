@@ -1,7 +1,7 @@
 import { parseGoogleCalendarConfig, parseGoogleConfig, type GoogleCalendarConfig, type GoogleOAuthConfig } from './lib/google/config.js'
 import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
-import { parseSchedulerSecret } from './lib/scheduled/secret.js'
+import { parseBooleanFlag, parseSchedulerSecret } from './lib/scheduled/secret.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
 
 function required(name: string): string {
@@ -56,6 +56,7 @@ const readStorage = lazy(() => parseStorageConfig(optional, isProduction))
 const readGoogle = lazy(() => parseGoogleConfig(optional, isProduction))
 const readCookieSecret = lazy(() => required('COOKIE_SECRET'))
 const readSchedulerSecret = lazy(() => parseSchedulerSecret(optional('SCHEDULER_SECRET')))
+const readTasksRunBeforeReply = lazy(() => parseBooleanFlag('TASKS_RUN_BEFORE_REPLY', optional('TASKS_RUN_BEFORE_REPLY')))
 const readGoogleCalendar = lazy(() => parseGoogleCalendarConfig(optional, isProduction, readGoogle()))
 
 export const env = {
@@ -84,6 +85,11 @@ export const env = {
   // (routes/scheduledTasks.ts). Unset: the route does not exist. Read lazily like the settings above.
   get schedulerSecret(): string | undefined {
     return readSchedulerSecret()
+  },
+  // Run a scheduled task before answering its call rather than after a 202: for a host that takes
+  // the CPU away once a response is sent (Cloud Run billed per request). routes/scheduledTasks.ts.
+  get tasksRunBeforeReply(): boolean {
+    return readTasksRunBeforeReply()
   },
 
   // Cloudflare R2 for images and KYC documents. Unset locally, where files fall back to data URLs;
