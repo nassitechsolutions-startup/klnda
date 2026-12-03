@@ -88,8 +88,10 @@ const PERMANENT_PROVIDER_CODES = new Set(['TEMPLATE_NOT_FOUND', 'INVALID_PHONE',
 /**
  * Whether the *other* channel is worth trying.
  *
- * Statuses that mean "this channel is unusable right now": 403 plan limit, 422 channel not
- * connected, 429 rate limited, 5xx provider-side failure. Everything else is a bug on our side,
+ * Statuses that mean "this channel is unusable right now": 402 account out of credit, 403 plan
+ * limit, 422 channel not connected, 429 rate limited, 5xx provider-side failure. 402 was missing
+ * until an empty Zindua account blocked every sign-up at the phone step in production: an unpaid
+ * account is as unusable as an exhausted plan, and nothing about it is our misconfiguration. Everything else is a bug on our side,
  * a bad key (401), an unknown slug (404) or a malformed body (400); falling back on those would
  * hide a misconfiguration behind a working SMS, exactly the silent downgrade the project's
  * security baseline forbids.
@@ -106,7 +108,7 @@ const PERMANENT_PROVIDER_CODES = new Set(['TEMPLATE_NOT_FOUND', 'INVALID_PHONE',
 function isFallbackEligible(status: number, channel: 'email' | 'whatsapp', providerCode: string | undefined): boolean {
   if (providerCode && PERMANENT_PROVIDER_CODES.has(providerCode)) return false
   if (channel === 'email') return false
-  return status === 403 || status === 422 || status === 429 || status >= 500
+  return status === 402 || status === 403 || status === 422 || status === 429 || status >= 500
 }
 
 function parseRetryAfterSeconds(payload: unknown): number | undefined {

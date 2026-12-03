@@ -63,6 +63,15 @@ describe('WhatsAppFirstOtpProvider', () => {
     expect(smsFetch.calls[0]!.body).toMatchObject({ message: otpSmsBody('en', '123456', 10) })
   })
 
+  // Found in production: an empty Zindua account answered 402 and the sign-up stopped at the phone
+  // step with a generic error, although MboaSMS could have delivered the code.
+  it('falls back to SMS when the WhatsApp account is out of credit (HTTP 402)', async () => {
+    const { provider, smsFetch } = build([{ status: 402, body: { code: 'PAYMENT_REQUIRED' } }], [SMS_ACCEPTED])
+
+    await expect(provider.sendCode(REQUEST)).resolves.toEqual({ channel: 'sms' })
+    expect(smsFetch.calls).toHaveLength(1)
+  })
+
   it('falls back when the WhatsApp request fails at the transport level', async () => {
     const { provider, smsFetch } = build([new Error('ECONNRESET')], [SMS_ACCEPTED])
 

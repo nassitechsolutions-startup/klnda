@@ -44,7 +44,7 @@ segment.
 seconds. Zindua's webhook emits `email.delivered` and `email.failed` only; there is no WhatsApp
 delivery event to wait for. The fallback therefore triggers on:
 
-- an API error, including HTTP 422 "WhatsApp not connected" and HTTP 403 plan limit,
+- an API error, including HTTP 422 "WhatsApp not connected", HTTP 403 plan limit and HTTP 402 account out of credit,
 - HTTP 429 rate limiting,
 - any 5xx,
 - a transport error,

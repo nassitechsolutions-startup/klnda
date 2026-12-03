@@ -74,9 +74,10 @@ describe('ZinduaClient', () => {
     expect(fetchImpl.calls[1]!.body).toHaveProperty('replyTo', 'a@b.cm')
   })
 
-  // The whole point of the fallbackEligible flag: 422 "WhatsApp not connected", 429 and 403 are
-  // the other channel's cue, while a bad key or an unknown slug is our bug to fix (spec §15).
+  // The whole point of the fallbackEligible flag: 422 "WhatsApp not connected", 429, 403 and 402
+  // (no credit left) are the other channel's cue, while a bad key or an unknown slug is our bug to fix (spec §15).
   it.each([
+    [402, true],
     [403, true],
     [422, true],
     [429, true],
