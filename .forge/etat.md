@@ -1,11 +1,11 @@
 # klnda : état
 
 Phase actuelle : 6 — Mise en ligne et exploitation (la construction de la V1 est terminée)
-Prochaine étape : créer le projet Google Cloud `klnda-prod`, puis déployer l'API (Cloud Run) et le
-site (Cloudflare Pages).
-En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de facturation
-`019356-64CC87-A036BB`), puis relier le projet `klnda-prod` (n° 569823467157), alerte de budget à
-1 $, et accès Propriétaire pour l'adresse Google de NassiTech.
+Prochaine étape : débloquer l'envoi des codes (Zindua ou MboaSMS), puis surveillance, SPF/DKIM,
+redirection www, HSTS.
+En attente de : client — recharger Zindua **ou** faire valider un nom d'expéditeur MboaSMS (refus
+« Sender ID is required ») ; clés KPay réelles. Sans l'un des deux premiers, aucune inscription ne
+passe l'étape du numéro.
 
 > Ce fichier n'est jamais livré au client (`.forge/` est en `export-ignore`). Aucun secret ici :
 > les secrets sont dans `server/.env` et `server/.env.ci` (ignorés par Git) puis dans Secret
@@ -38,8 +38,9 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
 | Domaine `klnda.cm` | à passer au nom de klnda | actif jusqu'au 2027-11-18, chez CleanDev (registrar ANTIC) | contact actuel « Loïc Naoussi » ; activer le renouvellement automatique ; ne jamais prendre l'option « Gestion DNS Avancée » |
 | Cloudflare | client | `klnda.cm` actif (NS bryce / molly) | Full (Strict), Always Use HTTPS, TLS 1.2 min, TLS 1.3, HTTPS Rewrites, CT Monitoring ; HSTS à activer après la mise en ligne |
 | Cloudflare R2 | client | 2 buckets, Western Europe | `klnda-media` public via `media.klnda.cm` (r2.dev désactivé) ; `klnda-kyc` privé (aucun accès public, vérifié) ; jeton limité aux 2 buckets, l'ancien (exposé) révoqué |
-| Neon | client (transféré depuis NassiTech) | projet `klnda`, Frankfurt, Free | mot de passe réinitialisé après transfert ; calcul 0,25 ↔ 1 CU conseillé ; branche `ci` pour la CI ; branche `production` contient des données de test |
-| Google Cloud | client | **en attente de la carte** | projet `klnda-prod`, compte de facturation du client (type Entreprise), alerte de budget à 1 $ |
+| Neon | client (transféré depuis NassiTech) | projet `round-poetry-64581199`, Frankfurt, Free | branches `production` (vidée le 2026-12-02 : 1 superadmin, 7 catégories), `dev`, `ci` ; l'API se connecte avec le rôle `klnda_app` (droits minimaux), le propriétaire ne sert qu'aux migrations ; calcul 0,25 ↔ 1 CU conseillé ; **l'appel des tâches chaque minute garde la base éveillée : surveiller les heures de calcul de l'offre gratuite** |
+| Google Cloud | client (`kalendamail237@gmail.com`) | **actif**, compte passé en payant le 2026-12-03 ; 300 $ de crédit jusqu'au 2027-02-20 | projet `klnda-prod` (n° 569823467157), alerte de budget à 1 $ (vérifier que les crédits en sont exclus) ; accès **Admin** pour `nassitechsolutions@gmail.com`, à retirer à la livraison |
+| Render | NassiTech | **supprimé le 2026-12-03** | hébergement provisoire de l'API (2026-12-02 → 12-03) ; clé d'API à révoquer, application GitHub Render à désinstaller |
 | GitHub | NassiTech (`nassitechsolutions-startup/klnda`) | — | secret `DATABASE_URL` → branche Neon `ci` (mis à jour le 2026-11-18) |
 | Zindua, MboaSMS | client | — | clés dans `server/.env` |
 | KPay | **NassiTech** | — | tant que c'est le compte NassiTech, les abonnements sont encaissés par NassiTech ; basculer vers le compte du client quand il fournira ses accès |
@@ -67,6 +68,20 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
 - 2026-11-22 — FAQ et politique de confidentialité : la suppression d'un compte se demande via la
   page Contact, traitée sous 30 jours (opération manuelle, à mettre dans le runbook) ; la
   conservation d'un an des RCCM/NIU y est indiquée. Texte juridique à faire relire par le client — utilisateur.
+- 2026-12-02 — En attendant la carte du client, API hébergée provisoirement sur **Render gratuit**
+  (compte NassiTech, signalé comme risque) ; supprimé dès la bascule vers Cloud Run — utilisateur.
+- 2026-12-03 — `api.klnda.cm` servi par un **Worker Cloudflare** (`klnda-api-proxy`) devant Cloud
+  Run : pas de nom de domaine personnalisé pour Cloud Run en europe-west3, et la réécriture de
+  l'en-tête Host chez Cloudflare est réservée à l'offre Entreprise. Gratuit jusqu'à 100 000
+  requêtes/jour, puis ~5 $/mois. Rejetés : europe-west1 (preview, loin de la base), équilibreur
+  Google (~18 $/mois) — utilisateur (option A).
+- 2026-12-03 — Cloud Run **avec mise en veille** (0 à 3 instances, facturation à la requête) ;
+  instance toujours allumée (~10-15 $/mois, prix à vérifier) quand le client aura des revenus —
+  utilisateur.
+- 2026-12-03 — Tâches planifiées lancées par le Worker `klnda-scheduler` (chaque minute) et
+  exécutées **avant** de répondre (`TASKS_RUN_BEFORE_REPLY=true`), car Cloud Run retire le
+  processeur après la réponse ; e-mail « mot de passe oublié » passé par la file d'envoi pour la
+  même raison — assistant, validé par l'utilisateur.
 - 2026-11-22 — Connexion Google et synchronisation Google Calendar construites maintenant —
   utilisateur. Choix de sécurité de l'assistant, signalés : pas de rattachement automatique d'un
   compte Google à un compte existant de même e-mail ; autorisations Calendar minimales
@@ -107,19 +122,25 @@ En attente de : client — payer le prépaiement Google Cloud de 30 $ (compte de
 - [x] R2 : 2 buckets, domaine `media.klnda.cm`, TLS 1.2 min, HTTP → HTTPS — vérifié le 2026-11-18
       (`check-r2.mts` : 10/10)
 - [x] Neon chez le client, mot de passe changé, branche `ci` — vérifié le 2026-11-18 (`check-db.cjs`)
-- [ ] Google Cloud : projet, facturation, alerte budget, Artifact Registry, Cloud Run, Cloud Run Jobs
-      + Scheduler (jobs, worker, reconcile, **calendar toutes les 15 min** : 4ᵉ tâche, prix au-delà
-      des tâches gratuites à vérifier), Secret Manager, Workload Identity Federation
+- [x] Google Cloud — 2026-12-03 : services activés ; registre `klnda` (europe-west3) ; comptes
+      `klnda-api` (lecture de ses 9 secrets seulement) et `klnda-build` (lecture des sources,
+      écriture du registre, journaux) ; 9 secrets dans Secret Manager (europe-west3), vérifiés
+      identiques au fichier ; service Cloud Run `klnda-api` (1 vCPU, 512 Mo, 0-3 instances, délai
+      900 s). Vérifié : verrou d'origine (403 sans secret ou avec un faux), `TRUSTED_PROXY_HOPS=2`
+      mesuré (vraie adresse lue, `X-Forwarded-For` falsifié ignoré), tâches planifiées en 200.
+- [ ] Déploiement automatique depuis GitHub (Workload Identity Federation) : aujourd'hui l'image est
+      construite à la main avec Cloud Build depuis `git archive`
+- [x] DNS `api.klnda.cm` : `AAAA 100::` proxifié (jamais atteint, le Worker répond) — 2026-12-03
 - [ ] Google OAuth dans `klnda-prod` : écran de consentement publié, client « Application Web »,
       URI de retour `…/api/auth/google/callback` et `…/api/pro/calendar/callback`, API Google
       Calendar activée ; `GOOGLE_*` et `TOKEN_ENCRYPTION_KEYS` dans Secret Manager
 - [ ] **Vérification Google** de l'application pour les autorisations Calendar (sinon écran « appli
       non validée » et 100 utilisateurs max) : décision et démarches avec le client
-- [ ] Variables de production : `TRUSTED_PROXY_HOPS=2`, `ORIGIN_AUTH_SECRET` + règle Cloudflare
+- [x] Variables de production : `TRUSTED_PROXY_HOPS=2`, `ORIGIN_AUTH_SECRET` + règle Cloudflare
       qui ajoute l'en-tête `x-klnda-origin-auth`, `CORS_ORIGIN`, `APP_URL`, `COOKIE_SECRET`, `R2_*`,
       fournisseurs, jeton R2 dédié à la production
-- [ ] Branche Neon de production propre (sans données de test)
-- [ ] Site sur Cloudflare Pages (`klnda.cm`, `www`), en-têtes de sécurité dont la CSP (API, `media.`,
+- [x] Branche Neon de production propre (sans données de test) — 2026-12-02
+- [x] Site sur Cloudflare Pages (`klnda.cm` ; `www` encore à rediriger), en-têtes de sécurité dont la CSP (API, `media.`,
       hôte des liens signés R2)
 - [ ] Webhook KPay en HTTPS sur l'API ; DNS des e-mails (SPF/DKIM) pour l'expéditeur Zindua
 - [ ] Surveillance (Sentry, Better Stack + signaux des 3 tâches), sauvegarde quotidienne de la base
