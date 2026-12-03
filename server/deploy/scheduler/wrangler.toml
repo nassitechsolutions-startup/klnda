@@ -10,7 +10,7 @@ workers_dev = false
 crons = ["*/5 * * * *"]
 
 [vars]
-API_URL = "https://api.klnda.cm"
+API_URL = "https://klnda-api-569823467157.europe-west3.run.app"
 
 # Secrets, set once from a file or a password manager, never committed:
 #   wrangler secret put SCHEDULER_SECRET

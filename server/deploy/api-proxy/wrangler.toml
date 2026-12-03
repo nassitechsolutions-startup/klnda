@@ -9,7 +9,7 @@ routes = [{ pattern = "api.klnda.cm/*", zone_name = "klnda.cm" }]
 
 [vars]
 # Not a secret: the address is public, and useless without ORIGIN_AUTH_SECRET.
-UPSTREAM_URL = "https://REPLACE-WITH-THE-SERVICE-URL.run.app"
+UPSTREAM_URL = "https://klnda-api-569823467157.europe-west3.run.app"
 
 # Secret, set once from a file, never committed:
 #   wrangler secret put ORIGIN_AUTH_SECRET
