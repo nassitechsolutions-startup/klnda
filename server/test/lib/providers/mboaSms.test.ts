@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MBOASMS_MAX_IDEMPOTENCY_KEY_LENGTH, MBOASMS_MAX_RECIPIENTS, MboaSmsClient } from '../../../src/lib/providers/mboaSms.js'
+import { MBOASMS_MAX_IDEMPOTENCY_KEY_LENGTH, MBOASMS_MAX_RECIPIENTS, MboaSmsClient, mboaSmsFailureReason } from '../../../src/lib/providers/mboaSms.js'
 import { MessagingError } from '../../../src/lib/providers/types.js'
 import { fakeFetch } from './fakeFetch.js'
 
@@ -80,6 +80,50 @@ describe('MboaSmsClient', () => {
     await expect(client(fetchImpl).send({ phoneNumbers: ['+237655001001'], message: 'hello' })).resolves.toEqual({
       requestId: 'req-2',
     })
+  })
+
+  // Production showed only "no recipient was queued": the reason the provider gave was dropped.
+  it('carries the provider reason of a FAILED send, without the number or the message', async () => {
+    const fetchImpl = fakeFetch([
+      {
+        status: 200,
+        body: {
+          requestId: 'req-9',
+          status: 'FAILED',
+          success: false,
+          failedCount: 1,
+          remainingCredit: 0,
+          results: [{ phoneNumber: '+237655001001', status: 'FAILED', errorMessage: 'Insufficient credit' }],
+        },
+      },
+    ])
+
+    const err = (await client(fetchImpl)
+      .send({ phoneNumbers: ['+237655001001'], message: 'code 123456' })
+      .catch((e: unknown) => e)) as MessagingError
+
+    expect(err.message).toContain('Insufficient credit')
+    expect(err.message).toContain('remainingCredit=0')
+    expect(err.message).toContain('req-9')
+    expect(err.message).not.toContain('655001001')
+    expect(err.message).not.toContain('123456')
+  })
+
+  it('carries the error code of a rejected send', async () => {
+    const fetchImpl = fakeFetch([
+      { status: 400, body: { success: false, message: 'Invalid request', error: { code: 'INVALID_PHONE_NUMBER', details: 'One or more phone numbers are invalid' } } },
+    ])
+
+    const err = (await client(fetchImpl)
+      .send({ phoneNumbers: ['+237655001001'], message: 'hello' })
+      .catch((e: unknown) => e)) as MessagingError
+
+    expect(err.providerCode).toBe('INVALID_PHONE_NUMBER')
+    expect(err.message).toContain('One or more phone numbers are invalid')
+  })
+
+  it('masks a number a provider text happens to quote', () => {
+    expect(mboaSmsFailureReason({ errorMessage: 'Number 237655001001 is blacklisted' })).toBe('Number <digits> is blacklisted')
   })
 
   it('treats a FAILED status on a 2xx as an error', async () => {
