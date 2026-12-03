@@ -1,6 +1,7 @@
 // The WebGL half of FluidHeroBackground, in its own module so Three.js (several hundred KB) is
 // loaded only after the page is on screen, never in the bundle a visitor waits for.
 import * as THREE from 'three'
+import { fluidPixelRatio, frameDue, stepSeconds } from './fluidSchedule'
 
 // Cursor-reactive WebGL background: a domain-warped simplex-noise flow field, in the klnda
 // rose/coral palette, with a swirl distortion centered on the pointer — no camera/scene graph,
@@ -123,12 +124,17 @@ export function startFluid(container: HTMLDivElement, themeRef: { current: strin
 
   let renderer: THREE.WebGLRenderer
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
+    // No antialiasing: a full-screen quad has no edges to smooth, and MSAA multiplies the cost of
+    // every pixel of a shader that is already the most expensive thing on the page.
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'low-power' })
   } catch {
     return undefined
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // Drawn at reduced resolution and stretched by the browser (see FLUID_RENDER_SCALE). At full
+  // device resolution the shader's 25 noise evaluations per pixel made mid-range phones drop
+  // frames across the whole page, not just in the hero.
+  renderer.setPixelRatio(fluidPixelRatio(window.devicePixelRatio))
   container.appendChild(renderer.domElement)
   renderer.domElement.className = 'absolute inset-0 size-full'
 
@@ -168,22 +174,52 @@ export function startFluid(container: HTMLDivElement, themeRef: { current: strin
 
   let frameId = 0
   let time = 0
-  const clock = new THREE.Clock()
+  let lastDrawn: number | null = null
+  // Only a background the visitor can see is animated. The landing page has three of them; all
+  // three used to run at once, forever, even scrolled away or in a background tab.
+  let onScreen = true
 
-  function tick() {
-    const delta = clock.getDelta()
+  function draw(now: number) {
+    const delta = stepSeconds(now, lastDrawn)
+    lastDrawn = now
     time += reducedMotion ? delta * 0.05 : delta
     material.uniforms.uTime.value = time
-    current.lerp(target, reducedMotion ? 1 : 0.06)
+    // Twice the old 0.06 per frame: half as many frames, the cursor swirl follows as fast as before.
+    current.lerp(target, reducedMotion ? 1 : 0.12)
     material.uniforms.uMouse.value.copy(current)
     material.uniforms.uDark.value = themeRef.current === 'dark' ? 1 : 0
     renderer.render(scene, camera)
+  }
+
+  function tick(now: number) {
+    frameId = 0
+    if (!onScreen || document.hidden) return
+    if (frameDue(now, lastDrawn)) draw(now)
     frameId = requestAnimationFrame(tick)
   }
-  tick()
+
+  function resume() {
+    if (frameId || !onScreen || document.hidden) return
+    // The pause is not animation time: restart the step from now.
+    lastDrawn = null
+    frameId = requestAnimationFrame(tick)
+  }
+
+  const visibility = new IntersectionObserver((entries) => {
+    onScreen = entries.some((entry) => entry.isIntersecting)
+    resume()
+  })
+  visibility.observe(container)
+  document.addEventListener('visibilitychange', resume)
+
+  // One frame straight away, so the section never shows blank while the observer reports.
+  draw(performance.now())
+  resume()
 
   return () => {
     cancelAnimationFrame(frameId)
+    visibility.disconnect()
+    document.removeEventListener('visibilitychange', resume)
     resizeObserver.disconnect()
     container.removeEventListener('pointermove', onPointerMove)
     geometry.dispose()
