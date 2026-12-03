@@ -43,6 +43,35 @@ interface MboaSmsSendResponse {
   success?: boolean
   failedCount?: number
   remainingCredit?: number
+  errorMessage?: string
+  results?: { status?: string; errorMessage?: string }[]
+  /** Non-2xx shape: `{ success: false, message, error: { code, details } }`. */
+  message?: string
+  error?: { code?: string; details?: string }
+}
+
+/**
+ * The provider's own explanation of a failure, for the log.
+ *
+ * Without it an operator saw "no recipient was queued" and nothing else, and had to send real SMS
+ * to find out whether the account was empty, the sender refused or the number malformed. Only the
+ * provider's error texts and codes are kept: never `results[].phoneNumber`, never the message
+ * body (it carries the OTP). Any long digit run is masked in case a provider text quotes the number.
+ */
+export function mboaSmsFailureReason(payload: MboaSmsSendResponse): string {
+  const parts = [
+    payload.error?.code,
+    payload.error?.details,
+    payload.message,
+    payload.errorMessage,
+    ...(payload.results ?? []).map((r) => r.errorMessage),
+  ]
+  const unique = [...new Set(parts.filter((p): p is string => typeof p === 'string' && p.trim() !== ''))]
+  const extra = [
+    payload.failedCount !== undefined ? `failedCount=${payload.failedCount}` : undefined,
+    payload.remainingCredit !== undefined ? `remainingCredit=${payload.remainingCredit}` : undefined,
+  ].filter(Boolean)
+  return [...unique.map((p) => p.slice(0, 200).replace(/\d{6,}/g, '<digits>')), ...extra].join('; ')
 }
 
 /**
@@ -108,9 +137,11 @@ export class MboaSmsClient {
       }
 
       if (!response.ok) {
-        throw new MessagingError(`MboaSMS rejected a send with HTTP ${response.status}`, {
+        const reason = mboaSmsFailureReason(payload)
+        throw new MessagingError(`MboaSMS rejected a send with HTTP ${response.status}${reason ? ` (${reason})` : ''}`, {
           channel: 'sms',
           status: response.status,
+          providerCode: payload.error?.code,
           fallbackEligible: isFallbackEligible(response.status),
         })
       }
@@ -118,11 +149,15 @@ export class MboaSmsClient {
       // PENDING is a success: credits are reserved and the final result is polled from
       // statusUrl. FAILED means no recipient was accepted at all.
       if (payload.status === 'FAILED' || payload.success === false) {
-        throw new MessagingError('MboaSMS accepted the request but no recipient was queued', {
-          channel: 'sms',
-          status: response.status,
-          fallbackEligible: false,
-        })
+        const reason = mboaSmsFailureReason(payload)
+        throw new MessagingError(
+          `MboaSMS accepted the request but no recipient was queued${reason ? ` (${reason})` : ''}${payload.requestId ? ` [requestId ${payload.requestId}]` : ''}`,
+          {
+            channel: 'sms',
+            status: response.status,
+            fallbackEligible: false,
+          },
+        )
       }
 
       return { requestId: payload.requestId }
