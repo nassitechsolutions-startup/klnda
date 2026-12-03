@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseSchedulerSecret } from '../../src/lib/scheduled/secret.js'
+import { parseBooleanFlag, parseSchedulerSecret } from '../../src/lib/scheduled/secret.js'
 import { TASK_NAMES, TaskUnavailableError, type TaskName, type TaskRunners } from '../../src/lib/scheduled/tasks.js'
 import { ORIGIN_AUTH_HEADER } from '../../src/lib/proxyTrust.js'
 import { buildTestApp } from '../helpers/testApp.js'
@@ -20,11 +20,14 @@ function fakeRunners(overrides: Partial<TaskRunners> = {}) {
 
 function appWith(
   runners: TaskRunners,
-  extra: { originAuthSecret?: string; unavailableReason?: (name: TaskName) => string | undefined } = {},
+  extra: { originAuthSecret?: string; unavailableReason?: (name: TaskName) => string | undefined; runBeforeReply?: boolean } = {},
 ) {
-  const runs: Promise<void>[] = []
-  const { unavailableReason, ...appOptions } = extra
-  const { app } = buildTestApp({ ...appOptions, scheduledTasks: { secret: SECRET, runners, unavailableReason, onRun: (run) => runs.push(run) } })
+  const runs: Promise<boolean>[] = []
+  const { unavailableReason, runBeforeReply, ...appOptions } = extra
+  const { app } = buildTestApp({
+    ...appOptions,
+    scheduledTasks: { secret: SECRET, runners, unavailableReason, runBeforeReply, onRun: (run) => runs.push(run) },
+  })
   return { app, settled: () => Promise.all(runs) }
 }
 
@@ -37,6 +40,74 @@ describe('SCHEDULER_SECRET', () => {
     expect(parseSchedulerSecret('  ')).toBeUndefined()
     expect(() => parseSchedulerSecret('short')).toThrow(/at least 43/)
     expect(parseSchedulerSecret(SECRET)).toBe(SECRET)
+  })
+})
+
+describe('TASKS_RUN_BEFORE_REPLY', () => {
+  it('is off unless exactly true, and refuses anything else', () => {
+    expect(parseBooleanFlag('X', undefined)).toBe(false)
+    expect(parseBooleanFlag('X', '')).toBe(false)
+    expect(parseBooleanFlag('X', 'false')).toBe(false)
+    expect(parseBooleanFlag('X', 'true')).toBe(true)
+    expect(parseBooleanFlag('X', ' true ')).toBe(true)
+    expect(() => parseBooleanFlag('X', 'yes')).toThrow(/"true" or "false"/)
+    expect(() => parseBooleanFlag('X', 'True')).toThrow()
+  })
+})
+
+// Cloud Run billed per request takes the CPU away once a response is sent: work started after a
+// 202 would stall. In this mode the task is done before the answer.
+describe('POST /internal/tasks/:name with runBeforeReply', () => {
+  it('runs the task to its end before answering 200', async () => {
+    let finished = false
+    const runners = fakeRunners({
+      jobs: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        finished = true
+        return {}
+      }),
+    })
+    const { app } = appWith(runners, { runBeforeReply: true })
+
+    const response = await call(app, 'jobs', `Bearer ${SECRET}`)
+
+    expect(finished).toBe(true)
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ task: 'jobs', finished: true })
+  })
+
+  // The caller's log must show a failure, not a success.
+  it('answers 500 when the task failed, without its error in the body', async () => {
+    const runners = fakeRunners({ jobs: vi.fn(async () => Promise.reject(new Error('db unreachable at 10.0.0.1'))) })
+    const { app } = appWith(runners, { runBeforeReply: true })
+
+    const response = await call(app, 'jobs', `Bearer ${SECRET}`)
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toEqual({ error: { code: 'TASK_FAILED' } })
+    expect(response.payload).not.toContain('10.0.0.1')
+  })
+
+  it('still refuses a call without the secret, and runs nothing', async () => {
+    const runners = fakeRunners()
+    const { app } = appWith(runners, { runBeforeReply: true })
+
+    expect((await call(app, 'jobs', 'Bearer wrong')).statusCode).toBe(401)
+    expect(runners.jobs).not.toHaveBeenCalled()
+  })
+
+  it('refuses a second call while the first is running', async () => {
+    let release: () => void = () => {}
+    const runners = fakeRunners({ jobs: vi.fn(() => new Promise<Record<string, unknown>>((resolve) => (release = () => resolve({})))) })
+    const { app } = appWith(runners, { runBeforeReply: true })
+
+    const first = call(app, 'jobs', `Bearer ${SECRET}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const second = await call(app, 'jobs', `Bearer ${SECRET}`)
+    release()
+
+    expect(second.statusCode).toBe(409)
+    expect((await first).statusCode).toBe(200)
   })
 })
 
