@@ -1,0 +1,15 @@
+# Cloudflare Worker that serves api.klnda.cm from Cloud Run (README.md next to this file).
+name = "klnda-api-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+# Reached only through its route: a *.workers.dev address would be a second, unmonitored door.
+workers_dev = false
+
+routes = [{ pattern = "api.klnda.cm/*", zone_name = "klnda.cm" }]
+
+[vars]
+# Not a secret: the address is public, and useless without ORIGIN_AUTH_SECRET.
+UPSTREAM_URL = "https://REPLACE-WITH-THE-SERVICE-URL.run.app"
+
+# Secret, set once from a file, never committed:
+#   wrangler secret put ORIGIN_AUTH_SECRET
