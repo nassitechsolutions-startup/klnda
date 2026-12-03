@@ -69,6 +69,12 @@ describe('public/_headers', () => {
     expect(directives().get('object-src')).toEqual(["'none'"])
     expect(directives().get('base-uri')).toEqual(["'self'"])
   })
+
+  // Browsers then refuse plain http to klnda.cm and every subdomain for a year, even when the
+  // visitor types the address without https. Same policy as the API (server/src/lib/security.ts).
+  it('enforces HTTPS for a year on the site and its subdomains', () => {
+    expect(headersFor('/*')['strict-transport-security']).toBe('max-age=31536000; includeSubDomains')
+  })
 })
 
 describe('index.html', () => {
