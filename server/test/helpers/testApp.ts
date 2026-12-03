@@ -4,7 +4,6 @@ import { DataUrlImageStore, ObjectImageStore } from '../../src/lib/imageStore.js
 import { InlineKycDocumentStore, ObjectKycDocumentStore } from '../../src/lib/kycDocuments.js'
 import { MemoryObjectStore } from './memoryObjectStore.js'
 import type { CollectionRequest, CollectionResult, KpayProvider, PaymentGateway, PaymentSnapshot } from '../../src/lib/providers/kpay.js'
-import type { EmailProvider, PasswordResetEmail } from '../../src/lib/email.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
 import type { GoogleSignIn } from '../../src/routes/googleAuth.js'
@@ -27,19 +26,26 @@ export class RecordingOtpProvider implements OtpProvider {
   }
 }
 
-export class RecordingEmailProvider implements EmailProvider {
-  sent: PasswordResetEmail[] = []
-
-  async sendPasswordResetEmail(message: PasswordResetEmail): Promise<void> {
-    this.sent.push(message)
+/**
+ * The reset e-mails this test queued (routes/auth.ts queues them; the notification worker sends).
+ * Read from the notification queue inside the test's transaction, so each test sees only its own.
+ */
+function queuedResetEmails() {
+  async function sent(): Promise<{ to: string; resetUrl: string; ttlMinutes: number; locale: string }[]> {
+    const rows = await testDb().query<{ to_address: string; locale: string; payload: { resetUrl: string; ttlMinutes: number } }>(
+      "SELECT to_address, locale, payload FROM notifications WHERE template_key = 'password_reset' ORDER BY created_at, id",
+    )
+    return rows.rows.map((r) => ({ to: r.to_address, locale: r.locale, ...r.payload }))
   }
-
-  lastResetToken(): string {
-    const last = this.sent.at(-1)
-    if (!last) throw new Error('No reset email was sent')
-    const token = new URL(last.resetUrl).searchParams.get('token')
-    if (!token) throw new Error('Reset URL had no token: ' + last.resetUrl)
-    return token
+  return {
+    sent,
+    async lastResetToken(): Promise<string> {
+      const last = (await sent()).at(-1)
+      if (!last) throw new Error('No reset email was queued')
+      const token = new URL(last.resetUrl).searchParams.get('token')
+      if (!token) throw new Error('Reset URL had no token: ' + last.resetUrl)
+      return token
+    },
   }
 }
 
@@ -138,13 +144,11 @@ export function buildTestApp({
   scheduledTasks?: BuildAppOptions['scheduledTasks']
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
-  const emailProvider = new RecordingEmailProvider()
   const paymentGateway = new RecordingPaymentGateway()
   const { imageStore, kycDocumentStore, publicBucket, kycBucket } = testStores(objectStorage)
   const app = buildApp({
     db: wrapDb(testDb()),
     otpProvider,
-    emailProvider,
     paymentGateway,
     imageStore,
     kycDocumentStore,
@@ -155,7 +159,7 @@ export function buildTestApp({
     calendarFeature,
     scheduledTasks,
   })
-  return { app, otpProvider, emailProvider, paymentGateway, publicBucket, kycBucket }
+  return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }
 
 /**
@@ -168,7 +172,6 @@ export function buildTestAppWithoutPayments() {
   const app = buildApp({
     db: testDb(),
     otpProvider: new RecordingOtpProvider(),
-    emailProvider: new RecordingEmailProvider(),
     paymentGateway: null,
     ...testStores(false),
     webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
