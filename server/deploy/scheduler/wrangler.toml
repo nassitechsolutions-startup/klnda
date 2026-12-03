@@ -6,8 +6,8 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 
 [triggers]
-# Every five minutes, UTC. Which tasks run at each tick: src/lib/scheduled/cadence.ts.
-crons = ["*/5 * * * *"]
+# Every minute, UTC. Which tasks run at each tick: src/lib/scheduled/cadence.ts.
+crons = ["* * * * *"]
 
 [vars]
 API_URL = "https://klnda-api-569823467157.europe-west3.run.app"

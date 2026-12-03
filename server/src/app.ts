@@ -7,7 +7,6 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
 import type { Queryable } from './db.js'
 import { env } from './env.js'
-import type { EmailProvider } from './lib/email.js'
 import { ApiError, Errors } from './lib/errors.js'
 import { firstMalformedIdParam } from './lib/ids.js'
 import { isInvalidTextRepresentation } from './lib/pgErrors.js'
@@ -54,7 +53,6 @@ function hasClientStatusCode(err: unknown): err is { statusCode: number } {
 export interface BuildAppOptions {
   db: Queryable
   otpProvider: OtpProvider
-  emailProvider: EmailProvider
   /** Defaults to the public R2 bucket when configured, data URLs otherwise (lib/imageStore.ts). */
   imageStore?: ImageStore
   /** Defaults to the private R2 bucket when configured, data URLs otherwise (lib/kycDocuments.ts). */
@@ -160,7 +158,6 @@ const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 export function buildApp({
   db,
   otpProvider,
-  emailProvider,
   imageStore = defaultImageStore(),
   kycDocumentStore = defaultKycDocumentStore(),
   webhookSecrets,
@@ -278,7 +275,7 @@ export function buildApp({
     scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
-    scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider, emailProvider })
+    scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider })
     scope.register(googleAuthRoutes, { prefix: '/api/auth', db, google: googleSignIn, appUrl: env.appUrl })
     scope.register(businessRoutes, { prefix: '/api/businesses', db })
     scope.register(meRoutes, { prefix: '/api/me', db })

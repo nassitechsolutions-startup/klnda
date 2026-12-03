@@ -1,12 +1,10 @@
 import { buildApp } from './app.js'
 import { getPool } from './db.js'
 import { env } from './env.js'
-import { ConsoleEmailProvider, type EmailProvider } from './lib/email.js'
 import { ConsoleOtpProvider, type OtpProvider } from './lib/otp.js'
 import { MboaSmsClient } from './lib/providers/mboaSms.js'
 import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider } from './lib/providers/otpRouting.js'
 import { ZinduaClient } from './lib/providers/zindua.js'
-import { ZinduaEmailProvider } from './lib/providers/zinduaEmail.js'
 import { installGracefulShutdown } from './lib/shutdown.js'
 import { OTP_TTL_MINUTES } from './routes/auth.js'
 
@@ -15,7 +13,7 @@ import { OTP_TTL_MINUTES } from './routes/auth.js'
 // delivered OTPs but silently dropped reset e-mails would be worse than one that delivers
 // neither. A partial config therefore falls back to the console providers, which production
 // refuses outright.
-function buildProviders(): { otpProvider: OtpProvider; emailProvider: EmailProvider } {
+function buildProviders(): { otpProvider: OtpProvider } {
   const { messaging } = env
   const timeoutMs = messaging.timeoutMs
 
@@ -41,7 +39,7 @@ function buildProviders(): { otpProvider: OtpProvider; emailProvider: EmailProvi
   // Outside production the console providers are the default even with both keys configured,
   // unless MESSAGING_DELIVERY=live says otherwise. See env.ts for why.
   if (!zindua || !sms || messaging.delivery === 'console') {
-    return { otpProvider: new ConsoleOtpProvider(), emailProvider: new ConsoleEmailProvider() }
+    return { otpProvider: new ConsoleOtpProvider() }
   }
 
   const otpProvider =
@@ -54,15 +52,13 @@ function buildProviders(): { otpProvider: OtpProvider; emailProvider: EmailProvi
           ttlMinutes: OTP_TTL_MINUTES,
         })
 
-  return {
-    otpProvider,
-    emailProvider: new ZinduaEmailProvider({ zindua, passwordResetTemplate: messaging.zinduaPasswordResetTemplate }),
-  }
+  // Reset e-mails go through the notification queue (routes/auth.ts), like every other e-mail.
+  return { otpProvider }
 }
 
-const { otpProvider, emailProvider } = buildProviders()
+const { otpProvider } = buildProviders()
 const pool = getPool()
-const app = buildApp({ db: pool, otpProvider, emailProvider })
+const app = buildApp({ db: pool, otpProvider })
 
 // Lets a deploy or a scale-down finish the requests in flight instead of cutting them
 // (lib/shutdown.ts).

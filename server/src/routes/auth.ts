@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { env } from '../env.js'
 import type { Queryable } from '../db.js'
-import type { EmailProvider } from '../lib/email.js'
 import { Errors } from '../lib/errors.js'
 import { clearThrottle, isThrottled, loginThrottleRules, recordFailure, resetThrottleRules } from '../lib/authThrottle.js'
+import { enqueue } from '../lib/notifications/queue.js'
 import { generateOtpCode, type OtpProvider } from '../lib/otp.js'
 import { ABSENT_USER_PASSWORD_HASH, hashPassword, temporaryPasswordUsable, verifyPassword } from '../lib/passwords.js'
 import type { Locale } from '../lib/providers/types.js'
@@ -42,11 +42,10 @@ const RESET_RESEND_LOCK_SECONDS = 60
 interface AuthRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   otpProvider: OtpProvider
-  emailProvider: EmailProvider
 }
 
 export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptions) {
-  const { db, otpProvider, emailProvider } = opts
+  const { db, otpProvider } = opts
 
   function requestMeta(request: FastifyRequest) {
     return { userAgent: request.headers['user-agent'], ip: request.ip }
@@ -273,8 +272,8 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     if (await isThrottled(db, throttleRules)) throw Errors.loginRateLimited()
     await recordFailure(db, throttleRules)
 
-    const userResult = await db.query<{ id: string; locale: Locale }>(
-      'SELECT id, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
+    const userResult = await db.query<{ id: string; email: string; locale: Locale }>(
+      'SELECT id, email, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
       [email],
     )
     const user = userResult.rows[0]
@@ -294,25 +293,31 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
       // would itself leak "this email has an account".
       if (!withinCooldown) {
         const token = generateToken()
-        await db.query(
+        const inserted = await db.query<{ id: string }>(
           `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip)
-           VALUES ($1, $2, now() + interval '${RESET_TOKEN_TTL_MINUTES} minutes', $3)`,
+           VALUES ($1, $2, now() + interval '${RESET_TOKEN_TTL_MINUTES} minutes', $3)
+           RETURNING id`,
           [user.id, sha256Hex(token), request.ip],
         )
         const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
-        // Sent after the response, never awaited by it, and its failure never reaches it. Awaited,
-        // the provider made this path both slower than the unknown-address one and, when it
-        // failed (a 402 from an unfunded account, seen in production), a 500 where an unknown
-        // address got a 200: two ways to tell which addresses have an account. The failure is
-        // logged against the account id, never the address, and the token is withdrawn so the
-        // person can ask again at once. A send cut short by a shutdown is simply asked for again.
-        const userId = user.id
-        void emailProvider
-          .sendPasswordResetEmail({ to: email, resetUrl, locale: user.locale ?? 'fr', ttlMinutes: RESET_TOKEN_TTL_MINUTES })
-          .catch(async (err: unknown) => {
-            request.log.error({ userId, error: err instanceof Error ? err.message : String(err) }, 'password reset e-mail not sent')
-            await db.query('DELETE FROM password_reset_tokens WHERE token_hash = $1', [sha256Hex(token)]).catch(() => undefined)
-          })
+        // Queued, not sent here. Sending in the request made the known-address path slower than
+        // the unknown one, and a provider failure (a 402 from an unfunded account, seen in
+        // production) a 500 where an unknown address got a 200: two ways to tell which addresses
+        // have an account. Sending after the response instead fixed that but was lost on Cloud Run,
+        // which takes the CPU away once the response is sent. The queue row is written before the
+        // response like everything else here, the scheduler sends it within the minute, and a
+        // failure stays in the queue's log against the row, never the address.
+        //
+        // The reset link is a credential: the queue clears this template's payload once the message
+        // is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
+        await enqueue(db, {
+          templateKey: 'password_reset',
+          logicalKey: `password_reset:${inserted.rows[0]?.id ?? sha256Hex(token)}`,
+          recipientUserId: user.id,
+          addresses: { email: user.email },
+          locale: user.locale ?? 'fr',
+          payload: { resetUrl, ttlMinutes: RESET_TOKEN_TTL_MINUTES },
+        })
         devResetUrl = resetUrl
       }
     }

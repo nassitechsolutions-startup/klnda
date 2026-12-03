@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { hashPassword } from '../../src/lib/passwords.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
@@ -302,17 +302,12 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
 
   // The defect, seen in production: with the e-mail provider refusing (402, unfunded account), a
   // known address answered 500 and an unknown one 200, which told anyone which addresses have an
-  // account. The provider's failure must change nothing in the answer.
-  it('answers a known address like an unknown one when the e-mail provider fails, and withdraws the link', async () => {
-    const { app, emailProvider } = buildTestApp()
+  // account. The e-mail is now queued: the provider is not called during the request at all, so
+  // nothing it does can change the answer.
+  it('answers a known address like an unknown one, and only queues the e-mail', async () => {
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
-    let failed!: () => void
-    const providerFailed = new Promise<void>((resolve) => (failed = resolve))
-    emailProvider.sendPasswordResetEmail = async () => {
-      failed()
-      throw new Error('Zindua rejected a email send with HTTP 402 (PAYMENT_REQUIRED)')
-    }
 
     const known = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
     const unknown = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email: uniqueEmail() } })
@@ -320,20 +315,13 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
     expect(known.statusCode).toBe(200)
     expect(unknown.statusCode).toBe(200)
     expect(known.json().resendAfterSeconds).toBe(unknown.json().resendAfterSeconds)
-
-    // The link that was never delivered is withdrawn, so a new request is not held by the cooldown.
-    await providerFailed
-    await vi.waitFor(async () => {
-      const tokens = await testDb().query(
-        'SELECT 1 FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = $1',
-        [email],
-      )
-      expect(tokens.rowCount).toBe(0)
-    })
+    expect(await resetEmails.sent()).toHaveLength(1)
   })
 
-  it('sends a reset email for an existing account', async () => {
-    const { app, emailProvider } = buildTestApp()
+  // Sent after the response, it was lost on Cloud Run, which takes the CPU away once a response
+  // is sent. Queued, it is in the database before the answer leaves.
+  it('queues the reset e-mail for an existing account before answering', async () => {
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
 
@@ -342,16 +330,24 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
     const body = response.json()
     expect(body.resendAfterSeconds).toBe(60)
     expect(body.devResetUrl).toContain('/mot-de-passe-oublie?token=')
-    expect(emailProvider.sent).toHaveLength(1)
-    expect(emailProvider.sent[0]?.to).toBe(email)
+    const sent = await resetEmails.sent()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.to).toBe(email)
+    expect(sent[0]?.resetUrl).toBe(body.devResetUrl)
     // The 30-minute lifetime (spec §6.4) is stated in the message, so it travels with it rather
     // than being duplicated in the provider's template copy.
-    expect(emailProvider.sent[0]?.ttlMinutes).toBe(30)
-    expect(emailProvider.sent[0]?.locale).toBe('fr')
+    expect(sent[0]?.ttlMinutes).toBe(30)
+    expect(sent[0]?.locale).toBe('fr')
+  })
+
+  // The link is a credential: it must not outlive its delivery in the queue (SENSITIVE_PAYLOAD_TEMPLATES).
+  it('marks the queued reset e-mail as one whose payload is cleared once sent', async () => {
+    const { hasSensitivePayload } = await import('../../src/lib/notifications/matrix.js')
+    expect(hasSensitivePayload('password_reset')).toBe(true)
   })
 
   it('silently skips sending a second email within the resend cooldown, without revealing that in the response', async () => {
-    const { app, emailProvider } = buildTestApp()
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
     await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
@@ -359,7 +355,7 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
     const second = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
     expect(second.statusCode).toBe(200)
     expect(second.json().resendAfterSeconds).toBe(60)
-    expect(emailProvider.sent).toHaveLength(1)
+    expect(await resetEmails.sent()).toHaveLength(1)
   })
 })
 
@@ -367,11 +363,11 @@ describe('POST /api/auth/reset-password (spec §6.4)', () => {
   // The defect: the token was read, the password changed, then the token marked used; two requests
   // carrying the same link at once both got through.
   it('accepts a link once even when it is used twice at the same moment', async () => {
-    const { app, emailProvider } = buildTestApp()
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
     await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
-    const token = emailProvider.lastResetToken()
+    const token = await resetEmails.lastResetToken()
 
     const attempts = await Promise.all(
       ['firstpassword123', 'secondpassword123'].map((password) =>
@@ -394,11 +390,11 @@ describe('POST /api/auth/reset-password (spec §6.4)', () => {
   })
 
   it('rejects a password shorter than 8 characters', async () => {
-    const { app, emailProvider } = buildTestApp()
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
     await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
-    const token = emailProvider.lastResetToken()
+    const token = await resetEmails.lastResetToken()
 
     const response = await app.inject({
       method: 'POST',
@@ -410,13 +406,13 @@ describe('POST /api/auth/reset-password (spec §6.4)', () => {
   })
 
   it('resets the password, invalidates the token, and revokes existing sessions', async () => {
-    const { app, emailProvider } = buildTestApp()
+    const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()
     const signup = await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
     const oldSessionCookie = sessionCookieHeader(signup)
 
     await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
-    const token = emailProvider.lastResetToken()
+    const token = await resetEmails.lastResetToken()
 
     const reset = await app.inject({
       method: 'POST',

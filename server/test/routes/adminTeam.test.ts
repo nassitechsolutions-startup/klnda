@@ -448,10 +448,10 @@ describe("an invited admin's temporary password (spec §6.5)", () => {
 
   // The review's finding: a reset left the invitation's password working next to the new one.
   it('stops working once the admin resets their password by e-mail, and the forced change remains', async () => {
-    const { app, emailProvider } = buildTestApp()
+    const { app, resetEmails } = buildTestApp()
     const { email, temporaryPassword } = await invite(app)
     await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
-    const token = emailProvider.lastResetToken()
+    const token = await resetEmails.lastResetToken()
     const reset = await app.inject({
       method: 'POST',
       url: '/api/auth/reset-password',

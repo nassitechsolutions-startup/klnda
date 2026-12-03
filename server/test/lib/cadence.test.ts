@@ -3,8 +3,9 @@ import { tasksDueAt } from '../../src/lib/scheduled/cadence.js'
 import { TASK_NAMES } from '../../src/lib/scheduled/tasks.js'
 
 describe('tasksDueAt', () => {
-  it('drains the notification queue on every five-minute run', () => {
-    for (let minute = 0; minute < 60; minute += 5) {
+  // A password-reset link waits at most a minute in the queue.
+  it('drains the notification queue on every run, every minute', () => {
+    for (let minute = 0; minute < 60; minute += 1) {
       expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))).toContain('notifications')
     }
   })
@@ -17,7 +18,7 @@ describe('tasksDueAt', () => {
   // A counter is not a deadline: every task must come round at least once an hour.
   it('starts every task at least once an hour', () => {
     const seen = new Set<string>()
-    for (let minute = 0; minute < 60; minute += 5) for (const task of tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))) seen.add(task)
+    for (let minute = 0; minute < 60; minute += 1) for (const task of tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))) seen.add(task)
     expect([...seen].sort()).toEqual([...TASK_NAMES].sort())
   })
 })
