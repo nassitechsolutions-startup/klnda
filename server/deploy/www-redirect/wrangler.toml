@@ -1,0 +1,7 @@
+# Cloudflare Worker that redirects www.klnda.cm to klnda.cm (README.md next to this file).
+name = "klnda-www-redirect"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [{ pattern = "www.klnda.cm/*", zone_name = "klnda.cm" }]

@@ -1,6 +1,10 @@
 # Security headers for the website, applied by Cloudflare Pages to every response (ASVS V3).
 # The API sets its own, stricter ones (server/src/lib/security.ts); these cover the pages.
 #
+# Strict-Transport-Security: a year, subdomains included (api., media., www. are all HTTPS-only),
+# the same policy the API sends (server/src/lib/security.ts). Not preloaded: preloading is hard to
+# undo, and is a decision for the domain's owner.
+#
 # Content-Security-Policy, directive by directive:
 #   default-src 'self'             nothing from elsewhere unless listed below
 #   script-src 'self'              the built bundle only: no inline script, no eval, no CDN, with
@@ -39,6 +43,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 # Hashed build assets never change under the same name: cache them for a year.
 /assets/*
