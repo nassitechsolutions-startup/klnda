@@ -24,6 +24,12 @@ function parseXref(pdf: string): { offsets: number[]; startxref: number } {
 }
 
 describe('buildReceiptPdf', () => {
+  // A sandbox payment's receipt must not read as proof of payment.
+  it('says so on the receipt of a test payment, and only there', () => {
+    expect(buildReceiptPdf({ ...aReceipt(), isTest: true }).toString('latin1')).toContain('PAIEMENT DE TEST - AUCUN MONTANT ENCAISSE')
+    expect(buildReceiptPdf(aReceipt()).toString('latin1')).not.toContain('PAIEMENT DE TEST')
+  })
+
   it('produces a file a reader will recognise', () => {
     const pdf = buildReceiptPdf(aReceipt()).toString('latin1')
 

@@ -82,7 +82,7 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
     const [recurringResult, trialResult] = await Promise.all([
       db.query<{ monthly_equivalent: string; count: string }>(
         `SELECT coalesce(sum(CASE WHEN plan = 'yearly' THEN amount_xaf / 12.0 ELSE amount_xaf END), 0) AS monthly_equivalent, count(*)
-         FROM subscriptions s JOIN businesses b ON b.id = s.business_id WHERE b.deleted_at IS NULL AND s.status = 'ACTIF'`,
+         FROM subscriptions s JOIN businesses b ON b.id = s.business_id WHERE b.deleted_at IS NULL AND s.status = 'ACTIF' AND NOT s.granted_by_test`,
       ),
       db.query<{ count: string; ending_this_week: string }>(
         `SELECT count(*), count(*) FILTER (WHERE trial_ends_at <= now() + interval '7 days') AS ending_this_week

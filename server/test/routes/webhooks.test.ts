@@ -699,3 +699,62 @@ describe('a payment settled after being written off', () => {
     expect(second.json()).toEqual({ status: 'already-settled' })
   })
 })
+
+// PAYMENTS_MODE (lib/paymentsMode.ts), as a production deployment applies it. The plugin is mounted
+// alone with isProduction: true, which the shared test app cannot be.
+describe('POST /api/webhooks/mobile-money — payments mode in production', () => {
+  async function productionApp(paymentsMode: 'live' | 'test') {
+    const Fastify = (await import('fastify')).default
+    const { webhookRoutes } = await import('../../src/routes/webhooks.js')
+    const app = Fastify()
+    await app.register(webhookRoutes, {
+      prefix: '/api/webhooks',
+      db: testDb(),
+      kpayWebhookSecret: TEST_KPAY_WEBHOOK_SECRET,
+      whatsappWebhookSecret: TEST_ZINDUA_WEBHOOK_SECRET,
+      isProduction: true,
+      paymentsMode,
+    })
+    return app
+  }
+  const post = (app: Awaited<ReturnType<typeof productionApp>>, payload: unknown) => {
+    const body = JSON.stringify(payload)
+    return app.inject({
+      method: 'POST',
+      url: '/api/webhooks/mobile-money',
+      payload: body,
+      headers: { 'content-type': 'application/json', 'x-kpay-signature': sign(body, TEST_KPAY_WEBHOOK_SECRET) },
+    })
+  }
+
+  // The client's test period: a sandbox payment settles, so subscriptions can be tried end to end.
+  it('settles a sandbox payment in test mode', async () => {
+    const app = await productionApp('test')
+    const { paymentId, subscriptionId } = await aPendingPayment({ subscriptionStatus: 'ESSAI' })
+    // As /subscription/activate records it in test mode.
+    await testDb().query('UPDATE payments SET is_test = true WHERE id = $1', [paymentId])
+
+    const response = await post(app, completedCallback(paymentId, { isTest: true }))
+
+    expect(response.json()).toMatchObject({ status: 'paid' })
+    expect((await paymentRow(paymentId)).status).toBe('PAYE')
+    // Marked, so going live ends it (lib/jobs/endTestPeriod.ts).
+    const marked = await testDb().query<{ granted_by_test: boolean }>('SELECT granted_by_test FROM subscriptions WHERE id = $1', [subscriptionId])
+    expect(marked.rows[0]?.granted_by_test).toBe(true)
+  })
+
+  // A real payment must not settle a test-period subscription: the mode settles its own kind only.
+  it.each([
+    ['a live payment in test mode', 'test' as const, { isTest: false }, 'live-event'],
+    ['an unmarked payment in test mode', 'test' as const, {}, 'live-event'],
+    ['a sandbox payment in live mode', 'live' as const, { isTest: true }, 'test-event'],
+  ])('refuses %s, and settles nothing', async (_label, mode, marker, reason) => {
+    const app = await productionApp(mode)
+    const { paymentId } = await aPendingPayment({ subscriptionStatus: 'ESSAI' })
+
+    const response = await post(app, completedCallback(paymentId, marker))
+
+    expect(response.json()).toEqual({ status: 'ignored', reason })
+    expect((await paymentRow(paymentId)).status).toBe('PENDING')
+  })
+})

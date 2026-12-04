@@ -9,6 +9,7 @@ import type { Queryable } from './db.js'
 import { env } from './env.js'
 import { ApiError, Errors } from './lib/errors.js'
 import { statusForError } from './lib/errorStatus.js'
+import { assertKeyMatchesMode, type PaymentsMode } from './lib/paymentsMode.js'
 import { firstMalformedIdParam } from './lib/ids.js'
 import { isInvalidTextRepresentation } from './lib/pgErrors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
@@ -63,6 +64,8 @@ export interface BuildAppOptions {
   webhookSecrets?: { kpay?: string; zindua?: string }
   /** SMS_ENABLED. Injectable so a test can turn SMS off. */
   smsEnabled?: boolean
+  /** PAYMENTS_MODE. Injectable so a test can run in test mode. */
+  paymentsMode?: PaymentsMode
   /**
    * Reverse proxies trusted to append to X-Forwarded-For, defaulting to the environment.
    *
@@ -127,9 +130,17 @@ function defaultGoogleSignIn(): GoogleSignIn | undefined {
  * Nothing is the safe answer: a deployment without credentials must refuse to take payments, not
  * fall back to pretending they succeeded. That fallback is exactly what this change removes.
  */
-function defaultPaymentGateway(): PaymentGateway | undefined {
-  const { apiKey, secretKey, baseUrl } = env.kpay
+function defaultPaymentGateway(log: { error: (details: Record<string, unknown>, message: string) => void }): PaymentGateway | undefined {
+  const { apiKey, secretKey, baseUrl, mode } = env.kpay
   if (!apiKey || !secretKey) return undefined
+  // A key that does not match PAYMENTS_MODE turns payments off (activate answers 503), not the whole
+  // API: bookings and sign-in have nothing to do with it (lib/paymentsMode.ts).
+  try {
+    assertKeyMatchesMode(apiKey, mode, env.isProduction)
+  } catch (err) {
+    log.error({ paymentsMode: mode, error: err instanceof Error ? err.message : String(err) }, 'payments disabled: KPay key does not match PAYMENTS_MODE')
+    return undefined
+  }
   return new KpayClient({ apiKey, secretKey, baseUrl })
 }
 
@@ -160,6 +171,7 @@ export function buildApp({
   kycDocumentStore = defaultKycDocumentStore(),
   webhookSecrets,
   smsEnabled = env.messaging.smsEnabled,
+  paymentsMode = env.kpay.mode,
   paymentGateway,
   trustedProxyHops = env.trustedProxyHops,
   originAuthSecret: originAuthSecretOption,
@@ -168,7 +180,6 @@ export function buildApp({
   scheduledTasks: scheduledTasksOption,
 }: BuildAppOptions): FastifyInstance {
   // undefined means "take the default"; null means "none" (see BuildAppOptions).
-  const gateway = paymentGateway === undefined ? defaultPaymentGateway() : (paymentGateway ?? undefined)
   const googleSignIn = googleSignInOption === undefined ? defaultGoogleSignIn() : (googleSignInOption ?? undefined)
   const calendarFeature = calendarFeatureOption === undefined ? defaultCalendarFeature(db) : (calendarFeatureOption ?? undefined)
   const originAuthSecret = originAuthSecretOption === undefined ? env.originAuthSecret : (originAuthSecretOption ?? undefined)
@@ -177,6 +188,7 @@ export function buildApp({
   // left-most entry the client writes itself, so the client would choose the address every
   // per-address control is keyed on (lib/proxyTrust.ts).
   const app = Fastify({ logger: true, trustProxy: trustFirstHops(trustedProxyHops), bodyLimit: BODY_LIMIT_BYTES })
+  const gateway = paymentGateway === undefined ? defaultPaymentGateway(app.log) : (paymentGateway ?? undefined)
 
   const schedulerSecret = scheduledTasksOption === undefined ? env.schedulerSecret : undefined
   const scheduledTasks =
@@ -271,8 +283,9 @@ export function buildApp({
       whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
       isProduction: env.isProduction,
       smsEnabled,
+      paymentsMode,
     })
-    scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
+    scope.register(publicSettingsRoutes, { prefix: '/api/settings', db, paymentsMode })
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
     scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider })
@@ -284,7 +297,7 @@ export function buildApp({
     scope.register(proRoutes, { prefix: '/api/pro', db })
     scope.register(proProfileRoutes, { prefix: '/api/pro', db, imageStore })
     scope.register(proVerificationRoutes, { prefix: '/api/pro', db, kycDocumentStore })
-    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway: gateway })
+    scope.register(proSubscriptionRoutes, { prefix: '/api/pro', db, paymentGateway: gateway, paymentsMode })
     scope.register(proCalendarRoutes, { prefix: '/api/pro', db, feature: calendarFeature, appUrl: env.appUrl })
     scope.register(googleCalendarWebhookRoutes, { prefix: '/api/webhooks', feature: calendarFeature })
     scope.register(proOnboardingRoutes, { prefix: '/api/pro/onboarding', db, imageStore, kycDocumentStore })

@@ -7,6 +7,7 @@ import { ConsoleOtpProvider, type OtpProvider } from './lib/otp.js'
 import { MboaSmsClient } from './lib/providers/mboaSms.js'
 import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider, WhatsAppOnlyOtpProvider } from './lib/providers/otpRouting.js'
 import { ZinduaClient } from './lib/providers/zindua.js'
+import { endTestPeriodSubscriptions } from './lib/jobs/endTestPeriod.js'
 import { installGracefulShutdown } from './lib/shutdown.js'
 import { OTP_TTL_MINUTES } from './routes/auth.js'
 
@@ -82,6 +83,16 @@ installGracefulShutdown({
 // The routing policy logs WhatsApp failures through Fastify's logger once the app exists, so the
 // warning lands in the same event stream as every other server log (Twelve-Factor, factor 11).
 if (otpProvider instanceof WhatsAppFirstOtpProvider) otpProvider.useLogger(app.log)
+
+// Payments live: whatever a sandbox payment granted during the test period ends at once, not at the
+// next jobs run (lib/jobs/endTestPeriod.ts). A failure is logged and retried by the jobs task.
+if (env.kpay.mode === 'live') {
+  endTestPeriodSubscriptions(pool)
+    .then((ended) => {
+      if (ended > 0) app.log.warn({ ended }, 'ended subscriptions granted by test payments')
+    })
+    .catch((err: unknown) => app.log.error({ error: err instanceof Error ? err.message : String(err) }, 'could not end test-period subscriptions'))
+}
 
 app.listen({ port: env.port, host: '0.0.0.0' }).catch((err) => {
   app.log.error(err)

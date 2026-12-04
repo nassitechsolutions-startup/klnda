@@ -22,6 +22,11 @@ export interface PublicSettings {
   maintenanceMessage: string | null
   /** Free text, e.g. "aujourd'hui 22:00" — deliberately not a timestamp (§5.7). */
   maintenanceEta: string | null
+  /**
+   * "test" while payments go through KPay's sandbox and no real money moves (server
+   * lib/paymentsMode.ts). Absent from an older API: treated as live.
+   */
+  paymentsMode?: 'live' | 'test'
 }
 
 export function getPublicSettings(): Promise<PublicSettings> {

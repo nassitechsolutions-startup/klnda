@@ -1,5 +1,6 @@
 import { parseGoogleCalendarConfig, parseGoogleConfig, type GoogleCalendarConfig, type GoogleOAuthConfig } from './lib/google/config.js'
 import { parseSmsEnabled, resolveMessagingDelivery } from './lib/messagingDelivery.js'
+import { parsePaymentsMode } from './lib/paymentsMode.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 import { parseBooleanFlag, parseSchedulerSecret } from './lib/scheduled/secret.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
@@ -138,6 +139,8 @@ export const env = {
   // Mobile Money through KPay (spec §10.5). The provider is fixed by the signed contract, so
   // there is no provider switch here — only the sandbox or live credentials.
   kpay: {
+    /** "test" while the client tries subscriptions with KPay's sandbox (lib/paymentsMode.ts). */
+    mode: parsePaymentsMode(optional('PAYMENTS_MODE')),
     apiKey: optional('KPAY_API_KEY'),
     /**
      * The X-Secret-Key header. KPay's reference requires it alongside X-API-Key on every call —

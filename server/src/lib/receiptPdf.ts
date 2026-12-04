@@ -20,6 +20,8 @@ export interface ReceiptData {
   providerRef: string | null
   publicRef: string | null
   msisdn: string | null
+  /** A KPay sandbox payment (PAYMENTS_MODE=test): the receipt must not read as proof of payment. */
+  isTest?: boolean
 }
 
 /**
@@ -64,6 +66,7 @@ function formatDate(date: Date | null): string {
 
 export function buildReceiptPdf(data: ReceiptData): Buffer {
   const rows: [string, string][] = [
+    ...(data.isTest ? ([['ATTENTION', 'PAIEMENT DE TEST - AUCUN MONTANT ENCAISSE']] as [string, string][]) : []),
     ['Entreprise', data.businessName],
     ...(data.publicRef ? ([['Reference klnda', data.publicRef]] as [string, string][]) : []),
     ['Periode', data.periodLabel],

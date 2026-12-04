@@ -111,10 +111,13 @@ export async function applyPaymentSuccess(
               provider_ref = COALESCE(provider_ref, $4),
               failure_code = NULL, failure_message = NULL
         WHERE id = $5 AND status = 'PENDING'
-        RETURNING subscription_id
+        RETURNING subscription_id, is_test
      ), activated AS (
        UPDATE subscriptions
           SET status = 'ACTIF', plan = $6, amount_xaf = $7,
+              -- A sandbox payment grants a test period only, ended when payments go live
+              -- (lib/paymentsMode.ts endTestPeriodSubscriptions); a real one clears the mark.
+              granted_by_test = (SELECT is_test FROM paid LIMIT 1),
               current_period_start = $8, current_period_end = $9, next_due_on = $10,
               failed_attempts = 0, past_due_since = NULL, cut_off_at = NULL,
               cancel_requested_at = NULL, access_ends_at = NULL, updated_at = now()

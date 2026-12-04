@@ -1,4 +1,6 @@
 import type { Queryable } from '../../db.js'
+import { endTestPeriodSubscriptions } from '../jobs/endTestPeriod.js'
+import { assertKeyMatchesMode } from '../paymentsMode.js'
 import { env } from '../../env.js'
 import { defaultCalendarFeature, type CalendarFeature } from '../google/calendarFeature.js'
 import { runScheduledJobs } from '../jobs/runJobs.js'
@@ -66,12 +68,17 @@ export interface TaskConfig {
     | 'timeoutMs'
     | 'zinduaPasswordResetTemplate'
   >
-  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl'>
+  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl' | 'mode'>
+  /**
+   * Whether this is production: the KPay key must then match PAYMENTS_MODE (lib/paymentsMode.ts).
+   * Required, not defaulted: a forgotten value must not silently skip that check.
+   */
+  isProduction: boolean
   calendar: (db: Queryable, logger: TaskLogger) => CalendarFeature | undefined
 }
 
 export function environmentTaskConfig(): TaskConfig {
-  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature }
+  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature, isProduction: env.isProduction }
 }
 
 /**
@@ -101,6 +108,13 @@ export function unavailableReason(name: TaskName, config: TaskConfig): string | 
       if (!config.kpay.apiKey || !config.kpay.secretKey) {
         return 'KPAY_API_KEY and KPAY_SECRET_KEY are both required: without them every lookup answers 401.'
       }
+      // The reconciliation settles whatever the gateway reports and never sees isTest: a key of the
+      // wrong kind for PAYMENTS_MODE would settle sandbox payments as real ones, or the reverse.
+      try {
+        assertKeyMatchesMode(config.kpay.apiKey, config.kpay.mode, config.isProduction)
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err)
+      }
       return undefined
     // Without the calendar configuration there is nothing to sync, which is not a failure: a
     // deployment that does not offer the sync can still schedule it harmlessly.
@@ -120,8 +134,13 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
     async jobs() {
       ensureAvailable('jobs')
       const started = Date.now()
+      // Payments live: whatever a sandbox payment granted ends now (lib/jobs/endTestPeriod.ts).
+      const testPeriodEnded = config.kpay.mode === 'live' ? await endTestPeriodSubscriptions(db) : 0
       const results = await runScheduledJobs(db, kycDocumentStoreFor(config.storage()))
-      return { jobs: Object.fromEntries(results.map((r) => [r.name, r.processed])), durationMs: Date.now() - started }
+      return {
+        jobs: { ...Object.fromEntries(results.map((r) => [r.name, r.processed])), endTestPeriodSubscriptions: testPeriodEnded },
+        durationMs: Date.now() - started,
+      }
     },
 
     async notifications(signal) {

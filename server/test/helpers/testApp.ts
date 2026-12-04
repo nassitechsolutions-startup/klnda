@@ -131,6 +131,7 @@ export function buildTestApp({
   calendarFeature = null,
   scheduledTasks = null,
   smsEnabled = true,
+  paymentsMode = 'live',
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -145,6 +146,8 @@ export function buildTestApp({
   scheduledTasks?: BuildAppOptions['scheduledTasks']
   /** SMS_ENABLED: on unless a test turns it off, whatever the machine's .env says. */
   smsEnabled?: boolean
+  /** PAYMENTS_MODE: live unless a test asks for test mode. */
+  paymentsMode?: 'live' | 'test'
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -162,6 +165,7 @@ export function buildTestApp({
     calendarFeature,
     scheduledTasks,
     smsEnabled,
+    paymentsMode,
   })
   return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }

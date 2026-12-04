@@ -310,6 +310,17 @@ export function ProSubscriptionPage() {
     <ProLayout>
       <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
 
+      {/* PAYMENTS_MODE=test: KPay's sandbox, no real money. Said where payment happens, so nobody
+          takes a test subscription for a paid one. */}
+      {sub.paymentsMode === 'test' && (
+        <div role="note" className="mt-4 flex items-start gap-3 rounded-xl border border-status-warning-fg/30 bg-status-warning-bg p-4 text-body-sm text-status-warning-fg">
+          <Icon name="info" size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>
+            <b>{t('pro.subscription.testMode.title')}</b> {t('pro.subscription.testMode.body')}
+          </span>
+        </div>
+      )}
+
       <div className="mt-5 flex flex-col gap-4">
         <div className="rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-sm">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">

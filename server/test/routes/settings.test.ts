@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAdminSession, createVerifiedClientSession } from '../helpers/fixtures.js'
+import { createAdminSession, createOwnerSession, createTestBusiness, createVerifiedClientSession } from '../helpers/fixtures.js'
 import { buildTestApp } from '../helpers/testApp.js'
 import { testDb } from '../helpers/testDb.js'
 
@@ -245,5 +245,29 @@ describe('PUT /api/admin/settings', () => {
       )
       expect(Number(history.rows[0]?.n)).toBe(0)
     })
+  })
+})
+
+// The site shows its test-payments banner from this (lib/paymentsMode.ts).
+describe('GET /api/settings/public — payments mode', () => {
+  it.each(['live', 'test'] as const)('tells the site payments are %s', async (paymentsMode) => {
+    const { app } = buildTestApp({ paymentsMode })
+
+    const response = await app.inject({ method: 'GET', url: '/api/settings/public' })
+
+    expect(response.json().paymentsMode).toBe(paymentsMode)
+  })
+})
+
+// And the subscription itself carries it, so the banner never depends on the settings loading.
+describe('GET /api/pro/subscription — payments mode', () => {
+  it('carries the payments mode with the subscription', async () => {
+    const { app } = buildTestApp({ paymentsMode: 'test' })
+    const { ownerEmail } = await createTestBusiness()
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+
+    expect(response.json().paymentsMode).toBe('test')
   })
 })
