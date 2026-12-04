@@ -232,6 +232,12 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
           return t('auth.errors.accountBanned')
         case 'OTP_RATE_LIMITED':
           return t('auth.errors.otpRateLimited')
+        // The code could not leave on WhatsApp: most often a number without WhatsApp (SMS is off).
+        case 'OTP_DELIVERY_FAILED':
+          return t('auth.errors.otpDeliveryFailed')
+        // Retrying right after a failed send: said plainly instead of the generic error.
+        case 'OTP_RESEND_TOO_SOON':
+          return t('auth.errors.otpResendTooSoon')
         default:
           return t('auth.errors.generic')
       }

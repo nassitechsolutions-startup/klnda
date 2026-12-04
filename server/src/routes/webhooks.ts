@@ -33,6 +33,8 @@ import { isPaymentEvent, KPAY_EVENT_HEADER, KPAY_SIGNATURE_HEADER, parseCallback
 
 export interface WebhookRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  /** SMS_ENABLED: when off, a failed WhatsApp delivery arms no SMS fallback (matrix.ts). */
+  smsEnabled?: boolean
   kpayWebhookSecret: string | undefined
   whatsappWebhookSecret: string | undefined
   /**
@@ -64,7 +66,7 @@ interface NotificationRow {
 }
 
 export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoutesOptions) {
-  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction } = opts
+  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction, smsEnabled = true } = opts
 
   // Keeps the body as received, for the signature. Re-serialising the parsed object would change
   // key order and whitespace and invalidate every signature. Scoped to this plugin, so the rest
@@ -282,7 +284,7 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
       notification.id,
     ])
 
-    const fallbackQueued = await armSmsFallback(db, notification)
+    const fallbackQueued = smsEnabled ? await armSmsFallback(db, notification) : false
     reply.code(200).send({ status: 'failed', fallbackQueued })
   })
 }

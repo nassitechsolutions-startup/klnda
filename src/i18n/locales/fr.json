@@ -230,7 +230,7 @@
       "title": "Demande envoyée.",
       "body": "{{service}} · {{when}}",
       "notice1": "Ce n'est pas encore un rendez-vous confirmé : le salon doit valider votre demande.",
-      "notice2": "Vous recevrez un SMS dès que le salon aura répondu — en général sous 2 heures ouvrées.",
+      "notice2": "Vous recevrez un message WhatsApp dès que le salon aura répondu — en général sous 2 heures ouvrées.",
       "reference": "Référence",
       "again": "Réserver à nouveau"
     },
@@ -268,13 +268,13 @@
       "profile": {
         "stepTag": "Étape 2 sur 3 · Votre numéro",
         "title": "Votre numéro, pour vos rappels.",
-        "sub": "Ajoutez votre numéro pour recevoir vos rappels de RDV par SMS et WhatsApp. C'est ce numéro que le salon voit en cas d'imprévu.",
+        "sub": "Ajoutez votre numéro WhatsApp pour recevoir vos rappels de RDV. C'est ce numéro que le salon voit en cas d'imprévu.",
         "submit": "Continuer"
       },
       "otp": {
         "stepTag": "Étape 3 sur 3 · Vérification",
         "title": "Vérifiez votre numéro.",
-        "sub": "Un code à 6 chiffres vient d'être envoyé par WhatsApp — par SMS si vous n'avez pas WhatsApp.",
+        "sub": "Un code à 6 chiffres vient d'être envoyé sur WhatsApp à ce numéro.",
         "submit": "Vérifier"
       }
     },
@@ -296,7 +296,7 @@
       "label": "Code de vérification",
       "sentTo": "Envoyé au",
       "change": "Modifier",
-      "channelHint": "Envoyé par WhatsApp — par SMS si vous n'avez pas WhatsApp.",
+      "channelHint": "Envoyé sur WhatsApp : ce numéro doit avoir WhatsApp.",
       "resend": "Renvoyer le code",
       "resendIn": "Renvoyer dans {{seconds}} s",
       "digitAria": "Chiffre"
@@ -336,6 +336,8 @@
       "serverPhoneTaken": "Ce numéro est déjà utilisé par un autre compte.",
       "accountSuspended": "Votre compte a été suspendu. Contactez le support pour en savoir plus.",
       "accountBanned": "Votre compte a été banni.",
+      "otpResendTooSoon": "Un code vient d'être demandé. Patientez une minute avant d'en demander un autre.",
+      "otpDeliveryFailed": "Impossible d'envoyer le code sur WhatsApp. Vérifiez que ce numéro a WhatsApp, puis réessayez dans une minute.",
       "otpRateLimited": "Trop de codes envoyés. Réessayez plus tard.",
       "sessionExpired": "Votre session a expiré. Veuillez recommencer.",
       "generic": "Une erreur est survenue. Réessayez.",
@@ -581,17 +583,17 @@
     "toasts": {
       "reschedule": {
         "title": "Demande de replanification envoyée.",
-        "body": "Le salon vous répond par SMS et WhatsApp, en général sous 2 heures ouvrées."
+        "body": "Le salon vous répond par WhatsApp, en général sous 2 heures ouvrées."
       },
       "cancel": { "title": "Rendez-vous annulé.", "body": "Le salon a été prévenu. Aucun frais ne vous sera facturé." },
-      "accept": { "title": "Rendez-vous confirmé.", "body": "Le salon est prévenu. La confirmation part par WhatsApp ou SMS." },
+      "accept": { "title": "Rendez-vous confirmé.", "body": "Le salon est prévenu. La confirmation part par WhatsApp." },
       "decline": { "title": "Créneau refusé.", "body": "Le rendez-vous est annulé et le créneau est libéré." }
     },
     "proposedOverline": "Nouveau créneau proposé",
     "acceptProposal": "Accepter ce créneau",
     "declineProposal": "Refuser ce créneau",
     "proposalNote": "Le créneau proposé est tenu jusqu'à votre réponse. Le refuser annule le rendez-vous.",
-    "pendingNotice": "Demande en attente de validation par l'entreprise. Vous recevrez un SMS et un message WhatsApp dès la réponse.",
+    "pendingNotice": "Demande en attente de validation par l'entreprise. Vous recevrez un message WhatsApp dès la réponse.",
     "proposalNotice": "Le salon propose un autre créneau. Acceptez-le ou refusez-le : votre réponse décide du rendez-vous.",
     "closedNoteRefuse": "Le salon n'a pas pu prendre ce créneau. Choisissez une autre date ou un autre salon.",
     "closedNoteOther": "Ce rendez-vous est clos. Vous pouvez réserver le même service à nouveau.",
@@ -837,7 +839,7 @@
         "cancel": "Annuler"
       },
       "toast": {
-        "relaunched": { "title": "Relance envoyée.", "body": "SMS + e-mail avec le lien de paiement Mobile Money." },
+        "relaunched": { "title": "Relance envoyée.", "body": "WhatsApp + e-mail avec le lien de paiement Mobile Money." },
         "cut": { "title": "Accès coupé.", "body": "L'espace pro est en lecture seule jusqu'au paiement." }
       }
     },
@@ -1085,7 +1087,7 @@
       "reasonLabel": "Motif du refus",
       "reasonPlaceholder": "Expliquez brièvement pourquoi ce créneau n'est pas possible.",
       "reasonRequired": "Le motif est obligatoire — il est envoyé au client.",
-      "reasonHint": "Le client reçoit ce message par SMS et WhatsApp.",
+      "reasonHint": "Le client reçoit ce message par WhatsApp.",
       "presets": ["Créneau déjà pris", "Coiffeuse en congé", "Service indisponible ce jour"],
       "cancel": "Annuler",
       "submit": "Refuser"
@@ -1107,9 +1109,9 @@
     },
     "errors": { "generic": "Une erreur est survenue. Réessayez." },
     "toasts": {
-      "confirm": { "title": "Demande confirmée.", "body": "Le client reçoit une confirmation par SMS et WhatsApp, avec l'adresse." },
+      "confirm": { "title": "Demande confirmée.", "body": "Le client reçoit une confirmation par WhatsApp, avec l'adresse." },
       "propose": { "title": "Nouvelle date proposée.", "body": "Le client a été notifié et doit accepter le créneau." },
-      "refuse": { "title": "Demande refusée.", "body": "Le motif a été envoyé au client par SMS et WhatsApp." }
+      "refuse": { "title": "Demande refusée.", "body": "Le motif a été envoyé au client par WhatsApp." }
     },
     "unauthorized": "Cette page est réservée aux comptes professionnels.",
     "services": {

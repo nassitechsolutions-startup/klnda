@@ -112,7 +112,7 @@ describe('POST /api/admin/subscriptions/:id/relance', () => {
       "SELECT channel, template_key FROM notifications WHERE business_id = $1 AND template_key = 'sub_past_due_reminder'",
       [businessId],
     )
-    expect(queued.rows.map((r) => r.channel).sort()).toEqual(['email', 'sms'])
+    expect(queued.rows.map((r) => r.channel).sort()).toEqual(['email', 'whatsapp'])
 
     // A reminder is not a moderation action and does not change what is owed.
     const sub = (await testDb().query<{ status: string }>('SELECT status FROM subscriptions WHERE id = $1', [subId])).rows[0]

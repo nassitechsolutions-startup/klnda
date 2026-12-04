@@ -104,11 +104,20 @@ describe('NOTIFICATION_MATRIX', () => {
   })
 
   // These have to arrive even if an inbox is never opened, because the consequence is losing
-  // access.
+  // access. §15 said SMS + e-mail; without an SMS sender (decision of 2026-12-04), WhatsApp + e-mail,
+  // with the SMS fallback wherever SMS is turned on.
   it.each(['sub_trial_ending', 'sub_payment_failed', 'sub_past_due_reminder', 'sub_access_cut'] as TemplateKey[])(
-    'routes %s by both SMS and e-mail',
+    'routes %s by WhatsApp and e-mail',
     (key) => {
-      expect(routeFor(key).channels).toEqual(['sms', 'email'])
+      expect(routeFor(key)).toMatchObject({ channels: ['whatsapp', 'email'], smsFallback: true })
+    },
+  )
+
+  // §15 point 6 said SMS + e-mail + in-app for business appointment news; same departure.
+  it.each(['appt_requested_business', 'appt_cancelled_business', 'appt_reschedule_requested'] as TemplateKey[])(
+    'routes %s by WhatsApp and e-mail, with an in-app badge',
+    (key) => {
+      expect(routeFor(key)).toMatchObject({ recipient: 'business', channels: ['whatsapp', 'email'], smsFallback: true, inApp: true })
     },
   )
 
@@ -134,7 +143,7 @@ describe('isTemplateKey', () => {
 
 describe('allowedChannels', () => {
   it('keeps everything when both preferences are on', () => {
-    expect(allowedChannels(routeFor('sub_trial_ending'), DEFAULT_PREFERENCES)).toEqual(['sms', 'email'])
+    expect(allowedChannels(routeFor('sub_trial_ending'), DEFAULT_PREFERENCES)).toEqual(['whatsapp', 'email'])
   })
 
   // §15 point 4: there is deliberately no separate WhatsApp setting, so sms_enabled governs the
@@ -147,7 +156,7 @@ describe('allowedChannels', () => {
   })
 
   it('drops e-mail when email is off', () => {
-    expect(allowedChannels(routeFor('sub_trial_ending'), { smsEnabled: true, emailEnabled: false })).toEqual(['sms'])
+    expect(allowedChannels(routeFor('sub_trial_ending'), { smsEnabled: true, emailEnabled: false })).toEqual(['whatsapp'])
     expect(allowedChannels(routeFor('kyc_approved'), { smsEnabled: true, emailEnabled: false })).toEqual([])
   })
 })

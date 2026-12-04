@@ -193,7 +193,7 @@ export async function notifyPaymentFailed(
   await safeEnqueue(db, logger, 'sub_payment_failed', {
     logicalKey: `payment:${paymentId}:failed`,
     recipientUserId: context.owner_user_id,
-    addresses: { sms: context.owner_phone, email: context.owner_email },
+    addresses: { whatsapp: context.owner_phone, sms: context.owner_phone, email: context.owner_email },
     locale: localeOf(context.owner_locale),
     businessId,
     payload: {

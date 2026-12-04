@@ -230,7 +230,7 @@
       "title": "Request sent.",
       "body": "{{service}} · {{when}}",
       "notice1": "This isn't a confirmed appointment yet — the business needs to approve your request.",
-      "notice2": "You'll get a text as soon as they reply — usually within 2 business hours.",
+      "notice2": "You'll get a WhatsApp message as soon as they reply — usually within 2 business hours.",
       "reference": "Reference",
       "again": "Book another"
     },
@@ -268,13 +268,13 @@
       "profile": {
         "stepTag": "Step 2 of 3 · Your number",
         "title": "Your number, for reminders.",
-        "sub": "Add your number to get appointment reminders by SMS and WhatsApp. This is the number the salon sees if anything changes.",
+        "sub": "Add your WhatsApp number to get appointment reminders. This is the number the salon sees if anything changes.",
         "submit": "Continue"
       },
       "otp": {
         "stepTag": "Step 3 of 3 · Verification",
         "title": "Verify your number.",
-        "sub": "A 6-digit code was just sent on WhatsApp — by SMS if you do not have WhatsApp.",
+        "sub": "A 6-digit code was just sent on WhatsApp to this number.",
         "submit": "Verify"
       }
     },
@@ -296,7 +296,7 @@
       "label": "Verification code",
       "sentTo": "Sent to",
       "change": "Change",
-      "channelHint": "Sent on WhatsApp — by SMS if you do not have WhatsApp.",
+      "channelHint": "Sent on WhatsApp: this number must have WhatsApp.",
       "resend": "Resend the code",
       "resendIn": "Resend in {{seconds}} s",
       "digitAria": "Digit"
@@ -336,6 +336,8 @@
       "serverPhoneTaken": "That number is already used by another account.",
       "accountSuspended": "Your account has been suspended. Contact support to learn more.",
       "accountBanned": "Your account has been banned.",
+      "otpResendTooSoon": "A code was just requested. Wait a minute before asking for another.",
+      "otpDeliveryFailed": "The code could not be sent on WhatsApp. Check that this number has WhatsApp, then try again in a minute.",
       "otpRateLimited": "Too many codes sent. Try again later.",
       "sessionExpired": "Your session has expired. Please start again.",
       "generic": "Something went wrong. Please try again.",
@@ -579,16 +581,16 @@
       "requested": "Requested on"
     },
     "toasts": {
-      "reschedule": { "title": "Reschedule request sent.", "body": "The salon replies by SMS and WhatsApp, usually within 2 working hours." },
+      "reschedule": { "title": "Reschedule request sent.", "body": "The salon replies on WhatsApp, usually within 2 working hours." },
       "cancel": { "title": "Booking cancelled.", "body": "The salon has been notified. You will not be charged." },
-      "accept": { "title": "Appointment confirmed.", "body": "The salon is notified. The confirmation goes out on WhatsApp or SMS." },
+      "accept": { "title": "Appointment confirmed.", "body": "The salon is notified. The confirmation goes out on WhatsApp." },
       "decline": { "title": "Time declined.", "body": "The appointment is cancelled and the slot is free again." }
     },
     "proposedOverline": "New time proposed",
     "acceptProposal": "Accept this time",
     "declineProposal": "Decline this time",
     "proposalNote": "The proposed slot is held until you reply. Declining cancels the appointment.",
-    "pendingNotice": "Waiting for the business to accept. You will get an SMS and a WhatsApp message as soon as they reply.",
+    "pendingNotice": "Waiting for the business to accept. You will get a WhatsApp message as soon as they reply.",
     "proposalNotice": "The salon proposes another time. Accept it or decline it: your answer settles the appointment.",
     "closedNoteRefuse": "The salon could not take this slot. Pick another time or another salon.",
     "closedNoteOther": "This appointment is closed. You can book the same service again.",
@@ -831,7 +833,7 @@
         "cancel": "Cancel"
       },
       "toast": {
-        "relaunched": { "title": "Reminder sent.", "body": "SMS + email with the Mobile Money payment link." },
+        "relaunched": { "title": "Reminder sent.", "body": "WhatsApp + email with the Mobile Money payment link." },
         "cut": { "title": "Access cut.", "body": "The pro workspace is read-only until payment." }
       }
     },
@@ -1070,7 +1072,7 @@
       "reasonLabel": "Reason for declining",
       "reasonPlaceholder": "Briefly explain why this slot isn't possible.",
       "reasonRequired": "A reason is required — it's sent to the client.",
-      "reasonHint": "The client receives this message by SMS and WhatsApp.",
+      "reasonHint": "The client receives this message on WhatsApp.",
       "presets": ["Slot already taken", "Stylist on leave", "Service unavailable that day"],
       "cancel": "Cancel",
       "submit": "Decline"
@@ -1092,9 +1094,9 @@
     },
     "errors": { "generic": "Something went wrong. Please try again." },
     "toasts": {
-      "confirm": { "title": "Request confirmed.", "body": "The client gets a confirmation by SMS and WhatsApp, with the address." },
+      "confirm": { "title": "Request confirmed.", "body": "The client gets a confirmation on WhatsApp, with the address." },
       "propose": { "title": "New time proposed.", "body": "The client has been notified and needs to accept the slot." },
-      "refuse": { "title": "Request declined.", "body": "The reason was sent to the client by SMS and WhatsApp." }
+      "refuse": { "title": "Request declined.", "body": "The reason was sent to the client on WhatsApp." }
     },
     "unauthorized": "This page is for business accounts only.",
     "services": {

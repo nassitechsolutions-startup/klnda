@@ -9,6 +9,15 @@
 > Les **SMS** ne sont pas concernés : MboaSMS n'a pas de templates, et leur texte est composé côté
 > serveur dans `server/src/lib/notifications/smsCopy.ts`.
 
+> **Mise à jour du 2026-12-04 : pas de SMS pour l'instant.** Le client a choisi WhatsApp et e-mail
+> uniquement, faute de nom d'expéditeur SMS (il faut un RCCM). Conséquence pour ce document : les
+> notifications **destinées aux entreprises** qui partaient par SMS partent maintenant **par WhatsApp
+> et par e-mail**. Il faut donc, pour chacune, un template **WhatsApp** en plus de l'e-mail :
+> `appt-requested-business`, `appt-cancelled-business`, `appt-reschedule-requested`,
+> `sub-trial-ending`, `sub-payment-failed`, `sub-past-due-reminder`, `sub-access-cut`.
+> Les textes ci-dessous servent aux deux canaux. Si Zindua exige un template distinct par canal pour
+> un même nom, dites-le : le serveur devra alors utiliser un nom différent par canal.
+
 ## Pourquoi c'est bloquant
 
 Un slug absent du dashboard fait répondre Zindua `TEMPLATE_NOT_FOUND`, que le client traite comme
@@ -59,12 +68,12 @@ formes — `template_key` côté serveur, `template-slug` côté Zindua.
 - `phone_otp` — l'OTP ne passe pas par la file : il part directement par `otpProvider`, qui utilise
   le template `otp-verification` déjà en place.
 - `gcal_sync_error` — dépend de la synchronisation Google Calendar, hors périmètre actuel.
-- `appt_cancelled_business` et `appt_reschedule_requested` — routés en **SMS uniquement** (§15),
-  donc aucun template Zindua.
+- (Les anciens « SMS uniquement » `appt_cancelled_business` et `appt_reschedule_requested` ont
+  désormais leurs templates : voir 8 bis et 8 ter.)
 
 ---
 
-# Les 19 templates à créer
+# Les 21 templates à créer
 
 ## Rendez-vous — WhatsApp (repli SMS automatique)
 
@@ -209,6 +218,36 @@ Nouvelle demande. L'entreprise a une décision à prendre : tout ce qu'il lui fa
 > Reference: {{publicRef}}
 > Confirm, suggest another slot or decline from your pro workspace.
 
+### 8 bis. `appt_cancelled_business` → slug Zindua : `appt-cancelled-business`
+WhatsApp + e-mail. Le client a annulé : l'entreprise doit savoir que le créneau est libre.
+
+**Variables** : `clientName`, `serviceName`, `slot`, `publicRef`
+
+**fr**
+> {{clientName}} a annulé son rendez-vous du {{slot}} ({{serviceName}}).
+> Référence : {{publicRef}}
+> Le créneau est de nouveau disponible à la réservation.
+
+**en**
+> {{clientName}} cancelled the appointment on {{slot}} ({{serviceName}}).
+> Reference: {{publicRef}}
+> The slot is open for booking again.
+
+### 8 ter. `appt_reschedule_requested` → slug Zindua : `appt-reschedule-requested`
+WhatsApp + e-mail. Le client demande à déplacer son rendez-vous.
+
+**Variables** : `clientName`, `serviceName`, `currentSlot`, `publicRef`
+
+**fr**
+> {{clientName}} souhaite déplacer son rendez-vous du {{currentSlot}} ({{serviceName}}).
+> Référence : {{publicRef}}
+> Proposez un nouveau créneau depuis votre espace pro.
+
+**en**
+> {{clientName}} would like to move the appointment on {{currentSlot}} ({{serviceName}}).
+> Reference: {{publicRef}}
+> Suggest a new slot from your pro workspace.
+
 ## KYC — e-mail à l'entreprise
 
 ### 9. `kyc_submitted` → slug Zindua : `kyc-submitted`
@@ -305,9 +344,9 @@ Bannissement : définitif.
 
 ## Abonnement — e-mail à l'entreprise
 
-> Quatre de ces notices partent aussi en SMS (`sub_trial_ending`, `sub_payment_failed`,
-> `sub_past_due_reminder`, `sub_access_cut`). Le texte SMS est déjà écrit côté serveur ; ces
-> templates ne concernent que la version e-mail.
+> Quatre de ces notices partent aussi **par WhatsApp** (`sub_trial_ending`, `sub_payment_failed`,
+> `sub_past_due_reminder`, `sub_access_cut`) : créez pour elles la version WhatsApp en plus de
+> l'e-mail, avec le même texte. (Elles partaient par SMS avant la décision du 2026-12-04.)
 
 ### 14. `sub_trial_ending` → slug Zindua : `sub-trial-ending`
 Rappel à J-3 puis J-1 de la fin d'essai.

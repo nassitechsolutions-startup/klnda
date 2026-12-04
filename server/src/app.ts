@@ -61,6 +61,8 @@ export interface BuildAppOptions {
    * and this is the control standing between a stranger's POST and a free subscription.
    */
   webhookSecrets?: { kpay?: string; zindua?: string }
+  /** SMS_ENABLED. Injectable so a test can turn SMS off. */
+  smsEnabled?: boolean
   /**
    * Reverse proxies trusted to append to X-Forwarded-For, defaulting to the environment.
    *
@@ -157,6 +159,7 @@ export function buildApp({
   imageStore = defaultImageStore(),
   kycDocumentStore = defaultKycDocumentStore(),
   webhookSecrets,
+  smsEnabled = env.messaging.smsEnabled,
   paymentGateway,
   trustedProxyHops = env.trustedProxyHops,
   originAuthSecret: originAuthSecretOption,
@@ -267,6 +270,7 @@ export function buildApp({
       kpayWebhookSecret: webhookSecrets?.kpay ?? env.kpay.webhookSecret,
       whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
       isProduction: env.isProduction,
+      smsEnabled,
     })
     scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
     scope.register(searchRoutes, { prefix: '/api/search', db })

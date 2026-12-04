@@ -41,7 +41,7 @@ const args: Record<Locale, Argument[]> = {
       title: 'Moins de no-shows',
       body: 'Rappels automatiques et confirmation obligatoire avant le créneau.',
       points: [
-        'Rappels WhatsApp, SMS et e-mail : la veille et 2h avant',
+        'Rappels WhatsApp et e-mail : la veille et 2h avant',
         'Confirmation en un clic côté client',
         'Annulation libérant le créneau',
       ],
@@ -69,7 +69,7 @@ const args: Record<Locale, Argument[]> = {
       title: 'Fewer no-shows',
       body: 'Automatic reminders and a required confirmation before the slot.',
       points: [
-        'WhatsApp, SMS and email reminders: day before and 2h ahead',
+        'WhatsApp and email reminders: day before and 2h ahead',
         'One-tap confirmation for clients',
         'Cancellations free the slot again',
       ],
@@ -87,14 +87,14 @@ const featuresMonthly: Record<Locale, string[]> = {
   fr: [
     'Réservations en ligne illimitées',
     'Agenda jour et semaine',
-    'Rappels WhatsApp, SMS et e-mail',
+    'Rappels WhatsApp et e-mail',
     'Page publique et lien de réservation',
     'Statistiques de remplissage',
   ],
   en: [
     'Unlimited online bookings',
     'Day and week agenda',
-    'WhatsApp, SMS and email reminders',
+    'WhatsApp and email reminders',
     'Public page and booking link',
     'Fill-rate statistics',
   ],

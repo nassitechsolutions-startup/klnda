@@ -1,5 +1,5 @@
 import { parseGoogleCalendarConfig, parseGoogleConfig, type GoogleCalendarConfig, type GoogleOAuthConfig } from './lib/google/config.js'
-import { resolveMessagingDelivery } from './lib/messagingDelivery.js'
+import { parseSmsEnabled, resolveMessagingDelivery } from './lib/messagingDelivery.js'
 import { parseOriginAuthSecret, parseTrustedProxyHops } from './lib/proxyTrust.js'
 import { parseBooleanFlag, parseSchedulerSecret } from './lib/scheduled/secret.js'
 import { parseStorageConfig, type StorageConfig } from './lib/storageConfig.js'
@@ -121,6 +121,7 @@ export const env = {
     mboaSmsApiKey: optional('MBOASMS_API_KEY'),
     mboaSmsBaseUrl: optional('MBOASMS_BASE_URL'),
     mboaSmsSenderId: optional('MBOASMS_SENDER_ID'),
+    smsEnabled: parseSmsEnabled(optional('SMS_ENABLED')),
     otpPrimaryChannel: otpPrimaryChannel(),
     timeoutMs: optionalNumber('MESSAGING_TIMEOUT_MS', 10_000),
     delivery: resolveMessagingDelivery(optional('MESSAGING_DELIVERY'), isProduction),

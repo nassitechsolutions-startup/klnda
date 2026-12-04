@@ -12,6 +12,7 @@ function config(overrides: Partial<TaskConfig> = {}): TaskConfig {
     storage: () => undefined,
     messaging: {
       delivery: 'live',
+      smsEnabled: true,
       zinduaApiKey: 'zk',
       zinduaBaseUrl: undefined,
       mboaSmsApiKey: 'mk',
@@ -64,6 +65,12 @@ describe('unavailableReason', () => {
     ],
   ] as const)('refuses %s when a setting is missing', (name, overrides, reason) => {
     expect(unavailableReason(name, config(overrides as Partial<TaskConfig>))).toMatch(reason)
+  })
+
+  // SMS off (decision of 2026-12-04): the queue runs on WhatsApp and e-mail, and needs no SMS key.
+  it('lets notifications run without an SMS key when SMS is turned off', () => {
+    const messaging = { ...config().messaging, smsEnabled: false, mboaSmsApiKey: undefined }
+    expect(unavailableReason('notifications', config({ messaging }))).toBeUndefined()
   })
 })
 

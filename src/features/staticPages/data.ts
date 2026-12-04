@@ -22,7 +22,7 @@ const faq: Record<Locale, FaqItem[]> = {
     {
       question: 'Comment annuler ou déplacer un rendez-vous ?',
       answer:
-        'Connectez-vous à votre compte klnda, ouvrez « Mes rendez-vous » et choisissez « Annuler » ou « Demander une replanification ». La connexion est obligatoire : les liens reçus par WhatsApp, SMS ou e-mail renvoient vers votre espace. Le créneau est libéré immédiatement et l’entreprise est notifiée. L’annulation en ligne reste possible jusqu’à 24h avant le rendez-vous ; en dessous, appelez l’entreprise.',
+        'Connectez-vous à votre compte klnda, ouvrez « Mes rendez-vous » et choisissez « Annuler » ou « Demander une replanification ». La connexion est obligatoire : les liens reçus par WhatsApp ou e-mail renvoient vers votre espace. Le créneau est libéré immédiatement et l’entreprise est notifiée. L’annulation en ligne reste possible jusqu’à 24h avant le rendez-vous ; en dessous, appelez l’entreprise.',
     },
     {
       question: 'Les créneaux affichés sont-ils réels ?',
@@ -58,7 +58,7 @@ const faq: Record<Locale, FaqItem[]> = {
     {
       question: 'How do I cancel or move an appointment?',
       answer:
-        'Log in to your klnda account, open "My appointments" and choose "Cancel" or "Request a new time". Logging in is required: the links sent by WhatsApp, SMS or email point to your account. The slot is freed straight away and the business is notified. Online cancellation stays open until 24h before the appointment; after that, call the business.',
+        'Log in to your klnda account, open "My appointments" and choose "Cancel" or "Request a new time". Logging in is required: the links sent by WhatsApp or email point to your account. The slot is freed straight away and the business is notified. Online cancellation stays open until 24h before the appointment; after that, call the business.',
     },
     {
       question: 'Are the slots shown real?',
@@ -323,7 +323,7 @@ const legal: Record<LegalPageKey, Record<Locale, LegalDoc>> = {
           title: 'Partage',
           paragraphs: [
             'Les informations nécessaires à la réalisation du rendez-vous sont transmises à l’entreprise concernée.',
-            'Des prestataires techniques interviennent pour l’hébergement, l’envoi des SMS et des messages WhatsApp et le traitement des paiements, sous contrat et pour ces seules finalités.',
+            'Des prestataires techniques interviennent pour l’hébergement, l’envoi des messages WhatsApp et des e-mails et le traitement des paiements, sous contrat et pour ces seules finalités.',
           ],
         },
         {
@@ -386,7 +386,7 @@ const legal: Record<LegalPageKey, Record<Locale, LegalDoc>> = {
           title: 'Sharing',
           paragraphs: [
             'Information needed to carry out the appointment is passed to the business concerned.',
-            'Technical providers handle hosting, SMS and WhatsApp delivery and payment processing, under contract and for those purposes only.',
+            'Technical providers handle hosting, WhatsApp and email delivery and payment processing, under contract and for those purposes only.',
           ],
         },
         {

@@ -56,7 +56,15 @@ export interface TaskConfig {
   storage: () => StorageConfig | undefined
   messaging: Pick<
     typeof env.messaging,
-    'delivery' | 'zinduaApiKey' | 'zinduaBaseUrl' | 'mboaSmsApiKey' | 'mboaSmsBaseUrl' | 'mboaSmsSenderId' | 'timeoutMs' | 'zinduaPasswordResetTemplate'
+    | 'delivery'
+    | 'zinduaApiKey'
+    | 'zinduaBaseUrl'
+    | 'smsEnabled'
+    | 'mboaSmsApiKey'
+    | 'mboaSmsBaseUrl'
+    | 'mboaSmsSenderId'
+    | 'timeoutMs'
+    | 'zinduaPasswordResetTemplate'
   >
   kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl'>
   calendar: (db: Queryable, logger: TaskLogger) => CalendarFeature | undefined
@@ -84,8 +92,9 @@ export function unavailableReason(name: TaskName, config: TaskConfig): string | 
       if (config.messaging.delivery === 'console') {
         return 'MESSAGING_DELIVERY is "console", so draining the queue would mark every notification sent while delivering nothing.'
       }
-      if (!config.messaging.zinduaApiKey || !config.messaging.mboaSmsApiKey) {
-        return 'ZINDUA_API_KEY and MBOASMS_API_KEY are both required: the SMS fallback of §15 has no transport without them.'
+      if (!config.messaging.zinduaApiKey) return 'ZINDUA_API_KEY is required: WhatsApp and e-mail have no transport without it.'
+      if (config.messaging.smsEnabled && !config.messaging.mboaSmsApiKey) {
+        return 'MBOASMS_API_KEY is required while SMS_ENABLED is on: the SMS fallback has no transport without it.'
       }
       return undefined
     case 'payments':
@@ -119,12 +128,15 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
       ensureAvailable('notifications')
       const { messaging } = config
       const zindua = new ZinduaClient({ apiKey: messaging.zinduaApiKey!, baseUrl: messaging.zinduaBaseUrl, timeoutMs: messaging.timeoutMs })
-      const sms = new MboaSmsClient({
-        apiKey: messaging.mboaSmsApiKey!,
-        baseUrl: messaging.mboaSmsBaseUrl,
-        senderId: messaging.mboaSmsSenderId,
-        timeoutMs: messaging.timeoutMs,
-      })
+      // No SMS client at all when SMS is off: the worker then sends none and falls back to none.
+      const sms = messaging.smsEnabled
+        ? new MboaSmsClient({
+            apiKey: messaging.mboaSmsApiKey!,
+            baseUrl: messaging.mboaSmsBaseUrl,
+            senderId: messaging.mboaSmsSenderId,
+            timeoutMs: messaging.timeoutMs,
+          })
+        : undefined
       const email = new ZinduaEmailProvider({ zindua, passwordResetTemplate: messaging.zinduaPasswordResetTemplate })
       return { ...(await drainQueue({ db, zindua, sms, email, logger, signal })) }
     },

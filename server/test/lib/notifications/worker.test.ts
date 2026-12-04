@@ -163,6 +163,26 @@ describe('drainQueue — the SMS fallback of §15', () => {
     fallbackEligible: true,
   })
 
+  // SMS off (SMS_ENABLED=false, decision of 2026-12-04): no SMS client, so no fallback is queued.
+  it('queues no SMS fallback when SMS is turned off', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], { zinduaError: fallbackEligible })
+
+    const result = await drainQueue({ ...deps, sms: undefined })
+
+    expect(result).toMatchObject({ sent: 0, failed: 1, fellBackToSms: 0 })
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(0)
+  })
+
+  // A row queued while SMS was on, drained after: recorded as failed, nothing sent.
+  it('fails an SMS row without sending it when SMS is turned off', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ channel: 'sms', idempotency_key: 'appt:a1:reminder_h2:sms' })])
+
+    const result = await drainQueue({ ...deps, sms: undefined })
+
+    expect(result).toMatchObject({ sent: 0, failed: 1 })
+    expect(recorded.smsSends).toHaveLength(0)
+  })
+
   it('marks the WhatsApp row failed and queues the SMS counterpart', async () => {
     const { deps, recorded } = buildDeps([aNotification()], { zinduaError: fallbackEligible })
 

@@ -130,6 +130,7 @@ export function buildTestApp({
   googleSignIn = null,
   calendarFeature = null,
   scheduledTasks = null,
+  smsEnabled = true,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -142,6 +143,8 @@ export function buildTestApp({
   calendarFeature?: CalendarFeature | null
   /** POST /internal/tasks/:name with fake tasks; off unless a test asks, whatever the machine's .env says. */
   scheduledTasks?: BuildAppOptions['scheduledTasks']
+  /** SMS_ENABLED: on unless a test turns it off, whatever the machine's .env says. */
+  smsEnabled?: boolean
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -158,6 +161,7 @@ export function buildTestApp({
     googleSignIn,
     calendarFeature,
     scheduledTasks,
+    smsEnabled,
   })
   return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }

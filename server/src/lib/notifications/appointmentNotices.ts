@@ -135,7 +135,7 @@ export async function notifyAppointmentRequested(db: Queryable, appointmentId: s
   await safeEnqueue(db, logger, 'appt_requested_business', {
     logicalKey: `appt:${appointmentId}:requested_business`,
     recipientUserId: context.owner_user_id,
-    addresses: { sms: context.owner_phone, email: context.owner_email },
+    addresses: { whatsapp: context.owner_phone, sms: context.owner_phone, email: context.owner_email },
     locale: businessLocale,
     appointmentId,
     businessId: context.business_id,
@@ -253,7 +253,7 @@ export async function notifyAppointmentCancelledByClient(db: Queryable, appointm
   await safeEnqueue(db, logger, 'appt_cancelled_business', {
     logicalKey: `appt:${appointmentId}:cancelled_business`,
     recipientUserId: context.owner_user_id,
-    addresses: { sms: context.owner_phone },
+    addresses: { whatsapp: context.owner_phone, sms: context.owner_phone, email: context.owner_email },
     locale,
     appointmentId,
     businessId: context.business_id,
@@ -284,7 +284,7 @@ export async function notifyAppointmentRescheduleRequested(db: Queryable, appoin
   await safeEnqueue(db, logger, 'appt_reschedule_requested', {
     logicalKey: `appt:${appointmentId}:reschedule_requested`,
     recipientUserId: context.owner_user_id,
-    addresses: { sms: context.owner_phone },
+    addresses: { whatsapp: context.owner_phone, sms: context.owner_phone, email: context.owner_email },
     locale,
     appointmentId,
     businessId: context.business_id,

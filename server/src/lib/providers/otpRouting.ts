@@ -92,6 +92,37 @@ export class WhatsAppFirstOtpProvider implements OtpProvider {
   }
 }
 
+export interface WhatsAppOnlyOtpProviderOptions {
+  zindua: ZinduaClient
+  whatsappTemplate: string
+  ttlMinutes: number
+}
+
+/**
+ * WhatsApp with no fallback, for SMS_ENABLED=false (lib/notifications/matrix.ts): a number without
+ * WhatsApp cannot receive the code, and the caller is told so rather than offered a weaker check.
+ * The provider's error propagates; routes/auth.ts turns it into OTP_DELIVERY_FAILED.
+ */
+export class WhatsAppOnlyOtpProvider implements OtpProvider {
+  private readonly options: WhatsAppOnlyOtpProviderOptions
+
+  constructor(options: WhatsAppOnlyOtpProviderOptions) {
+    this.options = options
+  }
+
+  async sendCode(request: OtpSendRequest): Promise<OtpSendResult> {
+    const { zindua, whatsappTemplate, ttlMinutes } = this.options
+    await zindua.send({
+      to: request.phoneE164,
+      channel: 'whatsapp',
+      template: whatsappTemplate,
+      locale: request.locale,
+      variables: { code: request.code, ttlMinutes: String(ttlMinutes) },
+    })
+    return { channel: 'whatsapp' }
+  }
+}
+
 export interface SmsOnlyOtpProviderOptions {
   sms: MboaSmsClient
   ttlMinutes: number

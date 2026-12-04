@@ -180,7 +180,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
               </div>
               <div>
                 <div className="text-body-sm font-semibold text-ink-strong">{t('landing.toastTitle')}</div>
-                <div className="font-mono text-caption text-ink-muted">SMS · 14:32</div>
+                <div className="font-mono text-caption text-ink-muted">WhatsApp · 14:32</div>
               </div>
             </div>
           </div>

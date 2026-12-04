@@ -507,6 +507,23 @@ describe('POST /api/webhooks/whatsapp (§15)', () => {
     expect(row.status).toBe('sent')
   })
 
+  // SMS off (decision of 2026-12-04): the callback records the failure and arms nothing.
+  it('arms no SMS fallback when SMS is turned off', async () => {
+    const { app } = buildTestApp({ smsEnabled: false })
+    const { notificationId, providerRef } = await aSentWhatsAppMessage()
+
+    const response = await signedZindua(app, {
+      event: 'email.failed',
+      data: { channel: 'whatsapp', messageId: providerRef, reason: 'no whatsapp account' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'failed', fallbackQueued: false })
+    expect((await notificationRow(notificationId)).status).toBe('failed')
+    const fallback = await testDb().query('SELECT 1 FROM notifications WHERE fallback_of = $1', [notificationId])
+    expect(fallback.rows).toHaveLength(0)
+  })
+
   // §15: a failed status is one of the four triggers that arm the SMS fallback.
   it('arms the SMS fallback on a failed delivery', async () => {
     const { app } = buildTestApp()

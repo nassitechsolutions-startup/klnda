@@ -19,3 +19,16 @@ export function resolveMessagingDelivery(raw: string | undefined, isProduction: 
   }
   return value
 }
+
+/**
+ * SMS_ENABLED: whether SMS is sent at all. Unset means on (the spec's behaviour); "false" turns it
+ * off, as in production until an SMS sender ID is approved (lib/notifications/matrix.ts): WhatsApp
+ * and e-mail then carry everything, with no SMS fallback, and MBOASMS_API_KEY is not required.
+ */
+export function parseSmsEnabled(raw: string | undefined): boolean {
+  const value = raw?.trim()
+  if (!value) return true
+  if (value === 'true') return true
+  if (value === 'false') return false
+  throw new Error(`SMS_ENABLED must be "true" or "false", got ${value}`)
+}

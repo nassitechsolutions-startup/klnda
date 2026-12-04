@@ -226,7 +226,7 @@ export async function queueTrialEndingWarnings(db: Queryable, now = new Date()):
       logicalKey: trialWarningLogicalKey(subscription.id, daysBefore),
       recipientUserId: subscription.owner_user_id,
       addresses: {
-        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        ...(subscription.owner_phone ? { whatsapp: subscription.owner_phone, sms: subscription.owner_phone } : {}),
         email: subscription.owner_email,
       },
       locale: subscription.locale === 'en' ? 'en' : 'fr',
@@ -302,7 +302,7 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
       logicalKey: `sub:${subscription.id}:access_cut`,
       recipientUserId: subscription.owner_user_id,
       addresses: {
-        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        ...(subscription.owner_phone ? { whatsapp: subscription.owner_phone, sms: subscription.owner_phone } : {}),
         email: subscription.owner_email,
       },
       locale: subscription.locale === 'en' ? 'en' : 'fr',
@@ -410,7 +410,7 @@ export async function markOverdueSubscriptionsUnpaid(db: Queryable, now = new Da
       logicalKey: `sub:${subscription.id}:past_due:${subscription.period_end.toISOString().slice(0, 10)}`,
       recipientUserId: subscription.owner_user_id,
       addresses: {
-        ...(subscription.owner_phone ? { sms: subscription.owner_phone } : {}),
+        ...(subscription.owner_phone ? { whatsapp: subscription.owner_phone, sms: subscription.owner_phone } : {}),
         email: subscription.owner_email,
       },
       locale: subscription.locale === 'en' ? 'en' : 'fr',
