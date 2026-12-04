@@ -11,16 +11,18 @@
 // password), so NO_DATA_COLLECTION turns each one off; and scrubEvent removes them again before
 // sending, so a field a future SDK version adds cannot quietly start sending data.
 import * as Sentry from '@sentry/node'
+import { isServerFault } from './errorStatus.js'
 
 type SentryEvent = Sentry.ErrorEvent
 type SentryBreadcrumb = Sentry.Breadcrumb
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
-const LONG_DIGITS = /\d{6,}/g
+// Six digits or more, also when grouped by spaces, dots or hyphens: "+237 655 00 10 01", codes.
+const DIGIT_RUNS = /\+?\d(?:[\s.-]?\d){5,}/g
 
 /** Masks e-mail addresses and digit runs (phone numbers, codes) in free text. */
 export function maskContactDetails(text: string): string {
-  return text.replace(EMAIL, '<email>').replace(LONG_DIGITS, '<digits>')
+  return text.replace(EMAIL, '<email>').replace(DIGIT_RUNS, '<digits>')
 }
 
 /** A URL without its query string or fragment: a reset or verification token travels there. */
@@ -41,6 +43,9 @@ export const NO_DATA_COLLECTION = {
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
+  // No source code around stack frames either: snippets of the code would reach the client's Sentry
+  // before the code itself is delivered, and a line can hold a literal value.
+  frameContextLines: 0,
 } satisfies NonNullable<Sentry.NodeOptions['dataCollection']>
 
 /** What is kept of an event before it is sent. Exported for its tests. */
@@ -65,17 +70,27 @@ export function scrubEvent(event: SentryEvent): SentryEvent {
   return event
 }
 
+/** Keys under which the SDK files a request's query string and fragment apart from its URL. */
+const QUERY_KEYS = ['url.query', 'url.fragment', 'http.query', 'http.fragment']
+
 /** Console breadcrumbs are dropped (they repeat log lines); URLs lose their query strings. */
 export function scrubBreadcrumb(breadcrumb: SentryBreadcrumb): SentryBreadcrumb | null {
   if (breadcrumb.category === 'console') return null
-  const url = breadcrumb.data?.url
-  if (typeof url === 'string') breadcrumb.data = { ...breadcrumb.data, url: withoutQuery(url) }
+  if (breadcrumb.data) {
+    const data = { ...breadcrumb.data }
+    for (const key of QUERY_KEYS) delete data[key]
+    if (typeof data.url === 'string') data.url = withoutQuery(data.url)
+    breadcrumb.data = data
+  }
   if (breadcrumb.message) breadcrumb.message = maskContactDetails(withoutQuery(breadcrumb.message))
   return breadcrumb
 }
 
-/** Starts Sentry when a DSN is configured. Returns whether it did. */
-export function initSentry(env: NodeJS.ProcessEnv = process.env): boolean {
+/**
+ * Starts Sentry when a DSN is configured. Returns whether it did. `transport` is for tests only: it
+ * replaces the network so a test can read exactly what would leave.
+ */
+export function initSentry(env: NodeJS.ProcessEnv = process.env, transport?: Sentry.NodeOptions['transport']): boolean {
   const dsn = env.SENTRY_DSN?.trim()
   if (!dsn) return false
   Sentry.init({
@@ -83,10 +98,19 @@ export function initSentry(env: NodeJS.ProcessEnv = process.env): boolean {
     environment: env.NODE_ENV === 'production' ? 'production' : 'development',
     release: env.SENTRY_RELEASE?.trim() || undefined,
     dataCollection: NO_DATA_COLLECTION,
-    // Errors only: no performance tracing, no profiling, no logs (those stay in Cloud Logging).
-    tracesSampleRate: 0,
+    // Errors only: no tracing, no profiling, no logs (those stay in Cloud Logging). tracesSampleRate is
+    // left unset on purpose: even 0 counts as "tracing on" for the SDK. And no trace headers on
+    // outgoing calls: by default they go to every host, telling KPay, Zindua or Google our release.
+    tracePropagationTargets: [],
+    // Only what the API answers 5xx (lib/errorStatus.ts): a refused request is the API working, and
+    // reporting every malformed body would let anyone flood the error quota and bury real failures.
+    integrations: (defaults) => [
+      ...defaults.filter((integration) => integration.name !== 'Fastify'),
+      Sentry.fastifyIntegration({ shouldHandleError: (error) => isServerFault(error) }),
+    ],
     beforeSend: (event) => scrubEvent(event),
     beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
+    ...(transport ? { transport } : {}),
   })
   return true
 }

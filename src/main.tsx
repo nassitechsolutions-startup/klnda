@@ -11,10 +11,18 @@ import { ThemeProvider } from './providers/ThemeProvider.tsx'
 
 startErrorReporting()
 
-// React's own error hooks: an error a component throws reaches Sentry with its stack.
+// React's own error hooks: an error a component throws reaches Sentry with its stack. Passing them
+// replaces React's default of logging to the console, so they log it too: without that, a crash in
+// development (no DSN) would leave a blank page and nothing to read.
 createRoot(document.getElementById('root')!, {
-  onUncaughtError: (error) => reportError(error),
-  onCaughtError: (error) => reportError(error),
+  onUncaughtError: (error, info) => {
+    console.error(error, info.componentStack)
+    reportError(error)
+  },
+  onCaughtError: (error, info) => {
+    console.error(error, info.componentStack)
+    reportError(error)
+  },
 }).render(
   <StrictMode>
     <ThemeProvider>

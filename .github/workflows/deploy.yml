@@ -96,7 +96,8 @@ jobs:
       # stay as configured on the service.
       - name: Deploy the API to Cloud Run
         run: |
-          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet \n            --update-env-vars "SENTRY_DSN=${SENTRY_DSN_API},SENTRY_RELEASE=$(git rev-parse --short=7 HEAD)"
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet \
+            --update-env-vars "SENTRY_DSN=${SENTRY_DSN_API},SENTRY_RELEASE=$(git rev-parse --short=7 HEAD)"
 
       - name: Build the website
         env:

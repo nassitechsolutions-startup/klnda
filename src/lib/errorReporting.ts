@@ -1,8 +1,9 @@
 // Error reporting to Sentry for the website (organisation `klnda`, project `klnda-web`, EU storage).
 //
-// Off unless the build sets VITE_SENTRY_DSN. Loaded only after the page has finished loading: the
-// SDK is tens of kilobytes the first screen does not need. An error raised before then is queued
-// (up to a few) and sent once it is up.
+// Off unless the build sets VITE_SENTRY_DSN. The client (sentryClient.ts) is loaded only after the
+// page has finished loading: the first screen does not need it. Until then, errors are queued (up to
+// MAX_QUEUED) and sent once it is up: React's own (reportError) and uncaught errors and promise
+// rejections, which listeners installed at start-up catch.
 //
 // What is sent is cut down to the error, its stack and the page path, the same rules as the API's
 // (server/src/lib/sentry.ts): SDK 11 collects cookies, headers, query strings, user details and
@@ -13,11 +14,14 @@ import type { BrowserOptions, Breadcrumb, ErrorEvent } from '@sentry/browser'
 type SentryModule = typeof import('./sentryClient')
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
-const LONG_DIGITS = /\d{6,}/g
+// Six digits or more, also when grouped by spaces, dots or hyphens: "+237 655 00 10 01", codes.
+const DIGIT_RUNS = /\+?\d(?:[\s.-]?\d){5,}/g
 const MAX_QUEUED = 10
+/** Keys under which the SDK files a request's query string and fragment apart from its URL. */
+const QUERY_KEYS = ['url.query', 'url.fragment', 'http.query', 'http.fragment']
 
 export function maskContactDetails(text: string): string {
-  return text.replace(EMAIL, '<email>').replace(LONG_DIGITS, '<digits>')
+  return text.replace(EMAIL, '<email>').replace(DIGIT_RUNS, '<digits>')
 }
 
 export function withoutQuery(url: string): string {
@@ -36,6 +40,9 @@ export const NO_DATA_COLLECTION = {
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
+  // No source code around stack frames either: snippets of the code would reach the client's Sentry
+  // before the code itself is delivered, and a line can hold a literal value.
+  frameContextLines: 0,
 } satisfies NonNullable<BrowserOptions['dataCollection']>
 
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
@@ -54,18 +61,21 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
 }
 
 /**
- * Console breadcrumbs are dropped; clicks keep their element path but not its text (which can be
- * a name or a phone number); navigation and request URLs lose their query strings.
+ * Console breadcrumbs are dropped; clicks keep their element path but not the quoted values in it
+ * (an aria-label can be a name), and anything left that looks like contact details is masked;
+ * navigation and request URLs lose their query strings.
  */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   if (breadcrumb.category === 'console') return null
   if (breadcrumb.data) {
     const data = { ...breadcrumb.data }
+    for (const key of QUERY_KEYS) delete data[key]
     for (const key of ['url', 'from', 'to']) if (typeof data[key] === 'string') data[key] = withoutQuery(data[key] as string)
     breadcrumb.data = data
   }
   if (breadcrumb.message) {
-    breadcrumb.message = breadcrumb.category?.startsWith('ui.') ? breadcrumb.message.replace(/"[^"]*"/g, '""') : maskContactDetails(withoutQuery(breadcrumb.message))
+    const message = breadcrumb.category?.startsWith('ui.') ? breadcrumb.message.replace(/"[^"]*"/g, '""') : withoutQuery(breadcrumb.message)
+    breadcrumb.message = maskContactDetails(message)
   }
   return breadcrumb
 }
@@ -73,17 +83,28 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
 let sentry: SentryModule | undefined
 const queued: unknown[] = []
 
+function enqueue(error: unknown): void {
+  if (queued.length < MAX_QUEUED) queued.push(error)
+}
+
 /** Reports an error, now if Sentry is up, or once it is. A no-op without a DSN. */
 export function reportError(error: unknown): void {
   if (!import.meta.env.VITE_SENTRY_DSN) return
   if (sentry) sentry.captureException(error)
-  else if (queued.length < MAX_QUEUED) queued.push(error)
+  else enqueue(error)
 }
 
 /** Loads and starts Sentry once the page has loaded. Call once, from main.tsx. */
 export function startErrorReporting(): void {
   const dsn = import.meta.env.VITE_SENTRY_DSN
   if (!dsn || typeof window === 'undefined') return
+
+  // Until the client is up, nothing else is listening for these: hold them for it.
+  const onError = (event: globalThis.ErrorEvent) => enqueue(event.error ?? event.message)
+  const onRejection = (event: PromiseRejectionEvent) => enqueue(event.reason)
+  window.addEventListener('error', onError)
+  window.addEventListener('unhandledrejection', onRejection)
+
   const load = () => {
     import('./sentryClient')
       .then((module) => {
@@ -93,9 +114,13 @@ export function startErrorReporting(): void {
           environment: import.meta.env.MODE,
           release: import.meta.env.VITE_RELEASE || undefined,
           dataCollection: NO_DATA_COLLECTION,
+          tracePropagationTargets: [],
           beforeSend: (event: ErrorEvent) => scrubEvent(event),
           beforeBreadcrumb: (breadcrumb: Breadcrumb) => scrubBreadcrumb(breadcrumb),
         })
+        // The client's own global handlers take over from here.
+        window.removeEventListener('error', onError)
+        window.removeEventListener('unhandledrejection', onRejection)
         sentry = module
         for (const error of queued.splice(0)) module.captureException(error)
       })

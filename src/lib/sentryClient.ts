@@ -16,7 +16,10 @@ import {
   type BrowserOptions,
 } from '@sentry/browser'
 
-export type StartOptions = Pick<BrowserOptions, 'dsn' | 'environment' | 'release' | 'dataCollection' | 'beforeSend' | 'beforeBreadcrumb'>
+export type StartOptions = Pick<
+  BrowserOptions,
+  'dsn' | 'environment' | 'release' | 'dataCollection' | 'tracePropagationTargets' | 'beforeSend' | 'beforeBreadcrumb'
+>
 
 export function startClient(options: StartOptions): void {
   const client = new BrowserClient({

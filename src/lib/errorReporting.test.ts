@@ -50,3 +50,15 @@ describe('helpers', () => {
     expect(maskContactDetails('code 123456 for a@b.cm')).toBe('code <digits> for <email>')
   })
 })
+
+describe('scrubbing, review follow-ups', () => {
+  it('masks phone numbers written with spaces, and contact details in clicked elements', () => {
+    expect(maskContactDetails('call +237 655 00 10 01 now')).toBe('call <digits> now')
+    expect(scrubBreadcrumb({ category: 'ui.click', message: 'a#call-237655001001' })?.message).toBe('a#call-<digits>')
+  })
+
+  it('drops the query and fragment the SDK files apart from the URL', () => {
+    const crumb = scrubBreadcrumb({ category: 'fetch', data: { url: '/x?t=1', 'url.query': 't=1', 'http.query': 't=1', 'url.fragment': 'f' } })
+    expect(crumb?.data).toEqual({ url: '/x' })
+  })
+})

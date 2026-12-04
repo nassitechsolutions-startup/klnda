@@ -58,6 +58,7 @@ describe('NO_DATA_COLLECTION', () => {
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,
+      frameContextLines: 0,
     })
   })
 })
