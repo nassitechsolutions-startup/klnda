@@ -223,7 +223,14 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
       // failing number cannot be used to hammer the provider. Logged with the provider's status
       // and the verification id, never the number or the code.
       if (!(err instanceof MessagingError)) throw err
+      // The row of a code that never left is closed at once: verify-code checks the newest open
+      // row, so leaving it open would turn a code the person already received into "incorrect".
+      // created_at and resend_after stay, so the attempt still counts against the lock and the cap.
+      await db.query('UPDATE phone_verification_codes SET consumed_at = now() WHERE id = $1', [verificationId])
       request.log.warn({ verificationId, channel: err.channel, status: err.status }, 'phone code could not be delivered')
+      // Only a WhatsApp failure is "this number may have no WhatsApp". An SMS failure (SMS on, the
+      // fallback failing too) is an outage, answered and reported as one.
+      if (err.channel !== 'whatsapp') throw err
       throw Errors.otpDeliveryFailed()
     }
     if (channel !== 'whatsapp') {

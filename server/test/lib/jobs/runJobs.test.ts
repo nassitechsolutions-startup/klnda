@@ -193,12 +193,12 @@ describe('trial jobs (§10.2)', () => {
     ).rows
   }
 
-  it.each([3, 1])('warns %i days before the trial ends, by SMS and e-mail', async (days) => {
+  it.each([3, 1])('warns %i days before the trial ends, by WhatsApp and e-mail', async (days) => {
     const trial = await aTrial(days)
 
     await queueTrialEndingWarnings(testDb())
 
-    expect((await warningsFor(trial.businessId)).map((n) => n.channel).sort()).toEqual(['email', 'sms'])
+    expect((await warningsFor(trial.businessId)).map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
   })
 
   it.each([5, 2])('warns nothing %i days before the end', async (days) => {
@@ -287,7 +287,7 @@ describe('cutUnpaidSubscriptions (§10.5)', () => {
       "SELECT channel FROM notifications WHERE business_id = $1 AND template_key = 'sub_access_cut'",
       [subscription.businessId],
     )
-    expect(notified.rows.map((n) => n.channel).sort()).toEqual(['email', 'sms'])
+    expect(notified.rows.map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
   })
 
   it('leaves a subscription unpaid for less than seven days', async () => {

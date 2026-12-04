@@ -230,7 +230,7 @@
       "title": "Request sent.",
       "body": "{{service}} · {{when}}",
       "notice1": "This isn't a confirmed appointment yet — the business needs to approve your request.",
-      "notice2": "You'll get a text as soon as they reply — usually within 2 business hours.",
+      "notice2": "You'll get a WhatsApp message as soon as they reply — usually within 2 business hours.",
       "reference": "Reference",
       "again": "Book another"
     },
@@ -338,7 +338,7 @@
       "accountBanned": "Your account has been banned.",
       "otpResendTooSoon": "A code was just requested. Wait a minute before asking for another.",
       "otpDeliveryFailed": "The code could not be sent on WhatsApp. Check that this number has WhatsApp, then try again in a minute.",
-        "otpRateLimited": "Too many codes sent. Try again later.",
+      "otpRateLimited": "Too many codes sent. Try again later.",
       "sessionExpired": "Your session has expired. Please start again.",
       "generic": "Something went wrong. Please try again.",
       "googleUnavailable": "Signing in with Google isn't available yet.",

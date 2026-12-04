@@ -298,10 +298,31 @@ describe('POST /api/auth/phone/send-code when the code cannot be delivered', () 
     const first = await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
     const again = await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
 
-    expect(first.statusCode).toBe(502)
+    expect(first.statusCode).toBe(422)
     expect(first.json()).toEqual({ error: { code: 'OTP_DELIVERY_FAILED' } })
     // The failed attempt still counts: a failing number cannot hammer the provider.
     expect(again.statusCode).toBe(429)
+  })
+
+  // The review's finding: the never-sent code's row shadowed the one already received, so a
+  // correct code was refused after a failed resend.
+  it('keeps the code already received valid when a resend fails', async () => {
+    const { app, otpProvider } = buildTestApp()
+    const signup = await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email: uniqueEmail() } })
+    const cookie = sessionCookieHeader(signup)
+    await app.inject({ method: 'POST', url: '/api/auth/complete-profile', headers: { cookie }, payload: { countryCode: '+237', phone: '655001078' } })
+    expect((await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })).statusCode).toBe(200)
+    const received = otpProvider.lastCode()
+    // Past the resend lock, then a resend whose delivery fails.
+    await testDb().query("UPDATE phone_verification_codes SET resend_after = now() - interval '1 second' WHERE phone_e164 = '+237655001078'")
+    otpProvider.sendCode = async () => {
+      throw new MessagingError('Zindua rejected a whatsapp send with HTTP 503', { channel: 'whatsapp', status: 503, fallbackEligible: true })
+    }
+    expect((await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })).statusCode).toBe(422)
+
+    const verify = await app.inject({ method: 'POST', url: '/api/auth/phone/verify-code', headers: { cookie }, payload: { code: received } })
+
+    expect(verify.statusCode).toBe(200)
   })
 })
 

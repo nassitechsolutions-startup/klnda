@@ -182,7 +182,7 @@ describe('AuthPage', () => {
       mockApi({
         '/api/auth/login': () => jsonResponse(200, { nextStep: 'complete-profile' }),
         '/api/auth/complete-profile': () => jsonResponse(200, { nextStep: 'otp' }),
-        '/api/auth/phone/send-code': () => jsonResponse(502, { error: { code: 'OTP_DELIVERY_FAILED' } }),
+        '/api/auth/phone/send-code': () => jsonResponse(422, { error: { code: 'OTP_DELIVERY_FAILED' } }),
       }),
     )
     renderAuthPage()

@@ -223,7 +223,13 @@ async function handleFailure(
 
   const route = routeFor(notification.template_key)
   const preferences = await loadPreferences(db, notification.recipient_user_id)
-  if (!deps.sms || !fallbackAllowed(route, preferences)) return { fellBack: false }
+  if (!deps.sms) {
+    // SMS off: the failure would have fallen back; say so, or the log shows nothing for a message
+    // nobody received.
+    logger?.warn({ id: notification.id, providerCode: messagingError.providerCode }, 'WhatsApp failed and SMS is off: no fallback')
+    return { fellBack: false }
+  }
+  if (!fallbackAllowed(route, preferences)) return { fellBack: false }
 
   const fallbackId = await enqueueFallback(
     db,

@@ -338,7 +338,7 @@
       "accountBanned": "Votre compte a été banni.",
       "otpResendTooSoon": "Un code vient d'être demandé. Patientez une minute avant d'en demander un autre.",
       "otpDeliveryFailed": "Impossible d'envoyer le code sur WhatsApp. Vérifiez que ce numéro a WhatsApp, puis réessayez dans une minute.",
-        "otpRateLimited": "Trop de codes envoyés. Réessayez plus tard.",
+      "otpRateLimited": "Trop de codes envoyés. Réessayez plus tard.",
       "sessionExpired": "Votre session a expiré. Veuillez recommencer.",
       "generic": "Une erreur est survenue. Réessayez.",
       "googleUnavailable": "La connexion avec Google n'est pas encore disponible.",

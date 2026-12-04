@@ -76,8 +76,8 @@ describe('enqueue', () => {
       locale: 'fr',
     })
 
-    expect(queued.map((n) => n.channel).sort()).toEqual(['email', 'sms'])
-    expect((await rowsFor(logicalKey)).map((r) => r.idempotency_key)).toEqual([`${logicalKey}:email`, `${logicalKey}:sms`])
+    expect(queued.map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
+    expect((await rowsFor(logicalKey)).map((r) => r.idempotency_key).sort()).toEqual([`${logicalKey}:email`, `${logicalKey}:whatsapp`])
   })
 
   // The SMS counterpart is the worker's job on failure, never queued up front, which is what
@@ -127,11 +127,13 @@ describe('enqueue', () => {
       templateKey: 'sub_trial_ending',
       logicalKey,
       recipientUserId: client.id,
-      addresses: { sms: '+237655001001' },
+      addresses: { whatsapp: '+237655001001' },
       locale: 'fr',
     })
 
-    expect(queued.map((n) => n.channel)).toEqual(['sms'])
+    // No e-mail on file: only the WhatsApp row. An SMS address alone queues nothing, since SMS is
+    // never a first channel any more (decision of 2026-12-04).
+    expect(queued.map((n) => n.channel)).toEqual(['whatsapp'])
   })
 
   // §15 point 4: sms_enabled governs the WhatsApp and SMS pair together.

@@ -68,8 +68,9 @@ describe('appointment request notices (§15)', () => {
     const business = await noticesFor(appointmentId, 'appt_requested_business')
     const client = await noticesFor(appointmentId, 'appt_requested_client')
 
-    // §15: business gets SMS + e-mail; client gets WhatsApp (SMS is its fallback, queued later).
-    expect(business.map((n) => n.channel).sort()).toEqual(['email', 'sms'])
+    // Business gets WhatsApp + e-mail (§15 said SMS; no SMS sender, decision of 2026-12-04); client
+    // gets WhatsApp (SMS is its fallback where SMS is on, queued later).
+    expect(business.map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
     expect(client.map((n) => n.channel)).toEqual(['whatsapp'])
   })
 
@@ -151,8 +152,8 @@ describe('client-initiated notices (§15)', () => {
     expect(response.statusCode).toBe(200)
 
     const notices = await noticesFor(appointmentId, 'appt_cancelled_business')
-    // §15: SMS and in-app, so SMS is the only queued channel here.
-    expect(notices.map((n) => n.channel)).toEqual(['sms'])
+    // WhatsApp + e-mail (+ in-app, which is never queued): §15 said SMS, see the matrix.
+    expect(notices.map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
     expect(notices[0]?.payload.slot).toBeTruthy()
   })
 

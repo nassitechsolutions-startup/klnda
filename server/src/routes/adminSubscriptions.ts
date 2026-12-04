@@ -183,7 +183,7 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
       logicalKey: `sub:${sub.id}:past_due_reminder:${dayKey}`,
       recipientUserId: sub.owner_user_id,
       addresses: {
-        ...(sub.owner_phone ? { sms: sub.owner_phone } : {}),
+        ...(sub.owner_phone ? { whatsapp: sub.owner_phone, sms: sub.owner_phone } : {}),
         email: sub.owner_email,
       },
       locale: sub.locale === 'en' ? 'en' : 'fr',
