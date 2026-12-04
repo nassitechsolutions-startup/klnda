@@ -170,8 +170,9 @@ describe('client-initiated notices (§15)', () => {
     expect(response.statusCode).toBe(200)
 
     const notices = await noticesFor(appointmentId, 'appt_reschedule_requested')
-    expect(notices).toHaveLength(1)
-    expect(notices[0]?.payload.currentSlot).toBeTruthy()
+    // WhatsApp + e-mail to the business (§15 said SMS only; decision of 2026-12-04).
+    expect(notices.map((n) => n.channel).sort()).toEqual(['email', 'whatsapp'])
+    for (const notice of notices) expect(notice.payload.currentSlot).toBeTruthy()
   })
 })
 
