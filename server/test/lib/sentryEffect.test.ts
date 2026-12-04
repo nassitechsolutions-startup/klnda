@@ -43,6 +43,8 @@ describe('what reaches Sentry', () => {
     // No source code around the frames: the SDK default sent this very test's line, which holds the
     // address, and in production it would send the server's code before the code is delivered.
     expect(payloads[0]).not.toContain('context_line')
+    // And nothing else that left with it (session updates, client reports) carries any of it either.
+    for (const envelope of sent.slice(before)) expect(envelope).not.toMatch(/aicha@exemple|hunter2|102\.244|655 00 10/)
   })
 })
 
