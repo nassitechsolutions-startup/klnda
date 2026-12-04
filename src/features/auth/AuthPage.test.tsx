@@ -173,6 +173,31 @@ describe('AuthPage', () => {
     expect(await screen.findByText('Code incorrect. Vérifiez et réessayez.')).toBeInTheDocument()
   })
 
+  // Codes go out on WhatsApp only (no SMS sender, decision of 2026-12-04). A number without WhatsApp
+  // gets a message saying so, not "Une erreur est survenue", and stays on the phone step.
+  it('says WhatsApp is needed when the code cannot be delivered', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/auth/login': () => jsonResponse(200, { nextStep: 'complete-profile' }),
+        '/api/auth/complete-profile': () => jsonResponse(200, { nextStep: 'otp' }),
+        '/api/auth/phone/send-code': () => jsonResponse(502, { error: { code: 'OTP_DELIVERY_FAILED' } }),
+      }),
+    )
+    renderAuthPage()
+
+    await user.type(screen.getByLabelText('Email'), 'client@exemple.cm')
+    await user.type(screen.getByLabelText('Mot de passe'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Se connecter' }))
+    await screen.findByRole('heading', { level: 1, name: 'Votre numéro, pour vos rappels.' })
+    await user.type(screen.getByLabelText('Numéro de téléphone'), '699412008')
+    await user.click(screen.getByRole('button', { name: 'Continuer' }))
+
+    expect(await screen.findByText(/Vérifiez que ce numéro a WhatsApp/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Votre numéro, pour vos rappels.' })).toBeInTheDocument()
+  })
+
   it('completes signup through the phone step, OTP, and reaches the success screen', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
