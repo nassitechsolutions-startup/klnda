@@ -27,13 +27,21 @@ function renderRoute(path: string) {
   )
 }
 
+// Every page reads the public settings on mount (PublicSettingsProvider). Without a stub, the tests
+// that do not stub fetch themselves sent a real request to nowhere; it failed after the test file's
+// DOM was torn down, and the late rejection surfaced as "window is not defined", failing CI at
+// random. The contact tests below install their own stub, which replaces this one.
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockApi({ '/api/settings/public': () => jsonResponse(200, DEFAULT_PUBLIC_SETTINGS) }))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('StaticPage — contact', () => {
   beforeEach(() => {
     localStorage.clear()
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
   })
 
   async function fillForm(user: ReturnType<typeof userEvent.setup>) {
