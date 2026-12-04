@@ -122,17 +122,15 @@ function renderPage(handlers: Record<string, RouteHandler>) {
 describe('ProSubscriptionPage', () => {
   // PAYMENTS_MODE=test: nobody should take a sandbox subscription for a paid one.
   it('says payments are test payments while KPay runs in test mode', async () => {
-    renderPage({
-      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
-      '/api/settings/public': () => jsonResponse(200, { ...DEFAULT_PUBLIC_SETTINGS, paymentsMode: 'test' }),
-    })
+    renderPage({ '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, paymentsMode: 'test' }) })
 
     expect(await screen.findByText('Mode test.')).toBeInTheDocument()
     expect(screen.getByText(/aucun argent réel/)).toBeInTheDocument()
   })
 
+  // The mode arrives with the subscription itself, so once the page shows it the banner is decided.
   it('says nothing of the kind with real payments', async () => {
-    renderPage({ '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI) })
+    renderPage({ '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, paymentsMode: 'live' }) })
 
     expect(await screen.findByText('Essai gratuit en cours')).toBeInTheDocument()
     expect(screen.queryByText('Mode test.')).not.toBeInTheDocument()

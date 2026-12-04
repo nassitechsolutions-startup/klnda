@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import type { PaymentsMode } from '../lib/paymentsMode.js'
 import type { Queryable } from '../db.js'
 import { hasPaidEntitlement } from '../lib/entitlement.js'
 import { Errors } from '../lib/errors.js'
@@ -14,6 +15,8 @@ import { PaymentGatewayError, type PaymentGateway } from '../lib/providers/kpay.
 
 interface ProSubscriptionRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  /** PAYMENTS_MODE: recorded on every payment, and told to the page (lib/paymentsMode.ts). */
+  paymentsMode?: PaymentsMode
   /** Absent when KPay is not configured: /subscription/activate then answers 503. */
   paymentGateway?: PaymentGateway
 }
@@ -139,13 +142,15 @@ function serializePayment(row: PaymentRow) {
 }
 
 export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProSubscriptionRoutesOptions) {
-  const { db, paymentGateway } = opts
+  const { db, paymentGateway, paymentsMode = 'live' } = opts
 
   fastify.get('/subscription', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
     const subscription = await loadOrInitSubscription(db, business.id)
-    reply.send(serializeSubscription(subscription, prices))
+    // paymentsMode travels with the subscription itself, so the test-mode banner does not depend on
+    // the public settings having loaded.
+    reply.send({ ...serializeSubscription(subscription, prices), paymentsMode })
   })
 
   /**
@@ -209,8 +214,8 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     // and it has to find a row to settle.
     const paymentResult = await db.query<{ id: string }>(
       `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label,
-                             period_start, period_end, msisdn, status, idempotency_key)
-       VALUES ($1, $2, 'kpay', $3, $4, $5, $6, $7, 'PENDING', gen_random_uuid())
+                             period_start, period_end, msisdn, status, idempotency_key, is_test)
+       VALUES ($1, $2, 'kpay', $3, $4, $5, $6, $7, 'PENDING', gen_random_uuid(), $8)
        RETURNING id`,
       [
         subscription.id,
@@ -220,6 +225,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         periodStart.toISOString().slice(0, 10),
         periodEnd.toISOString().slice(0, 10),
         msisdn,
+        paymentsMode === 'test',
       ],
     )
     const paymentId = paymentResult.rows[0]?.id
@@ -331,8 +337,9 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       provider_ref: string | null
       msisdn: string | null
       public_ref: string | null
+      is_test: boolean
     }>(
-      `SELECT p.status, p.period_label, p.amount_xaf, p.paid_at, p.provider_ref, p.msisdn, b.public_ref
+      `SELECT p.status, p.period_label, p.amount_xaf, p.paid_at, p.provider_ref, p.msisdn, b.public_ref, p.is_test
          FROM payments p JOIN businesses b ON b.id = p.business_id
         WHERE p.id = $1 AND p.business_id = $2`,
       [request.params.id, business.id],
@@ -351,6 +358,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       providerRef: payment.provider_ref,
       publicRef: payment.public_ref,
       msisdn: payment.msisdn,
+      isTest: payment.is_test,
     })
 
     reply

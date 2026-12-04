@@ -22,6 +22,7 @@ function config(overrides: Partial<TaskConfig> = {}): TaskConfig {
       zinduaPasswordResetTemplate: 'password-reset',
     },
     kpay: { apiKey: 'ka', secretKey: 'ks', baseUrl: undefined, mode: 'live' as const },
+    isProduction: false,
     calendar: () => undefined,
     ...overrides,
   }

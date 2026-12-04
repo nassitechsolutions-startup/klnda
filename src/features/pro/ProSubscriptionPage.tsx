@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
-import { usePublicSettings } from '@/hooks/usePublicSettings'
 import { useSession } from '@/hooks/useSession'
 import { formatFcfa } from '@/lib/currency'
 import { ApiRequestError } from '@/lib/api'
@@ -27,8 +26,6 @@ export function ProSubscriptionPage() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const session = useSession()
-  const { settings: publicSettings } = usePublicSettings()
-  const testPayments = publicSettings?.paymentsMode === 'test'
 
   const [subscription, setSubscription] = useState<ProSubscription | null>(null)
   const [payments, setPayments] = useState<ProPayment[] | null>(null)
@@ -315,7 +312,7 @@ export function ProSubscriptionPage() {
 
       {/* PAYMENTS_MODE=test: KPay's sandbox, no real money. Said where payment happens, so nobody
           takes a test subscription for a paid one. */}
-      {testPayments && (
+      {sub.paymentsMode === 'test' && (
         <div role="note" className="mt-4 flex items-start gap-3 rounded-xl border border-status-warning-fg/30 bg-status-warning-bg p-4 text-body-sm text-status-warning-fg">
           <Icon name="info" size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
           <span>

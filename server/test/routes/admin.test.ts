@@ -45,6 +45,23 @@ describe('GET /api/admin/overview', () => {
     expect(after.actionsRequired.kycPending.oldestDays).toBeGreaterThanOrEqual(4)
   })
 
+  // A sandbox payment moved no money: it is not income.
+  it('leaves test payments out of the Mobile Money collected', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const before = (await app.inject({ method: 'GET', url: '/api/admin/overview', headers: { cookie } })).json()
+
+    const { businessId } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })
+    await testDb().query(
+      `INSERT INTO payments (subscription_id, business_id, amount_xaf, period_label, status, paid_at, is_test)
+       SELECT id, business_id, 5000, 'test', 'PAYE', now(), true FROM subscriptions WHERE business_id = $1`,
+      [businessId],
+    )
+
+    const after = (await app.inject({ method: 'GET', url: '/api/admin/overview', headers: { cookie } })).json()
+    expect(after.kpis.mobileMoneyCollectedXaf).toBe(before.kpis.mobileMoneyCollectedXaf)
+  })
+
   it('returns the right number of chart buckets per period', async () => {
     const { app } = buildTestApp()
     const { cookie } = await createAdminSession(app)

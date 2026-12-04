@@ -103,7 +103,7 @@ export async function adminRoutes(fastify: FastifyInstance, opts: AdminRoutesOpt
         `SELECT count(*) AS count, min(kyc_submitted_at) AS oldest FROM businesses WHERE kyc_status = 'ATTENTE' AND banned_at IS NULL AND deleted_at IS NULL`,
       ),
       db.query<{ count: string; oldest: Date | null }>(`SELECT count(*) AS count, min(past_due_since) AS oldest FROM subscriptions WHERE status = 'IMPAYE'`),
-      db.query<{ total: string }>(`SELECT coalesce(sum(amount_xaf), 0) AS total FROM payments WHERE status = 'PAYE' AND paid_at >= $1 AND paid_at < $2`, [
+      db.query<{ total: string }>(`SELECT coalesce(sum(amount_xaf), 0) AS total FROM payments WHERE status = 'PAYE' AND NOT is_test AND paid_at >= $1 AND paid_at < $2`, [
         currentBucket?.start ?? new Date(0),
         currentBucket?.end ?? new Date(),
       ]),
