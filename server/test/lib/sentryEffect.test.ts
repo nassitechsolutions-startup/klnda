@@ -22,9 +22,10 @@ afterAll(async () => {
   await Sentry.close(2000)
 })
 
+/** The error events sent since `before`: other envelopes (session updates, client reports) carry no error. */
 async function sentSince(before: number): Promise<string[]> {
   await Sentry.flush(2000)
-  return sent.slice(before)
+  return sent.slice(before).filter((envelope) => envelope.includes('"type":"event"'))
 }
 
 describe('what reaches Sentry', () => {
