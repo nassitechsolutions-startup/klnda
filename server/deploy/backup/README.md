@@ -24,13 +24,16 @@ client's public key, and uploads it to the private R2 bucket `klnda-backups`.
 |---|---|---|
 | `DATABASE_URL` | Secret Manager `migration-database-url` | the owner connection string (pg_dump must read every table) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Secret Manager `backup-r2-access-key-id`, `backup-r2-secret-access-key` | an R2 token limited to **Object Read & Write on `klnda-backups` only** |
-| `R2_ENDPOINT` | job environment | `https://<account id>.r2.cloudflarestorage.com` |
+| `R2_ENDPOINT` | job environment | `https://<account id>.eu.r2.cloudflarestorage.com`: the bucket is in the **EU jurisdiction**, which answers only on the `.eu.` endpoint (the account's other buckets use the plain one) |
 | `R2_BACKUP_BUCKET` | job environment | `klnda-backups` |
 | `AGE_RECIPIENT` | job environment | the client's age public key, `age1…` |
 
 The job runs as `klnda-backup@klnda-prod.iam.gserviceaccount.com`, which can read those three
-secrets and nothing else. Cloud Scheduler starts it with `klnda-backup-invoker`, which may only run
-this job.
+secrets and nothing else. The Cloud Scheduler job `klnda-backup-nightly` (europe-west3) starts it
+every night at **02:00 Africa/Douala**, as `klnda-backup-invoker`, which may only run this job.
+
+First run, 2026-12-04: restore test passed, the copy uploaded, then downloaded and decrypted with
+the client's private key (a valid `PGDMP` dump), and refused by any other key.
 
 ## Restoring
 
