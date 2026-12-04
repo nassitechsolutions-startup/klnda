@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MessagingError } from '../../src/lib/providers/types.js'
 import { hashPassword } from '../../src/lib/passwords.js'
 import { testDb } from '../helpers/testDb.js'
 import { buildTestApp, sessionCookieHeader } from '../helpers/testApp.js'
@@ -275,6 +276,32 @@ describe('the mandatory phone step and OTP (spec §6.3-6.3.1)', () => {
     const { app } = buildTestApp()
     const response = await app.inject({ method: 'POST', url: '/api/auth/complete-profile', payload: { countryCode: '+237', phone: '655001001' } })
     expect(response.statusCode).toBe(401)
+  })
+})
+
+describe('POST /api/auth/phone/send-code when the code cannot be delivered', () => {
+  // WhatsApp only (SMS off): a number without WhatsApp, or a provider out of credit. The person is
+  // told plainly, not given a generic 500, and nothing about the number is logged.
+  it('answers OTP_DELIVERY_FAILED and keeps the resend lock', async () => {
+    const { app, otpProvider } = buildTestApp()
+    otpProvider.sendCode = async () => {
+      throw new MessagingError('Zindua rejected a whatsapp send with HTTP 402 (PAYMENT_REQUIRED)', {
+        channel: 'whatsapp',
+        status: 402,
+        fallbackEligible: true,
+      })
+    }
+    const signup = await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email: uniqueEmail() } })
+    const cookie = sessionCookieHeader(signup)
+    await app.inject({ method: 'POST', url: '/api/auth/complete-profile', headers: { cookie }, payload: { countryCode: '+237', phone: '655001077' } })
+
+    const first = await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
+    const again = await app.inject({ method: 'POST', url: '/api/auth/phone/send-code', headers: { cookie } })
+
+    expect(first.statusCode).toBe(502)
+    expect(first.json()).toEqual({ error: { code: 'OTP_DELIVERY_FAILED' } })
+    // The failed attempt still counts: a failing number cannot hammer the provider.
+    expect(again.statusCode).toBe(429)
   })
 })
 

@@ -1164,6 +1164,22 @@ Trois onglets :
 
 ## 15. Matrice de notifications
 
+> **Écart décidé le 2026-12-04 (client) : pas de SMS en production pour l'instant.** Un nom
+> d'expéditeur SMS doit être enregistré auprès des opérateurs, ce qui exige un RCCM que l'entreprise
+> n'a pas encore. En attendant :
+>
+> - **plus aucun SMS en canal propre** : tout ce que ce tableau envoie par SMS part par **WhatsApp**,
+>   et les notifications destinées à l'**entreprise** partent aussi par **e-mail** (WhatsApp + e-mail
+>   + badge in-app) ;
+> - le **repli SMS** reste dans le code mais est **coupé** par le réglage `SMS_ENABLED=false` :
+>   un échec WhatsApp n'a donc pas de repli, et le point 3 ci-dessous (« jamais zéro ») ne tient plus ;
+> - le **code de vérification du téléphone** part par WhatsApp seulement. Un numéro **sans WhatsApp
+>   ne peut pas être vérifié** : l'inscription s'arrête avec le message « Vérifiez que ce numéro a
+>   WhatsApp ». Choix délibéré du client, plutôt que de laisser passer un numéro non vérifié.
+>
+> Pour revenir au comportement ci-dessous une fois un nom d'expéditeur approuvé : `SMS_ENABLED=true`,
+> `MBOASMS_SENDER_ID` réglé, aucun changement de code.
+
 Canaux actifs en V1, conformément au CDC : **SMS, e-mail et WhatsApp Business API**. WhatsApp couvre **l'OTP de connexion, la confirmation, la modification, le refus et les rappels J-1 et H-2** — c'est un canal complet, pas un supplément réservé à l'OTP et au partage de lien.
 
 **Règle de routage, valable pour toute notification de rendez-vous destinée au client : WhatsApp d'abord, repli SMS automatique en cas d'échec.**

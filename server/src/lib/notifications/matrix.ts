@@ -3,6 +3,12 @@
 // Every row of that table is here, keyed by `template_key`. Keeping it as one structure rather
 // than scattering channel choices across the routes that fire them means the matrix can be
 // checked against the spec in one place, and a test can assert that no key is missing.
+//
+// Departure from §15, decided by the client on 2026-12-04: no SMS as a channel of its own. An SMS
+// sender ID needs a registered company (RCCM) the client does not have yet, so everything the spec
+// sent by SMS goes by WhatsApp, and business news also by e-mail. SMS survives only as the automatic
+// fallback of a failed WhatsApp send, and only where SMS_ENABLED turns it on (env.ts): off in
+// production until a sender ID is approved, one setting to bring it back.
 
 export type NotificationChannel = 'whatsapp' | 'sms' | 'email'
 export type Recipient = 'client' | 'business' | 'admin' | 'user'
@@ -36,30 +42,29 @@ export interface TemplateRoute {
  */
 const WHATSAPP_FIRST: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp'], smsFallback: true, inApp: false }
 
-/** §15 point 6: business-facing appointment news goes SMS + e-mail + in-app. */
-const BUSINESS_SMS_EMAIL_INAPP: Omit<TemplateRoute, 'recipient'> = {
-  channels: ['sms', 'email'],
-  smsFallback: false,
+/** Business-facing appointment news: WhatsApp + e-mail + in-app (§15 point 6 said SMS, see above). */
+const BUSINESS_WHATSAPP_EMAIL_INAPP: Omit<TemplateRoute, 'recipient'> = {
+  channels: ['whatsapp', 'email'],
+  smsFallback: true,
   inApp: true,
 }
 
 /** Account, KYC and subscription subjects stay e-mail only (§15 point 6). */
 const EMAIL_ONLY: Omit<TemplateRoute, 'recipient'> = { channels: ['email'], smsFallback: false, inApp: false }
 
-/** Subscription warnings that need to arrive even if an inbox is ignored. */
-const SMS_AND_EMAIL: Omit<TemplateRoute, 'recipient'> = { channels: ['sms', 'email'], smsFallback: false, inApp: false }
+/** Subscription warnings that need to arrive even if an inbox is ignored: WhatsApp + e-mail. */
+const WHATSAPP_AND_EMAIL: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp', 'email'], smsFallback: true, inApp: false }
 
 export const NOTIFICATION_MATRIX = {
   // --- Appointments -----------------------------------------------------------------------------
-  appt_requested_business: { recipient: 'business', ...BUSINESS_SMS_EMAIL_INAPP },
+  appt_requested_business: { recipient: 'business', ...BUSINESS_WHATSAPP_EMAIL_INAPP },
   appt_requested_client: { recipient: 'client', ...WHATSAPP_FIRST },
   appt_confirmed_client: { recipient: 'client', ...WHATSAPP_FIRST },
   appt_proposed_client: { recipient: 'client', ...WHATSAPP_FIRST },
   appt_declined_client: { recipient: 'client', ...WHATSAPP_FIRST },
-  // SMS + in-app, without e-mail: §15 lists no e-mail for these two.
-  appt_cancelled_business: { recipient: 'business', channels: ['sms'], smsFallback: false, inApp: true },
+  appt_cancelled_business: { recipient: 'business', ...BUSINESS_WHATSAPP_EMAIL_INAPP },
   appt_cancelled_client: { recipient: 'client', ...WHATSAPP_FIRST },
-  appt_reschedule_requested: { recipient: 'business', channels: ['sms'], smsFallback: false, inApp: true },
+  appt_reschedule_requested: { recipient: 'business', ...BUSINESS_WHATSAPP_EMAIL_INAPP },
   appt_reminder_24h: { recipient: 'client', ...WHATSAPP_FIRST },
   appt_reminder_h2: { recipient: 'client', ...WHATSAPP_FIRST },
 
@@ -77,10 +82,10 @@ export const NOTIFICATION_MATRIX = {
   gcal_sync_error: { recipient: 'business', ...EMAIL_ONLY },
 
   // --- Subscription -----------------------------------------------------------------------------
-  sub_trial_ending: { recipient: 'business', ...SMS_AND_EMAIL },
-  sub_payment_failed: { recipient: 'business', ...SMS_AND_EMAIL },
-  sub_past_due_reminder: { recipient: 'business', ...SMS_AND_EMAIL },
-  sub_access_cut: { recipient: 'business', ...SMS_AND_EMAIL },
+  sub_trial_ending: { recipient: 'business', ...WHATSAPP_AND_EMAIL },
+  sub_payment_failed: { recipient: 'business', ...WHATSAPP_AND_EMAIL },
+  sub_past_due_reminder: { recipient: 'business', ...WHATSAPP_AND_EMAIL },
+  sub_access_cut: { recipient: 'business', ...WHATSAPP_AND_EMAIL },
   sub_receipt: { recipient: 'business', ...EMAIL_ONLY },
 } as const satisfies Record<string, TemplateRoute>
 

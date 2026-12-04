@@ -32,7 +32,11 @@ export interface WorkerLogger {
 export interface WorkerDeps {
   db: Queryable
   zindua: ZinduaClient
-  sms: MboaSmsClient
+  /**
+   * Absent when SMS is turned off (SMS_ENABLED=false): no SMS is sent, and a failed WhatsApp send
+   * gets no SMS fallback. One place decides, so no path can send an SMS the configuration forbids.
+   */
+  sms?: MboaSmsClient
   email: EmailProvider
   logger?: WorkerLogger
   /**
@@ -103,6 +107,8 @@ async function deliver(deps: WorkerDeps, notification: DueNotification): Promise
       return logId ?? null
     }
     case 'sms': {
+      // A row queued while SMS was on, drained after it was turned off: it fails, recorded, unsent.
+      if (!deps.sms) throw new MessagingError('SMS is turned off (SMS_ENABLED=false)', { channel: 'sms', fallbackEligible: false })
       const { requestId } = await deps.sms.send({
         phoneNumbers: [notification.to_address],
         message: smsBody(notification, variables),
@@ -217,7 +223,7 @@ async function handleFailure(
 
   const route = routeFor(notification.template_key)
   const preferences = await loadPreferences(db, notification.recipient_user_id)
-  if (!fallbackAllowed(route, preferences)) return { fellBack: false }
+  if (!deps.sms || !fallbackAllowed(route, preferences)) return { fellBack: false }
 
   const fallbackId = await enqueueFallback(
     db,

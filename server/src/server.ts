@@ -5,16 +5,15 @@ import { getPool } from './db.js'
 import { env } from './env.js'
 import { ConsoleOtpProvider, type OtpProvider } from './lib/otp.js'
 import { MboaSmsClient } from './lib/providers/mboaSms.js'
-import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider } from './lib/providers/otpRouting.js'
+import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider, WhatsAppOnlyOtpProvider } from './lib/providers/otpRouting.js'
 import { ZinduaClient } from './lib/providers/zindua.js'
 import { installGracefulShutdown } from './lib/shutdown.js'
 import { OTP_TTL_MINUTES } from './routes/auth.js'
 
-// Both API keys have to be present for the real providers to be used: the WhatsApp-first routing
-// needs Zindua *and* MboaSMS to honour its fallback, and a half-configured environment that
-// delivered OTPs but silently dropped reset e-mails would be worse than one that delivers
-// neither. A partial config therefore falls back to the console providers, which production
-// refuses outright.
+// The real providers need Zindua, and MboaSMS too while SMS is on (SMS_ENABLED): the WhatsApp-first
+// routing needs both to honour its fallback, and a half-configured environment that delivered some
+// messages but silently dropped others would be worse than one that delivers none. A partial
+// config therefore falls back to the console providers, which production refuses outright.
 function buildProviders(): { otpProvider: OtpProvider } {
   const { messaging } = env
   const timeoutMs = messaging.timeoutMs
@@ -22,7 +21,7 @@ function buildProviders(): { otpProvider: OtpProvider } {
   const zindua = messaging.zinduaApiKey
     ? new ZinduaClient({ apiKey: messaging.zinduaApiKey, baseUrl: messaging.zinduaBaseUrl, timeoutMs })
     : undefined
-  const sms = messaging.mboaSmsApiKey
+  const sms = messaging.smsEnabled && messaging.mboaSmsApiKey
     ? new MboaSmsClient({
         apiKey: messaging.mboaSmsApiKey,
         baseUrl: messaging.mboaSmsBaseUrl,
@@ -35,13 +34,23 @@ function buildProviders(): { otpProvider: OtpProvider } {
   // log is not a second factor, and a reset link nobody receives locks every user out.
   if (env.isProduction) {
     if (!zindua) throw new Error('ZINDUA_API_KEY is required in production — transactional e-mail cannot fall back to the console provider.')
-    if (!sms) throw new Error('MBOASMS_API_KEY is required in production — the OTP SMS fallback (spec §15) has no other transport.')
+    if (messaging.smsEnabled && !sms) {
+      throw new Error('MBOASMS_API_KEY is required in production while SMS_ENABLED is on — the OTP SMS fallback has no other transport.')
+    }
+    if (!messaging.smsEnabled && messaging.otpPrimaryChannel === 'sms') {
+      throw new Error('OTP_PRIMARY_CHANNEL is "sms" but SMS_ENABLED is false: codes would have no channel.')
+    }
   }
 
   // Outside production the console providers are the default even with both keys configured,
   // unless MESSAGING_DELIVERY=live says otherwise. See env.ts for why.
-  if (!zindua || !sms || messaging.delivery === 'console') {
+  if (!zindua || (messaging.smsEnabled && !sms) || messaging.delivery === 'console') {
     return { otpProvider: new ConsoleOtpProvider() }
+  }
+
+  // SMS off: WhatsApp alone, no fallback (lib/notifications/matrix.ts, decision of 2026-12-04).
+  if (!sms) {
+    return { otpProvider: new WhatsAppOnlyOtpProvider({ zindua, whatsappTemplate: messaging.zinduaOtpTemplate, ttlMinutes: OTP_TTL_MINUTES }) }
   }
 
   const otpProvider =
