@@ -1,3 +1,5 @@
+// First: error reporting must be set up before the rest of the server loads.
+import './instrument.js'
 import { buildApp } from './app.js'
 import { getPool } from './db.js'
 import { env } from './env.js'
@@ -5,6 +7,7 @@ import { ConsoleOtpProvider, type OtpProvider } from './lib/otp.js'
 import { MboaSmsClient } from './lib/providers/mboaSms.js'
 import { SmsOnlyOtpProvider, WhatsAppFirstOtpProvider } from './lib/providers/otpRouting.js'
 import { ZinduaClient } from './lib/providers/zindua.js'
+import { Sentry } from './lib/sentry.js'
 import { installGracefulShutdown } from './lib/shutdown.js'
 import { OTP_TTL_MINUTES } from './routes/auth.js'
 
@@ -59,6 +62,9 @@ function buildProviders(): { otpProvider: OtpProvider } {
 const { otpProvider } = buildProviders()
 const pool = getPool()
 const app = buildApp({ db: pool, otpProvider })
+// Reports unhandled errors (5xx) to Sentry; a no-op when SENTRY_DSN is unset. Refusals (4xx) are
+// the API working as designed and are not reported.
+Sentry.setupFastifyErrorHandler(app)
 
 // Lets a deploy or a scale-down finish the requests in flight instead of cutting them
 // (lib/shutdown.ts).

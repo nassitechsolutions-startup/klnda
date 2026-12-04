@@ -41,8 +41,13 @@ describe('public/_headers', () => {
     expect(directives().get('script-src')).not.toContain("'unsafe-inline'")
   })
 
-  it('connects to the site, the API and the analytics beacon only', () => {
-    expect(directives().get('connect-src')).toEqual(["'self'", 'https://api.klnda.cm', 'https://cloudflareinsights.com'])
+  it('connects to the site, the API, the analytics beacon and the klnda Sentry host only', () => {
+    expect(directives().get('connect-src')).toEqual([
+      "'self'",
+      'https://api.klnda.cm',
+      'https://cloudflareinsights.com',
+      'https://o4512544598196224.ingest.de.sentry.io',
+    ])
   })
 
   it('refuses framing by any site (clickjacking)', () => {

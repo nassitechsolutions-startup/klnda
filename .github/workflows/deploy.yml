@@ -40,6 +40,10 @@ env:
   WIF_PROVIDER: projects/569823467157/locations/global/workloadIdentityPools/github/providers/klnda-repo
   DEPLOY_SA: klnda-deploy@klnda-prod.iam.gserviceaccount.com
   API_URL: https://api.klnda.cm
+  # Not secrets: a DSN only lets a client SEND error reports (and the site's ends up in the browser
+  # bundle anyway). Organisation klnda on Sentry, EU storage; projects klnda-api and klnda-web.
+  SENTRY_DSN_API: https://024ad08162455af626a825df52a92fe7@o4512544598196224.ingest.de.sentry.io/4512544699514960
+  SENTRY_DSN_WEB: https://66f943f561022d2986ae0e26e1ff82a7@o4512544598196224.ingest.de.sentry.io/4512544710983760
 
 jobs:
   deploy:
@@ -88,16 +92,19 @@ jobs:
           gcloud run jobs update klnda-migrate --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet
           gcloud run jobs execute klnda-migrate --region "$REGION" --project "$PROJECT_ID" --wait --quiet
 
-      # Only the image changes: settings, secrets and scaling stay as configured on the service.
+      # The image, plus the Sentry settings that follow it; the other settings, secrets and scaling
+      # stay as configured on the service.
       - name: Deploy the API to Cloud Run
-        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet \n            --update-env-vars "SENTRY_DSN=${SENTRY_DSN_API},SENTRY_RELEASE=$(git rev-parse --short=7 HEAD)"
 
       - name: Build the website
         env:
           VITE_API_URL: ${{ env.API_URL }}
+          VITE_SENTRY_DSN: ${{ env.SENTRY_DSN_WEB }}
         run: |
           npm ci --no-audit --no-fund
-          npm run build
+          VITE_RELEASE="$(git rev-parse --short=7 HEAD)" npm run build
 
       - name: Publish the website to Cloudflare Pages
         env:
