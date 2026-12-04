@@ -1,3 +1,5 @@
+// First: error reporting must be set up before the rest of the server loads.
+import './instrument.js'
 import { buildApp } from './app.js'
 import { getPool } from './db.js'
 import { env } from './env.js'

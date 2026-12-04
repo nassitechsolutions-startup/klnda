@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { Errors } from '../lib/errors.js'
+import { Sentry } from '../lib/sentry.js'
 import { isTaskName, TaskUnavailableError, type TaskName, type TaskRunners } from '../lib/scheduled/tasks.js'
 
 /**
@@ -81,7 +82,11 @@ export async function scheduledTaskRoutes(
       // The message only: never a payload or a response body.
       const message = err instanceof Error ? err.message : String(err)
       if (err instanceof TaskUnavailableError) log.error({ task: name, error: message }, 'scheduled task cannot run with this configuration')
-      else log.error({ task: name, error: message, durationMs: Date.now() - started }, 'scheduled task failed')
+      else {
+        log.error({ task: name, error: message, durationMs: Date.now() - started }, 'scheduled task failed')
+        // A failed task answers 500 to a cron nobody watches: reported, so it is seen. No-op without a DSN.
+        Sentry.captureException(err, { tags: { task: name } })
+      }
       return false
     } finally {
       running.delete(name)

@@ -8,6 +8,7 @@ import { ZodError } from 'zod'
 import type { Queryable } from './db.js'
 import { env } from './env.js'
 import { ApiError, Errors } from './lib/errors.js'
+import { statusForError } from './lib/errorStatus.js'
 import { firstMalformedIdParam } from './lib/ids.js'
 import { isInvalidTextRepresentation } from './lib/pgErrors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
@@ -44,11 +45,6 @@ import { scheduledTaskRoutes } from './routes/scheduledTasks.js'
 import { defaultTaskRunners, environmentTaskConfig, unavailableReason, type TaskName, type TaskRunners } from './lib/scheduled/tasks.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
-function hasClientStatusCode(err: unknown): err is { statusCode: number } {
-  if (typeof err !== 'object' || err === null || !('statusCode' in err)) return false
-  const statusCode = (err as { statusCode: unknown }).statusCode
-  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500
-}
 
 export interface BuildAppOptions {
   db: Queryable
@@ -299,29 +295,26 @@ export function buildApp({
     if (scheduledTasks) scope.register(scheduledTaskRoutes, { prefix: '/internal/tasks', ...scheduledTasks })
   })
 
+  // The status comes from statusForError (lib/errorStatus.ts), which error reporting uses too, so
+  // what the API answers 5xx and what reaches Sentry cannot drift apart.
   app.setErrorHandler((err, request, reply) => {
+    const status = statusForError(err)
     if (err instanceof ApiError) {
-      reply.code(err.statusCode).send({ error: { code: err.code, field: err.field, retryAfterSeconds: err.retryAfterSeconds } })
+      reply.code(status).send({ error: { code: err.code, field: err.field, retryAfterSeconds: err.retryAfterSeconds } })
       return
     }
     if (err instanceof ZodError) {
-      reply.code(400).send({ error: { code: 'INVALID_BODY' } })
+      reply.code(status).send({ error: { code: 'INVALID_BODY' } })
       return
     }
-    // Fastify's own framework errors (malformed JSON body, unsupported content-type, …) carry a
-    // real 4xx statusCode of their own — respecting it here matters, not just for a nicer error
-    // code: falling through to the 500 branch below was masking genuine 400s as server errors.
-    const frameworkStatusCode = hasClientStatusCode(err) ? err.statusCode : undefined
-    if (frameworkStatusCode !== undefined) {
-      reply.code(frameworkStatusCode).send({ error: { code: 'BAD_REQUEST' } })
-      return
-    }
-    // Defence in depth behind the identifier checks: a value of the wrong shape that still reaches
-    // a query (a uuid carried in a body or query string that nobody validated) is the caller's
-    // mistake, not a server failure. Logged as a warning with the code only, never the value.
-    if (isInvalidTextRepresentation(err)) {
-      request.log.warn({ pgCode: '22P02', url: request.routeOptions.url }, 'refused a value of the wrong type for its column')
-      reply.code(400).send({ error: { code: 'BAD_REQUEST' } })
+    if (status < 500) {
+      // Fastify's own framework errors (malformed JSON body, unsupported content-type, …) keep their
+      // real 4xx. A value of the wrong shape that still reaches a query (22P02) is the caller's
+      // mistake, not a server failure: logged as a warning with the code only, never the value.
+      if (isInvalidTextRepresentation(err)) {
+        request.log.warn({ pgCode: '22P02', url: request.routeOptions.url }, 'refused a value of the wrong type for its column')
+      }
+      reply.code(status).send({ error: { code: 'BAD_REQUEST' } })
       return
     }
     request.log.error(err)

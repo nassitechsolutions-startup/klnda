@@ -26,7 +26,9 @@
 #                                  private bucket (KYC images in the admin viewer), and Pexels for
 #                                  the landing photos (to drop if those are replaced by own images)
 #   frame-src                      signed links to the private bucket: KYC PDFs in the admin viewer
-#   connect-src                    the site, the API, and Cloudflare Web Analytics' beacon endpoint
+#   connect-src                    the site, the API, Cloudflare Web Analytics' beacon endpoint, and
+#                                  Sentry's EU ingest host for the klnda organisation only (error
+#                                  reports, src/lib/errorReporting.ts), not every *.sentry.io
 #   frame-ancestors 'none'         no page of the site can be framed: clickjacking
 #   base-uri, form-action 'self'   a stray <base> or <form> cannot point elsewhere
 #   object-src 'none'              no plugins
@@ -37,7 +39,7 @@
 # HSTS is deliberately not here yet: it is turned on in Cloudflare once HTTPS is verified on every
 # subdomain (see .forge/etat.md, "HSTS une fois tout vérifié"), because it cannot be undone quickly.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://media.klnda.cm https://*.r2.cloudflarestorage.com https://images.pexels.com; frame-src https://*.r2.cloudflarestorage.com; connect-src 'self' https://api.klnda.cm https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://media.klnda.cm https://*.r2.cloudflarestorage.com https://images.pexels.com; frame-src https://*.r2.cloudflarestorage.com; connect-src 'self' https://api.klnda.cm https://cloudflareinsights.com https://o4512544598196224.ingest.de.sentry.io; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
