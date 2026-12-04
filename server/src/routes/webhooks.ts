@@ -23,6 +23,7 @@
  * what §16 requires and is ready for the day KPay delivers; both paths write through
  * lib/paymentsStore.ts, so whichever arrives first settles the payment and the other is a no-op.
  */
+import { acceptsPaymentEvent, type PaymentsMode } from '../lib/paymentsMode.js'
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
 import { enqueueFallback, loadPreferences } from '../lib/notifications/queue.js'
@@ -35,6 +36,8 @@ export interface WebhookRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   /** SMS_ENABLED: when off, a failed WhatsApp delivery arms no SMS fallback (matrix.ts). */
   smsEnabled?: boolean
+  /** PAYMENTS_MODE: which payment events may settle anything (lib/paymentsMode.ts). */
+  paymentsMode?: PaymentsMode
   kpayWebhookSecret: string | undefined
   whatsappWebhookSecret: string | undefined
   /**
@@ -66,7 +69,7 @@ interface NotificationRow {
 }
 
 export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoutesOptions) {
-  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction, smsEnabled = true } = opts
+  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction, smsEnabled = true, paymentsMode = 'live' } = opts
 
   // Keeps the body as received, for the signature. Re-serialising the parsed object would change
   // key order and whitespace and invalidate every signature. Scoped to this plugin, so the rest
@@ -126,11 +129,12 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
       return
     }
 
-    // A simulated payment must never credit a real subscription. Refused in production only, so
-    // the sandbox stays fully exercisable everywhere else.
-    if (isProduction && callback.isTest === true) {
-      request.log.error({ webhook: 'mobile-money' }, 'Refused a sandbox payment event on a production deployment')
-      reply.code(200).send({ status: 'ignored', reason: 'test-event' })
+    // A simulated payment must never credit a real subscription, and in test mode (PAYMENTS_MODE=
+    // test) a real one must not settle a test period either: each mode settles its own kind only
+    // (lib/paymentsMode.ts). Outside production both are accepted, so the sandbox stays usable.
+    if (!acceptsPaymentEvent(callback.isTest, paymentsMode, isProduction)) {
+      request.log.error({ webhook: 'mobile-money', paymentsMode, isTest: callback.isTest }, 'Refused a payment event of the wrong kind for this mode')
+      reply.code(200).send({ status: 'ignored', reason: paymentsMode === 'test' ? 'live-event' : 'test-event' })
       return
     }
 

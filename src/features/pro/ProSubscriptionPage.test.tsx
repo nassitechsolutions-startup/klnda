@@ -3,8 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
+import { PublicSettingsProvider } from '../../providers/PublicSettingsProvider'
 import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
+import { DEFAULT_PUBLIC_SETTINGS } from '../../test/apiMock'
 import { ProSubscriptionPage } from './ProSubscriptionPage'
 
 type RequestInfo_ = { search: string; method: string; body: unknown }
@@ -98,23 +100,44 @@ function renderPage(handlers: Record<string, RouteHandler>) {
     mockApi({
       '/api/me': () => jsonResponse(200, OWNER),
       '/api/pro/payments': () => jsonResponse(200, { payments: [] }),
+      '/api/settings/public': () => jsonResponse(200, DEFAULT_PUBLIC_SETTINGS),
       ...handlers,
     }),
   )
   return render(
     <ThemeProvider>
       <SessionProvider>
-        <MemoryRouter initialEntries={['/pro/abonnement']}>
-          <Routes>
-            <Route path="/pro/abonnement" element={<ProSubscriptionPage />} />
-          </Routes>
-        </MemoryRouter>
+        <PublicSettingsProvider>
+          <MemoryRouter initialEntries={['/pro/abonnement']}>
+            <Routes>
+              <Route path="/pro/abonnement" element={<ProSubscriptionPage />} />
+            </Routes>
+          </MemoryRouter>
+        </PublicSettingsProvider>
       </SessionProvider>
     </ThemeProvider>,
   )
 }
 
 describe('ProSubscriptionPage', () => {
+  // PAYMENTS_MODE=test: nobody should take a sandbox subscription for a paid one.
+  it('says payments are test payments while KPay runs in test mode', async () => {
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/settings/public': () => jsonResponse(200, { ...DEFAULT_PUBLIC_SETTINGS, paymentsMode: 'test' }),
+    })
+
+    expect(await screen.findByText('Mode test.')).toBeInTheDocument()
+    expect(screen.getByText(/aucun argent réel/)).toBeInTheDocument()
+  })
+
+  it('says nothing of the kind with real payments', async () => {
+    renderPage({ '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI) })
+
+    expect(await screen.findByText('Essai gratuit en cours')).toBeInTheDocument()
+    expect(screen.queryByText('Mode test.')).not.toBeInTheDocument()
+  })
+
   it('shows the trial headline and days-left meter', async () => {
     renderPage({ '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI) })
 

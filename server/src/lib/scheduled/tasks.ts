@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db.js'
+import { assertKeyMatchesMode } from '../paymentsMode.js'
 import { env } from '../../env.js'
 import { defaultCalendarFeature, type CalendarFeature } from '../google/calendarFeature.js'
 import { runScheduledJobs } from '../jobs/runJobs.js'
@@ -66,12 +67,14 @@ export interface TaskConfig {
     | 'timeoutMs'
     | 'zinduaPasswordResetTemplate'
   >
-  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl'>
+  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl' | 'mode'>
+  /** Whether this is production: the KPay key must then match PAYMENTS_MODE (lib/paymentsMode.ts). */
+  isProduction?: boolean
   calendar: (db: Queryable, logger: TaskLogger) => CalendarFeature | undefined
 }
 
 export function environmentTaskConfig(): TaskConfig {
-  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature }
+  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature, isProduction: env.isProduction }
 }
 
 /**
@@ -100,6 +103,13 @@ export function unavailableReason(name: TaskName, config: TaskConfig): string | 
     case 'payments':
       if (!config.kpay.apiKey || !config.kpay.secretKey) {
         return 'KPAY_API_KEY and KPAY_SECRET_KEY are both required: without them every lookup answers 401.'
+      }
+      // The reconciliation settles whatever the gateway reports and never sees isTest: a key of the
+      // wrong kind for PAYMENTS_MODE would settle sandbox payments as real ones, or the reverse.
+      try {
+        assertKeyMatchesMode(config.kpay.apiKey, config.kpay.mode, config.isProduction ?? false)
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err)
       }
       return undefined
     // Without the calendar configuration there is nothing to sync, which is not a failure: a

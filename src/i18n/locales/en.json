@@ -1191,6 +1191,7 @@
     },
     "subscription": {
       "title": "My subscription",
+      "testMode": { "title": "Test mode.", "body": "Payments go through KPay's test environment: no real money is taken. Use the test numbers KPay provides." },
       "statusLabels": {
         "ESSAI": "Free trial",
         "ACTIF": "Active",

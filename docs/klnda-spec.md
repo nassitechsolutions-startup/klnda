@@ -987,6 +987,13 @@ Fonctionnalités incluses (identiques dans les deux formules) : réservations en
 
 ### 10.5 Paiement, impayé, coupure
 
+> **Phase de test (décision du 2026-12-05)** : avant d'encaisser de vrais paiements, le client teste
+> les abonnements avec l'**environnement de test de KPay** (aucun argent réel). Réglage
+> `PAYMENTS_MODE=test` : l'API n'accepte alors que des clés `kpay_test_` et des paiements marqués
+> « test », et la page d'abonnement affiche un bandeau « Mode test ». Pour ouvrir les vrais
+> paiements : `PAYMENTS_MODE=live`, clés `kpay_live_`, et **remise à zéro des abonnements payés
+> pendant le test** (ils ont été accordés contre des paiements fictifs).
+
 - **Mobile Money uniquement, via KPay** — fournisseur **fixé au devis-contrat signé**, point clos (§18.12). KPay agrège MTN MoMo et Orange Money : une seule API, **un** webhook signé, **un** jeu de codes d'échec. `payments.provider = 'kpay'`, référence fournisseur `MM-xxxxxxx` dans `provider_ref`.
 - Nouvelle tentative : déclenchée par l'entreprise (bouton de paiement) ou par la relance admin — **jamais de retry silencieux en boucle**. Chaque tentative est une ligne `payments` (`retry_of`) avec sa propre `idempotency_key`.
 - Reçu PDF téléchargeable pour chaque paiement réussi ; **un paiement en échec n'a pas de reçu** : `Aucun reçu disponible.` / `Ce règlement a échoué : aucun montant n'a été prélevé.`

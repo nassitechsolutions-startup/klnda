@@ -9,6 +9,7 @@ import type { Queryable } from './db.js'
 import { env } from './env.js'
 import { ApiError, Errors } from './lib/errors.js'
 import { statusForError } from './lib/errorStatus.js'
+import { assertKeyMatchesMode } from './lib/paymentsMode.js'
 import { firstMalformedIdParam } from './lib/ids.js'
 import { isInvalidTextRepresentation } from './lib/pgErrors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
@@ -128,8 +129,10 @@ function defaultGoogleSignIn(): GoogleSignIn | undefined {
  * fall back to pretending they succeeded. That fallback is exactly what this change removes.
  */
 function defaultPaymentGateway(): PaymentGateway | undefined {
-  const { apiKey, secretKey, baseUrl } = env.kpay
+  const { apiKey, secretKey, baseUrl, mode } = env.kpay
   if (!apiKey || !secretKey) return undefined
+  // Refuses to start when the key and PAYMENTS_MODE disagree (lib/paymentsMode.ts).
+  assertKeyMatchesMode(apiKey, mode, env.isProduction)
   return new KpayClient({ apiKey, secretKey, baseUrl })
 }
 
@@ -271,8 +274,9 @@ export function buildApp({
       whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
       isProduction: env.isProduction,
       smsEnabled,
+      paymentsMode: env.kpay.mode,
     })
-    scope.register(publicSettingsRoutes, { prefix: '/api/settings', db })
+    scope.register(publicSettingsRoutes, { prefix: '/api/settings', db, paymentsMode: env.kpay.mode })
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
     scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider })

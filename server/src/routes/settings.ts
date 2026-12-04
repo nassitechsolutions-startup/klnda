@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import type { PaymentsMode } from '../lib/paymentsMode.js'
 import { z } from 'zod'
 import type { Queryable } from '../db.js'
 import { Errors } from '../lib/errors.js'
@@ -27,6 +28,8 @@ async function readSettings(db: Queryable): Promise<SettingsRow> {
 
 export interface PublicSettingsRoutesOptions extends FastifyPluginOptions {
   db: Queryable
+  /** Shown to the site so it can say payments are test payments (lib/paymentsMode.ts). */
+  paymentsMode?: PaymentsMode
 }
 
 /**
@@ -38,10 +41,10 @@ export interface PublicSettingsRoutesOptions extends FastifyPluginOptions {
  * is not readable by the world before it goes live.
  */
 export async function publicSettingsRoutes(fastify: FastifyInstance, opts: PublicSettingsRoutesOptions) {
-  const { db } = opts
+  const { db, paymentsMode = 'live' } = opts
 
   fastify.get('/public', async (_request: FastifyRequest, reply: FastifyReply) => {
-    reply.send(publicSettingsFrom(await readSettings(db)))
+    reply.send({ ...publicSettingsFrom(await readSettings(db)), paymentsMode })
   })
 }
 

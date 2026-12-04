@@ -1206,6 +1206,7 @@
     },
     "subscription": {
       "title": "Mon abonnement",
+      "testMode": { "title": "Mode test.", "body": "Les paiements passent par l'environnement de test de KPay : aucun argent réel n'est débité. Utilisez les numéros de test fournis par KPay." },
       "statusLabels": {
         "ESSAI": "Essai gratuit",
         "ACTIF": "Actif",
