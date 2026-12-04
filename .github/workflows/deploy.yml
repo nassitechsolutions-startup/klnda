@@ -1,0 +1,112 @@
+name: Deploy
+
+# Publishes main to production once CI has passed on it: database migrations, the API image to
+# Cloud Run, then the website to Cloudflare Pages. Nothing here runs for a pull request.
+#
+# Google Cloud access has no stored key: the job proves it is this repository's main branch with
+# GitHub's OIDC token, and the Workload Identity provider `klnda-repo` (project klnda-prod) only
+# accepts repository id 1337578074 on refs/heads/main. The deploy account `klnda-deploy` can push to
+# the `klnda` image registry, deploy the `klnda-api` service and update and run the
+# `klnda-migrate` job, nothing else.
+#
+# The database owner's credentials never reach GitHub: migrations run in the Cloud Run job
+# `klnda-migrate`, as the account `klnda-migrate`, which alone can read the Secret Manager secret
+# `migration-database-url`. This workflow only gives the job the new image and starts it.
+#
+# Secret (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN     a token limited to deploying the Pages project `klnda`
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # A manual redeploy of main (Actions > Deploy > Run workflow), e.g. after a rotated secret.
+  workflow_dispatch:
+
+# One deployment at a time, never cancelled half-way: a migration cut short is worse than a wait.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: klnda-prod
+  REGION: europe-west3
+  SERVICE: klnda-api
+  IMAGE_REPO: europe-west3-docker.pkg.dev/klnda-prod/klnda/api
+  WIF_PROVIDER: projects/569823467157/locations/global/workloadIdentityPools/github/providers/klnda-repo
+  DEPLOY_SA: klnda-deploy@klnda-prod.iam.gserviceaccount.com
+  API_URL: https://api.klnda.cm
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    # Only a push to main that passed CI: not the nightly run, not a pull request's run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    environment: production
+    steps:
+      - name: Checkout the commit CI tested
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 26
+
+      - name: Authenticate to Google Cloud (no stored key)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the API image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          TAG="${IMAGE_REPO}:$(git rev-parse --short=7 HEAD)"
+          docker build -t "$TAG" server
+          docker push "$TAG"
+          echo "IMAGE=$TAG" >> "$GITHUB_ENV"
+
+      # Before the new code serves: every migration is written to work with the code before it.
+      # The job runs the new image's scripts/migrate.js, which also re-grants klnda_app (APP_DB_ROLE
+      # is set on the job). A failed migration fails this step, and nothing below runs.
+      - name: Migrate the production database (Cloud Run job)
+        run: |
+          gcloud run jobs update klnda-migrate --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet
+          gcloud run jobs execute klnda-migrate --region "$REGION" --project "$PROJECT_ID" --wait --quiet
+
+      # Only the image changes: settings, secrets and scaling stay as configured on the service.
+      - name: Deploy the API to Cloud Run
+        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet
+
+      - name: Build the website
+        env:
+          VITE_API_URL: ${{ env.API_URL }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Publish the website to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: a093a0fbe13d997a379d446f68bc5f16
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4 pages deploy dist --project-name klnda --branch main --commit-dirty=true
+
+      - name: Check production answers
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${API_URL}/health"
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://klnda.cm/
