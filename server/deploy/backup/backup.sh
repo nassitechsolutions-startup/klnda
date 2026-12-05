@@ -11,6 +11,9 @@
 #      lifecycle rule deletes copies after 30 days.
 #
 # Logs carry table names, row counts and sizes: never a row.
+#
+# HEARTBEAT_URL (optional, a secret): pinged when the backup is done, and with /fail when it is not,
+# so the uptime monitor alerts on a failed night or a night that never ran. The URL is never printed.
 set -euo pipefail
 
 for var in DATABASE_URL AGE_RECIPIENT R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BACKUP_BUCKET; do
@@ -19,9 +22,15 @@ done
 case "$AGE_RECIPIENT" in age1*) ;; *) echo "backup: AGE_RECIPIENT must be an age public key (age1...)" >&2; exit 1 ;; esac
 
 work="$(mktemp -d)"
+succeeded=false
+beat() {
+  [ -n "${HEARTBEAT_URL:-}" ] || return 0
+  curl -fsS --max-time 10 --retry 3 -o /dev/null "$HEARTBEAT_URL$1" || echo "backup: heartbeat not sent" >&2
+}
 cleanup() {
   pg_ctl -D "$work/pg" -m immediate stop >/dev/null 2>&1 || true
   rm -rf "$work"
+  if [ "$succeeded" = true ]; then beat ""; else beat "/fail"; fi
 }
 trap cleanup EXIT
 
@@ -69,3 +78,4 @@ export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONF
 target="daily/$stamp.dump.age"
 rclone copyto --s3-no-check-bucket --retries 3 "$work/db.dump.age" "r2:$R2_BACKUP_BUCKET/$target"
 echo "backup: done, $target ($(stat -c %s "$work/db.dump.age") bytes encrypted)"
+succeeded=true
