@@ -75,10 +75,31 @@ export interface TaskConfig {
    */
   isProduction: boolean
   calendar: (db: Queryable, logger: TaskLogger) => CalendarFeature | undefined
+  /**
+   * HEARTBEAT_JOBS_URL: pinged after every successful jobs run, so the uptime monitor raises the
+   * alarm when the jobs stop (the scheduler, the API or the database down). A secret: anyone holding
+   * it could fake a healthy run. Unset: no ping.
+   */
+  heartbeatJobsUrl?: string
+  /** How the ping is sent. Injectable for tests. */
+  pingHeartbeat?: (url: string) => Promise<void>
+}
+
+/** A GET with a short timeout; a slow monitor must not hold the jobs run. */
+async function pingOverHttp(url: string): Promise<void> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+  if (!response.ok) throw new Error(`heartbeat answered ${response.status}`)
 }
 
 export function environmentTaskConfig(): TaskConfig {
-  return { storage: () => env.storage, messaging: env.messaging, kpay: env.kpay, calendar: defaultCalendarFeature, isProduction: env.isProduction }
+  return {
+    storage: () => env.storage,
+    messaging: env.messaging,
+    kpay: env.kpay,
+    calendar: defaultCalendarFeature,
+    isProduction: env.isProduction,
+    heartbeatJobsUrl: env.heartbeatJobsUrl,
+  }
 }
 
 /**
@@ -137,6 +158,13 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
       // Payments live: whatever a sandbox payment granted ends now (lib/jobs/endTestPeriod.ts).
       const testPeriodEnded = config.kpay.mode === 'live' ? await endTestPeriodSubscriptions(db) : 0
       const results = await runScheduledJobs(db, kycDocumentStoreFor(config.storage()))
+      // After the work succeeded, never before: the heartbeat means "the jobs ran". A failed ping is
+      // logged and does not fail the run; the monitor then alerts on the missing beat, as it should.
+      if (config.heartbeatJobsUrl) {
+        await (config.pingHeartbeat ?? pingOverHttp)(config.heartbeatJobsUrl).catch((err: unknown) =>
+          logger.warn({ error: err instanceof Error ? err.message : String(err) }, 'jobs heartbeat not sent'),
+        )
+      }
       return {
         jobs: { ...Object.fromEntries(results.map((r) => [r.name, r.processed])), endTestPeriodSubscriptions: testPeriodEnded },
         durationMs: Date.now() - started,

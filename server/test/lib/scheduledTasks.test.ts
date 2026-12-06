@@ -84,6 +84,24 @@ describe('unavailableReason', () => {
 })
 
 describe('defaultTaskRunners', () => {
+  // The heartbeat means "the jobs ran": sent after success, never instead of it.
+  it('pings the jobs heartbeat after a successful run', async () => {
+    const { db } = recordingDb()
+    const pingHeartbeat = vi.fn(async () => {})
+    await defaultTaskRunners(db, noLog, config({ heartbeatJobsUrl: 'https://beat.test/abc', pingHeartbeat })).jobs(signal)
+    expect(pingHeartbeat).toHaveBeenCalledWith('https://beat.test/abc')
+  })
+
+  it('does not fail the run when the heartbeat cannot be sent', async () => {
+    const { db } = recordingDb()
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const pingHeartbeat = vi.fn(async () => Promise.reject(new Error('monitor down')))
+    await expect(defaultTaskRunners(db, log, config({ heartbeatJobsUrl: 'https://beat.test/abc', pingHeartbeat })).jobs(signal)).resolves.toBeTruthy()
+    expect(log.warn).toHaveBeenCalled()
+    // The secret URL is never logged.
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('beat.test')
+  })
+
   it('refuses to drain the queue into the console, before touching the database', async () => {
     const { db, statements } = recordingDb()
     const runners = defaultTaskRunners(db, noLog, config({ messaging: { ...config().messaging, delivery: 'console' } }))

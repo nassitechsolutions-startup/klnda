@@ -82,6 +82,8 @@ export const env = {
   get originAuthSecret(): string | undefined {
     return readOriginAuthSecret()
   },
+  // Uptime heartbeat pinged after each successful jobs run (lib/scheduled/tasks.ts). Optional.
+  heartbeatJobsUrl: optional('HEARTBEAT_JOBS_URL'),
   // Bearer secret of POST /internal/tasks/:name, for a host without its own scheduler
   // (routes/scheduledTasks.ts). Unset: the route does not exist. Read lazily like the settings above.
   get schedulerSecret(): string | undefined {

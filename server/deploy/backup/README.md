@@ -27,6 +27,7 @@ client's public key, and uploads it to the private R2 bucket `klnda-backups`.
 | `R2_ENDPOINT` | job environment | `https://<account id>.eu.r2.cloudflarestorage.com`: the bucket is in the **EU jurisdiction**, which answers only on the `.eu.` endpoint (the account's other buckets use the plain one) |
 | `R2_BACKUP_BUCKET` | job environment | `klnda-backups` |
 | `AGE_RECIPIENT` | job environment | the client's age public key, `age1…` |
+| `HEARTBEAT_URL` | Secret Manager `heartbeat-backup-url` | Better Stack heartbeat "klnda nightly backup": pinged on success, with `/fail` on failure |
 
 The job runs as `klnda-backup@klnda-prod.iam.gserviceaccount.com`, which can read those three
 secrets and nothing else. The Cloud Scheduler job `klnda-backup-nightly` (europe-west3) starts it

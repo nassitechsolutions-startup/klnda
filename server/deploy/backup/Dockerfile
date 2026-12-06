@@ -2,7 +2,7 @@
 # pg_dump reads the production server, and its server runs the restore test inside the job.
 FROM postgres:18-bookworm
 RUN apt-get update \
- && apt-get install -y --no-install-recommends age rclone ca-certificates \
+ && apt-get install -y --no-install-recommends age rclone curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY backup.sh /usr/local/bin/klnda-backup
 RUN chmod 0755 /usr/local/bin/klnda-backup
