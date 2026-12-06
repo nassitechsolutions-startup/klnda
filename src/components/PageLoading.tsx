@@ -1,0 +1,32 @@
+import { useTranslation } from 'react-i18next'
+import { Logo } from '@/components/Logo'
+import { cn } from '@/lib/utils'
+
+/**
+ * Shown while the session (or a page's first data) is on its way. On a slow mobile connection
+ * that can take several seconds; a blank white page in the meantime reads as "broken", so the
+ * logo and a spinner say that something is happening.
+ */
+export function PageLoading() {
+  const { t } = useTranslation()
+  return (
+    <div role="status" aria-live="polite" className="grid min-h-screen place-items-center bg-surface-page px-6">
+      <div className="flex flex-col items-center gap-4">
+        <Logo size={34} withWordmark={false} />
+        <span className="animate-spin-slow size-6 rounded-full border-2 border-border-subtle border-t-rose-500" aria-hidden="true" />
+        <span className="text-body-sm text-ink-muted">{t('nav.loading')}</span>
+      </div>
+    </div>
+  )
+}
+
+/** The same signal inside a page, for a section whose data is still on its way. */
+export function SectionLoading({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <div role="status" aria-live="polite" className={cn('flex items-center justify-center gap-2.5 py-10 text-body-sm text-ink-muted', className)}>
+      <span className="animate-spin-slow size-4 rounded-full border-2 border-border-subtle border-t-rose-500" aria-hidden="true" />
+      {t('nav.loading')}
+    </div>
+  )
+}

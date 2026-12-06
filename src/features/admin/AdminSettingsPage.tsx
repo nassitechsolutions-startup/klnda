@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -118,7 +119,7 @@ export function AdminSettingsPage() {
     }
   }
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
     return (
@@ -164,7 +165,7 @@ export function AdminSettingsPage() {
 
       <div className="mt-5">
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : loadError || !draft ? (
           <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.errors.generic')}</div>
         ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -138,7 +139,7 @@ export function ClientAppointmentsPage() {
     navigate('/connexion')
   }
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'client') {
     return (
@@ -211,7 +212,7 @@ export function ClientAppointmentsPage() {
 
         <div data-tour="client-list" className="mt-4 flex flex-col gap-3.5">
           {loading ? (
-            <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+            <SectionLoading />
           ) : loadError ? (
             <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('client.errors.generic')}</div>
           ) : appointments && appointments.length > 0 ? (

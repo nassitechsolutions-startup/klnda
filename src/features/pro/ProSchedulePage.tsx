@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -128,7 +129,7 @@ export function ProSchedulePage() {
     }
   }
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -146,7 +147,7 @@ export function ProSchedulePage() {
 
       <div className="mt-5 flex flex-col gap-5">
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : loadError ? (
           <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
         ) : (
@@ -161,25 +162,25 @@ export function ProSchedulePage() {
                     {dayNames[day.weekday]}
                   </span>
                   <div className={cn('flex flex-1 items-center gap-2', day.isClosed && 'opacity-45')}>
-                    <span className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface-sunken px-3">
-                      <Icon name="clock" size={14} className="text-ink-subtle" />
+                    <span className="flex min-w-0 flex-1 items-center rounded-md border border-border-subtle bg-surface-sunken px-3 sm:flex-none">
                       <input
                         type="time"
                         aria-label={dayNames[day.weekday]}
                         value={day.opensAt ?? ''}
                         disabled={day.isClosed}
                         onChange={(e) => handleTimeChange(day.weekday, 'opensAt', e.target.value)}
-                        className="h-10 w-24 border-0 bg-transparent font-mono text-body-sm text-ink-strong outline-none disabled:cursor-not-allowed"
+                        className="h-11 w-full min-w-0 border-0 bg-transparent font-mono text-body-sm text-ink-strong outline-none disabled:cursor-not-allowed sm:w-24"
                       />
                     </span>
                     <span className="text-ink-subtle">—</span>
-                    <span className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface-sunken px-3">
+                    <span className="flex min-w-0 flex-1 items-center rounded-md border border-border-subtle bg-surface-sunken px-3 sm:flex-none">
                       <input
                         type="time"
+                        aria-label={t('pro.schedule.closesAtLabel', { day: dayNames[day.weekday] })}
                         value={day.closesAt ?? ''}
                         disabled={day.isClosed}
                         onChange={(e) => handleTimeChange(day.weekday, 'closesAt', e.target.value)}
-                        className="h-10 w-24 border-0 bg-transparent font-mono text-body-sm text-ink-strong outline-none disabled:cursor-not-allowed"
+                        className="h-11 w-full min-w-0 border-0 bg-transparent font-mono text-body-sm text-ink-strong outline-none disabled:cursor-not-allowed sm:w-24"
                       />
                     </span>
                   </div>

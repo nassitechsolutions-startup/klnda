@@ -34,6 +34,8 @@ const GOOGLE_ERROR_KEYS: Record<string, string> = {
   cancelled: 'auth.errors.googleCancelled',
   failed: 'auth.errors.googleFailed',
   email_taken: 'auth.errors.googleEmailTaken',
+  email_taken_pro: 'auth.errors.proEmailTaken',
+  client_account: 'auth.errors.googleClientAccount',
   email_unverified: 'auth.errors.googleEmailUnverified',
   banned: 'auth.errors.accountBanned',
   not_allowed: 'auth.errors.googleNotAllowed',
@@ -216,7 +218,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
         case 'INVALID_CREDENTIALS':
           return t('auth.errors.serverBadCredentials')
         case 'EMAIL_TAKEN':
-          return t('auth.errors.serverEmailTaken')
+          // One account, one role: on the business signup, say how to get a business account.
+          return t(isProSignup ? 'auth.errors.proEmailTaken' : 'auth.errors.serverEmailTaken')
         case 'PHONE_TAKEN':
           return t('auth.errors.serverPhoneTaken')
         case 'ACCOUNT_SUSPENDED':

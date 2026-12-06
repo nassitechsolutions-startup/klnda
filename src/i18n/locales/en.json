@@ -14,7 +14,8 @@
     "menu": "Menu",
     "closeMenu": "Close menu",
     "mySpace": "My space",
-    "preferences": "Preferences"
+    "preferences": "Preferences",
+    "loading": "Loading…"
   },
   "landing": {
     "badge": "Live availability",
@@ -337,6 +338,7 @@
       "otpInvalid": "Incorrect code. Check it and try again.",
       "serverBadCredentials": "Incorrect credentials. Check your email and your password.",
       "serverEmailTaken": "That email is already in use. Log in or pick another.",
+      "proEmailTaken": "This address already has a klnda account. To register your business, use another email address.",
       "serverPhoneTaken": "That number is already used by another account.",
       "accountSuspended": "Your account has been suspended. Contact support to learn more.",
       "accountBanned": "Your account has been banned.",
@@ -350,7 +352,8 @@
       "googleFailed": "Google sign-in didn't go through. Please try again.",
       "googleEmailTaken": "An account already exists with this email address. Sign in with your password.",
       "googleEmailUnverified": "Your Google address isn't verified. Sign up with your email and a password.",
-      "googleNotAllowed": "This account signs in with its password only."
+      "googleNotAllowed": "This account signs in with its password only.",
+      "googleClientAccount": "This Google account is already a client account. To register your business, use another email address or another Google account."
     },
     "visual": {
       "overline": "klnda · Cameroon",
@@ -1141,6 +1144,7 @@
       "bufferNote": "A fixed 10-minute buffer is applied automatically between two appointments. Not editable in V1.",
       "openLabel": "Open",
       "closedLabel": "Closed",
+      "closesAtLabel": "Closing time on {{day}}",
       "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
       "holidays": "Time off and closures",
       "addHoliday": "Add time off",

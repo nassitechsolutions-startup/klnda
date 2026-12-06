@@ -142,6 +142,54 @@ describe('GET /api/auth/google/callback', () => {
     expect(result.session).toBeDefined()
   })
 
+  // One account, one role: asking for a business account with a client's Google account must say
+  // so, not quietly open the client space.
+  it('refuses the pro signup for a Google account that is already a client, without opening a session', async () => {
+    const { app, fake } = setup()
+    fake.identity = identity()
+    await testDb().query(
+      `INSERT INTO users (role, full_name, email, google_sub, phone_e164, phone_verified_at, cgu_accepted_at) VALUES ('client', 'A', $1, $2, $3, now(), now())`,
+      [fake.identity.email, fake.identity.sub, `+2376${String(Date.now()).slice(-8)}`],
+    )
+    const { cookieHeader, state } = await start(app, fake, '?intent=pro')
+
+    const result = await callback(app, cookieHeader, `code=good-code&state=${encodeURIComponent(state)}`)
+
+    expect(result.outcome).toBe('client_account')
+    expect(result.session).toBeUndefined()
+    const row = (await testDb().query('SELECT role FROM users WHERE google_sub = $1', [fake.identity.sub])).rows[0]
+    expect(row?.role).toBe('client')
+  })
+
+  it('still signs a business owner in from the pro signup', async () => {
+    const { app, fake } = setup()
+    fake.identity = identity()
+    await testDb().query(`INSERT INTO users (role, full_name, email, google_sub, cgu_accepted_at) VALUES ('business_owner', 'B', $1, $2, now())`, [
+      fake.identity.email,
+      fake.identity.sub,
+    ])
+    const { cookieHeader, state } = await start(app, fake, '?intent=pro')
+
+    const result = await callback(app, cookieHeader, `code=good-code&state=${encodeURIComponent(state)}`)
+
+    expect(result.outcome).toBe('done')
+    expect(result.session).toBeDefined()
+  })
+
+  it('answers email_taken_pro when the pro signup meets an address that already has an account', async () => {
+    const { app, fake } = setup()
+    fake.identity = identity()
+    await testDb().query(`INSERT INTO users (role, full_name, email, password_hash, cgu_accepted_at) VALUES ('client', 'Owner', $1, 'x', now())`, [
+      fake.identity.email,
+    ])
+    const { cookieHeader, state } = await start(app, fake, '?intent=pro')
+
+    const result = await callback(app, cookieHeader, `code=good-code&state=${encodeURIComponent(state)}`)
+
+    expect(result.outcome).toBe('email_taken_pro')
+    expect(result.session).toBeUndefined()
+  })
+
   // --- the controls, defeated ---------------------------------------------------------------
 
   it('refuses a callback whose state is not the one this browser was given (login CSRF)', async () => {

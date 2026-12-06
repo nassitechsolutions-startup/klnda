@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -95,7 +96,7 @@ export function ProOverviewPage() {
     }
   }
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -163,7 +164,7 @@ export function ProOverviewPage() {
       <GuidedTour steps={PRO_TOUR} open={tour.open} onFinish={tour.finish} onDismiss={tour.dismiss} />
 
       {loading ? (
-        <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+        <SectionLoading />
       ) : loadError && !overview ? (
         <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
       ) : (
@@ -240,7 +241,7 @@ export function ProOverviewPage() {
             </div>
 
             {agendaLoading ? (
-              <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+              <SectionLoading />
             ) : agendaView === 'day' ? (
               dayAgenda?.isClosed ? (
                 <div className="flex flex-col items-center gap-2.5 px-6 py-10 text-center">

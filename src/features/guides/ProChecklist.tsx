@@ -100,7 +100,9 @@ function ChecklistRow({ step, onHoursOk }: { step: ChecklistStep; onHoursOk: () 
       >
         {step.done && <Icon name="check" size={14} />}
       </span>
-      <span className="min-w-0 flex-1">
+      {/* On a phone the text keeps the whole row and the buttons go underneath; beside it they
+          squeezed it to one word per line. */}
+      <span className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] sm:basis-0">
         <span className={cn('block text-body-sm font-semibold', step.done ? 'text-ink-muted line-through' : 'text-ink-strong')}>
           {t(`guides.checklist.steps.${step.id}.title`)}
           <span className="sr-only">, {step.done ? t('guides.checklist.done') : t('guides.checklist.todo')}</span>
@@ -108,7 +110,7 @@ function ChecklistRow({ step, onHoursOk }: { step: ChecklistStep; onHoursOk: () 
         {!step.done && <span className="mt-0.5 block text-caption text-ink-muted">{t(`guides.checklist.steps.${step.id}.body`)}</span>}
       </span>
       {!step.done && (
-        <span className="flex gap-2">
+        <span className="ml-10 flex flex-wrap gap-2 sm:ml-0">
           {step.id === 'hours' && (
             <Button variant="outline" size="sm" onClick={onHoursOk}>
               {t('guides.checklist.hoursOk')}

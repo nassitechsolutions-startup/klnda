@@ -181,7 +181,7 @@ describe('BookingPage', () => {
     })
 
     await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
-    await waitFor(() => expect(screen.queryByText('…')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Chargement…')).not.toBeInTheDocument())
     await user.click(screen.getByText('Coloration & brushing'))
     await user.click(screen.getByRole('button', { name: 'Continuer' }))
     await user.click(await screen.findByRole('button', { name: '09:00' }))
@@ -220,7 +220,7 @@ describe('BookingPage', () => {
     })
 
     await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
-    await waitFor(() => expect(screen.queryByText('…')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Chargement…')).not.toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Continuer' }))
     await user.click(await screen.findByRole('button', { name: '09:00' }))
     await user.click(screen.getByRole('button', { name: 'Réserver' }))

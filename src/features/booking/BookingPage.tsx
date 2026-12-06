@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
@@ -196,11 +197,11 @@ export function BookingPage() {
     <div className="flex min-h-screen flex-col bg-surface-page">
       <div className="relative overflow-hidden border-b border-border-subtle">
         <FluidHeroBackground />
-        <div className="relative mx-auto flex max-w-240 items-center gap-5 px-6 py-10">
-          <Avatar name={business.name} size={60} />
-          <div>
-            <h1 className="font-display text-h1 text-ink-strong">{business.name}</h1>
-            <div className="mt-1 flex flex-wrap gap-4 text-body-sm text-ink-muted">
+        <div className="relative mx-auto flex max-w-240 items-center gap-3.5 px-4 py-6 sm:gap-5 sm:px-6 sm:py-10">
+          <Avatar name={business.name} size={52} />
+          <div className="min-w-0">
+            <h1 className="font-display text-h2 break-words text-ink-strong sm:text-h1">{business.name}</h1>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-muted">
               <span className="flex items-center gap-1.5">
                 <Icon name="map-pin" size={15} />
                 {business.address}, {business.area}
@@ -211,7 +212,7 @@ export function BookingPage() {
               </span>
             </div>
           </div>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-3 self-start sm:self-center">
             <Badge tone="success" dot className="hidden sm:inline-flex">
               {t('booking.badge')}
             </Badge>
@@ -219,7 +220,7 @@ export function BookingPage() {
               type="button"
               onClick={toggleTheme}
               aria-label="Theme"
-              className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle bg-surface-card/80 text-ink-muted backdrop-blur-sm transition-colors hover:border-rose-500 hover:text-rose-500"
+              className="grid size-10 shrink-0 place-items-center rounded-md border border-border-subtle bg-surface-card/80 text-ink-muted backdrop-blur-sm transition-colors hover:border-rose-500 hover:text-rose-500"
             >
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
             </button>
@@ -227,7 +228,7 @@ export function BookingPage() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-240 flex-1 px-6 py-8 pb-16">
+      <div className="mx-auto w-full max-w-240 flex-1 px-3 py-4 pb-16 sm:px-6 sm:py-8">
         {!bookable ? (
           <Card className="mx-auto mt-10 max-w-130 p-12 text-center">
             <p className="text-ink-muted">{t('booking.notBookable')}</p>
@@ -236,8 +237,8 @@ export function BookingPage() {
           <BookingConfirmation service={service} whenLabel={whenLabel ?? ''} publicRef={created.publicRef} onBookAnother={handleBookAnother} />
         ) : (
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
-            <Card className="p-8">
-              <div className="mb-6">
+            <Card className="p-4 sm:p-8">
+              <div className="mb-5 sm:mb-6">
                 <Stepper step={step} labels={steps} />
               </div>
 
@@ -273,7 +274,7 @@ export function BookingPage() {
                         {formatBookingDate(selectedDate, i18n.language)}
                       </div>
                       {availabilityLoading ? (
-                        <div className="text-body-sm text-ink-muted">…</div>
+                        <SectionLoading className="justify-start py-0" />
                       ) : unavailableDays.includes(selectedDay) ? (
                         <div className="text-body-sm text-ink-muted">{t('booking.time.pickDay')}</div>
                       ) : slots.length === 0 ? (
@@ -293,14 +294,16 @@ export function BookingPage() {
                 </div>
               )}
 
-              <div className="mt-8 flex gap-3">
+              {/* On a phone the next step stays in reach of the thumb: the bar sticks to the bottom of
+                  the screen instead of waiting below the whole list of services. */}
+              <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex gap-3 border-t border-border-subtle bg-surface-card/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:mt-8 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                 {step > 0 && (
                   <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
                     {t('booking.nav.back')}
                   </Button>
                 )}
                 {step === 0 ? (
-                  <Button className="ml-auto" onClick={() => setStep(1)}>
+                  <Button className="ml-auto flex-1 sm:flex-none" onClick={() => setStep(1)}>
                     {t('booking.nav.continue')}
                     <Icon name="arrow-right" size={16} />
                   </Button>
@@ -317,7 +320,7 @@ export function BookingPage() {
                     </span>
                   </div>
                 ) : (
-                  <Button className="ml-auto" disabled={!time || submitting} onClick={handleBook}>
+                  <Button className="ml-auto flex-1 sm:flex-none" disabled={!time || submitting} onClick={handleBook}>
                     {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : t('booking.nav.book')}
                   </Button>
                 )}

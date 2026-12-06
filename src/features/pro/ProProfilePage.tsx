@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -199,7 +200,7 @@ export function ProProfilePage() {
     return i18n.language === 'en' ? match.nameEn : match.nameFr
   }
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -234,7 +235,7 @@ export function ProProfilePage() {
       </div>
 
       {loading ? (
-        <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+        <SectionLoading />
       ) : loadError || !profile || !shown ? (
         <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
       ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { PageLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
@@ -186,7 +187,7 @@ export function OnboardingPage() {
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
 
-  if (session.loading) return null
+  if (session.loading) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (

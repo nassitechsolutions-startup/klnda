@@ -28,7 +28,7 @@ export function ServiceCard({
         }
       }}
       className={cn(
-        'flex cursor-pointer items-start gap-4 rounded-xl border p-5 transition-shadow',
+        'flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-shadow sm:gap-4 sm:p-5',
         selected
           ? 'border-border-brand bg-surface-brand-soft'
           : 'border-border-subtle bg-surface-card hover:shadow-md',
@@ -36,9 +36,9 @@ export function ServiceCard({
     >
       <span className={cn('mt-1.5 size-2.5 shrink-0 rounded-full', accentClassName)} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-4">
+        <div className="flex items-baseline justify-between gap-3">
           <span className="font-display text-h4 font-semibold text-ink-strong">{service.name}</span>
-          <span className="text-body font-bold text-ink-strong">
+          <span className="shrink-0 text-body font-bold whitespace-nowrap text-ink-strong">
             {service.priceXaf === 0 ? t('booking.service.free') : formatFcfa(service.priceXaf)}
           </span>
         </div>
