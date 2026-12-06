@@ -15,7 +15,10 @@
     "closeMenu": "Close menu",
     "mySpace": "My space",
     "preferences": "Preferences",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "unreachableTitle": "Can't reach the server",
+    "unreachableBody": "Your internet connection seems unstable. Check it, then try again.",
+    "retry": "Try again"
   },
   "landing": {
     "badge": "Live availability",

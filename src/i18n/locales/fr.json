@@ -15,7 +15,10 @@
     "closeMenu": "Fermer le menu",
     "mySpace": "Mon espace",
     "preferences": "Préférences",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "unreachableTitle": "Connexion au serveur impossible",
+    "unreachableBody": "Votre connexion internet semble instable. Vérifiez-la, puis réessayez.",
+    "retry": "Réessayer"
   },
   "landing": {
     "badge": "Disponibilités en temps réel",

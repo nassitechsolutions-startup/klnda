@@ -1,14 +1,33 @@
+import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Logo } from '@/components/Logo'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { SessionContext } from '@/providers/SessionContext'
 
 /**
  * Shown while the session (or a page's first data) is on its way. On a slow mobile connection
  * that can take several seconds; a blank white page in the meantime reads as "broken", so the
  * logo and a spinner say that something is happening.
  */
+//
+// When the session could not be checked at all (no answer after several attempts), it says so and
+// offers to try again, rather than treating the person as signed out.
 export function PageLoading() {
   const { t } = useTranslation()
+  const session = useContext(SessionContext)
+  if (session?.unreachable) {
+    return (
+      <div role="alert" className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
+        <div className="flex max-w-sm flex-col items-center gap-4">
+          <Logo size={34} withWordmark={false} />
+          <p className="font-display text-h3 font-semibold text-ink-strong">{t('nav.unreachableTitle')}</p>
+          <p className="text-body-sm text-ink-muted">{t('nav.unreachableBody')}</p>
+          <Button onClick={() => void session.retry?.()}>{t('nav.retry')}</Button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div role="status" aria-live="polite" className="grid min-h-screen place-items-center bg-surface-page px-6">
       <div className="flex flex-col items-center gap-4">

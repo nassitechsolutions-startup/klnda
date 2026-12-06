@@ -187,7 +187,8 @@ export function OnboardingPage() {
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
 
-  if (session.loading) return <PageLoading />
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (

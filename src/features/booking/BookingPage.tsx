@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -44,6 +44,7 @@ export function BookingPage() {
   const [serviceId, setServiceId] = useState<string | undefined>(undefined)
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDay, setSelectedDay] = useState(today.getDate())
+  const slotsRef = useRef<HTMLDivElement>(null)
   const [time, setTime] = useState<string | undefined>(undefined)
 
   const [availability, setAvailability] = useState<Availability | null>(null)
@@ -193,6 +194,15 @@ export function BookingPage() {
     return <div className="min-h-screen bg-surface-page" />
   }
 
+  // On a phone the calendar fills the screen and the times sit below it: after a day is picked,
+  // bring them into view rather than leaving the person to guess that they must scroll.
+  function handleSelectDay(day: number) {
+    setSelectedDay(day)
+    if (window.matchMedia('(max-width: 639px)').matches) {
+      window.requestAnimationFrame(() => slotsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
       <div className="relative overflow-hidden border-b border-border-subtle">
@@ -264,12 +274,12 @@ export function BookingPage() {
                     <MiniCalendar
                       month={month}
                       selectedDay={selectedDay}
-                      onSelectDay={setSelectedDay}
+                      onSelectDay={handleSelectDay}
                       onChangeMonth={handleChangeMonth}
                       unavailableDays={unavailableDays}
                       className="border-none bg-surface-sunken shadow-none"
                     />
-                    <div>
+                    <div ref={slotsRef} className="scroll-mt-4">
                       <div className="mb-3 text-body-sm font-semibold text-ink-strong capitalize">
                         {formatBookingDate(selectedDate, i18n.language)}
                       </div>

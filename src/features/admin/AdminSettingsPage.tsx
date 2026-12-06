@@ -119,7 +119,8 @@ export function AdminSettingsPage() {
     }
   }
 
-  if (session.loading) return <PageLoading />
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
     return (
