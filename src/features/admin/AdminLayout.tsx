@@ -39,7 +39,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   async function handleLogout() {
     await authApi.logout().catch(() => undefined)
-    await session.refresh()
+    // Cleared here, not re-read from the server: on a flaky connection a re-read could keep the
+    // previous account on screen after the person asked to leave.
+    session.signOut?.()
     navigate('/connexion')
   }
 

@@ -18,7 +18,8 @@
     "loading": "Loading…",
     "unreachableTitle": "Can't reach the server",
     "unreachableBody": "Your internet connection seems unstable. Check it, then try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "language": "Language"
   },
   "landing": {
     "badge": "Live availability",
@@ -341,7 +342,7 @@
       "otpInvalid": "Incorrect code. Check it and try again.",
       "serverBadCredentials": "Incorrect credentials. Check your email and your password.",
       "serverEmailTaken": "That email is already in use. Log in or pick another.",
-      "proEmailTaken": "This address already has a klnda account. To register your business, use another email address.",
+      "proEmailTaken": "This address already has a klnda account. If it is your business account, log in. Otherwise, use another email address to register your business.",
       "serverPhoneTaken": "That number is already used by another account.",
       "accountSuspended": "Your account has been suspended. Contact support to learn more.",
       "accountBanned": "Your account has been banned.",

@@ -73,4 +73,64 @@ describe('SessionProvider', () => {
 
     await waitFor(() => expect(screen.getByText('connecté : Chantal Mballa')).toBeInTheDocument())
   })
+
+  // Review finding: a rate limit (429, answered as BAD_REQUEST) used to clear the user.
+  it('does not sign out on a refusal that is not about the session (rate limit)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(429, { error: { code: 'BAD_REQUEST' } }))
+    renderWith(fetchMock)
+
+    expect(await screen.findByText('Connexion au serveur impossible')).toBeInTheDocument()
+    expect(screen.queryByText('déconnecté')).not.toBeInTheDocument()
+  })
+
+  it('forgets the session at once on sign-out, without asking the server again', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, ME))
+    vi.stubGlobal('fetch', fetchMock)
+    function SignOut() {
+      const session = useContext(SessionContext)
+      return <button onClick={() => session?.signOut?.()}>sortir</button>
+    }
+    render(
+      <SessionProvider retryDelaysMs={[0, 0]}>
+        <Probe />
+        <SignOut />
+      </SessionProvider>,
+    )
+    await screen.findByText('connecté : Chantal Mballa')
+    const calls = fetchMock.mock.calls.length
+
+    await user.click(screen.getByRole('button', { name: 'sortir' }))
+
+    expect(screen.getByText('déconnecté')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(calls)
+  })
+
+  // Review finding: a slow first check still retrying must not overwrite a newer, successful one.
+  it('ignores an older check that answers after a newer one', async () => {
+    let releaseFirst: (r: Response) => void = () => undefined
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (releaseFirst = resolve)))
+      .mockResolvedValueOnce(jsonResponse(200, ME))
+    vi.stubGlobal('fetch', fetchMock)
+    function Refresh() {
+      const session = useContext(SessionContext)
+      return <button onClick={() => void session?.refresh()}>recharger</button>
+    }
+    const user = userEvent.setup()
+    render(
+      <SessionProvider retryDelaysMs={[0, 0]}>
+        <Probe />
+        <Refresh />
+      </SessionProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'recharger' }))
+    expect(await screen.findByText('connecté : Chantal Mballa')).toBeInTheDocument()
+
+    releaseFirst(jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByText('connecté : Chantal Mballa')).toBeInTheDocument()
+  })
 })

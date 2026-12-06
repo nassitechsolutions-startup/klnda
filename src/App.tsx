@@ -34,7 +34,8 @@ const NotFoundPage = lazy(() => import('./features/system/NotFoundPage').then((m
 function App() {
   return (
     <MaintenanceGate>
-      <Suspense fallback={<PageLoading />}>
+      {/* A page's code on its way says nothing about the session: no "unreachable" notice here. */}
+      <Suspense fallback={<PageLoading sessionAware={false} />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/recherche" element={<SearchPage />} />

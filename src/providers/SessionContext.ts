@@ -12,6 +12,8 @@ export interface SessionContextValue {
   refresh: () => Promise<SessionUser | null>
   /** Checks the session again after `unreachable`. */
   retry?: () => Promise<void>
+  /** Forgets the session at once, after a logout. */
+  signOut?: () => void
 }
 
 export const SessionContext = createContext<SessionContextValue | null>(null)

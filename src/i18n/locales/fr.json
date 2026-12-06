@@ -18,7 +18,8 @@
     "loading": "Chargement…",
     "unreachableTitle": "Connexion au serveur impossible",
     "unreachableBody": "Votre connexion internet semble instable. Vérifiez-la, puis réessayez.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "language": "Langue"
   },
   "landing": {
     "badge": "Disponibilités en temps réel",
@@ -341,7 +342,7 @@
       "otpInvalid": "Code incorrect. Vérifiez et réessayez.",
       "serverBadCredentials": "Identifiants incorrects. Vérifiez votre email et votre mot de passe.",
       "serverEmailTaken": "Cet email est déjà utilisé. Connectez-vous ou choisissez-en un autre.",
-      "proEmailTaken": "Cette adresse a déjà un compte klnda. Pour inscrire votre entreprise, utilisez une autre adresse e-mail.",
+      "proEmailTaken": "Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise.",
       "serverPhoneTaken": "Ce numéro est déjà utilisé par un autre compte.",
       "accountSuspended": "Votre compte a été suspendu. Contactez le support pour en savoir plus.",
       "accountBanned": "Votre compte a été banni.",

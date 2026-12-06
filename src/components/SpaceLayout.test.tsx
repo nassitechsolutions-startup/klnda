@@ -91,4 +91,15 @@ describe('SpaceLayout', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+
+  // Review finding: choosing the page already shown changes no path and left the drawer open.
+  it('closes the menu when the current page is chosen again', async () => {
+    const user = userEvent.setup()
+    renderSpace()
+
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: /Demandes/ }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })

@@ -272,7 +272,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Créer mon compte' }))
 
     expect(
-      await screen.findByText('Cette adresse a déjà un compte klnda. Pour inscrire votre entreprise, utilisez une autre adresse e-mail.'),
+      await screen.findByText("Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise."),
     ).toBeInTheDocument()
   })
 
@@ -344,7 +344,7 @@ describe('AuthPage', () => {
     it.each([
       ['email_taken', 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.'],
       ['client_account', 'Ce compte Google est déjà un compte client. Pour inscrire votre entreprise, utilisez une autre adresse e-mail ou un autre compte Google.'],
-      ['email_taken_pro', 'Cette adresse a déjà un compte klnda. Pour inscrire votre entreprise, utilisez une autre adresse e-mail.'],
+      ['email_taken_pro', "Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise."],
       ['cancelled', 'Connexion avec Google annulée.'],
       ['failed', "La connexion avec Google n'a pas abouti. Réessayez."],
       ['something-unexpected', "La connexion avec Google n'a pas abouti. Réessayez."],

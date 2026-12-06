@@ -2,14 +2,14 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
 /**
- * FR / EN toggle. Each half is at least 40 px tall and wide, so it can be hit with a thumb, and
- * says which language it switches to for screen readers.
+ * FR / EN toggle. Each half is at least 40 px tall and wide, so it can be hit with a thumb; each
+ * button carries its language (lang) and whether it is the current one (aria-pressed).
  */
 export function LanguageSwitch({ className }: { className?: string }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const current = i18n.language === 'en' ? 'en' : 'fr'
   return (
-    <div role="group" aria-label="Langue / Language" className={cn('flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium', className)}>
+    <div role="group" aria-label={t('nav.language')} className={cn('flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium', className)}>
       {(['fr', 'en'] as const).map((lang) => (
         <button
           key={lang}

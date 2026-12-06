@@ -10,6 +10,13 @@ export interface SessionUser {
   accountSuspended?: boolean
 }
 
+/**
+ * How long one session check may take. A mobile connection that accepts the request and never
+ * answers would otherwise leave the page on its spinner forever; past this, the check fails like
+ * a lost connection and SessionProvider retries it.
+ */
+export const ME_TIMEOUT_MS = 15_000
+
 export function getMe() {
-  return apiFetch<SessionUser>('/api/me')
+  return apiFetch<SessionUser>('/api/me', { signal: AbortSignal.timeout(ME_TIMEOUT_MS) })
 }

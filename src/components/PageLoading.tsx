@@ -13,10 +13,10 @@ import { SessionContext } from '@/providers/SessionContext'
 //
 // When the session could not be checked at all (no answer after several attempts), it says so and
 // offers to try again, rather than treating the person as signed out.
-export function PageLoading() {
+export function PageLoading({ sessionAware = true }: { sessionAware?: boolean }) {
   const { t } = useTranslation()
   const session = useContext(SessionContext)
-  if (session?.unreachable) {
+  if (sessionAware && session?.unreachable) {
     return (
       <div role="alert" className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
         <div className="flex max-w-sm flex-col items-center gap-4">

@@ -67,6 +67,8 @@ export function SpaceLayout({
       <NavLink
         key={item.to}
         to={item.to}
+        // Tapping the page already shown changes no path, so the effect below would not close it.
+        onClick={onPhone ? () => setMenuOpen(false) : undefined}
         className={({ isActive }) =>
           cn(
             'flex items-center gap-3 rounded-md px-3.5 font-semibold',
@@ -147,6 +149,7 @@ export function SpaceLayout({
                   {footerLink && (
                     <Link
                       to={footerLink.to}
+                      onClick={() => setMenuOpen(false)}
                       className="mx-3 flex min-h-12 items-center gap-3 rounded-md px-3.5 text-body font-semibold text-ink-muted hover:bg-surface-sunken"
                     >
                       <Icon name={footerLink.icon} size={19} />

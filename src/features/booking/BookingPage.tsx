@@ -134,6 +134,13 @@ export function BookingPage() {
   async function handleBook() {
     if (!service || !dayAvailability || !time) return
     if (session.loading) return
+    // The session could not be checked (bad connection): say so and check again, rather than
+    // sending someone who may well be signed in to the login page.
+    if (session.unreachable) {
+      setBookingError(t('nav.unreachableBody'))
+      void session.retry?.()
+      return
+    }
     if (!session.user) {
       navigate('/connexion', { state: { from: location.pathname } })
       return
