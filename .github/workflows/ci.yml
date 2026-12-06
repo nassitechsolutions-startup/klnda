@@ -9,10 +9,9 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Nightly, for the Neon parity job below.
-  schedule:
-    - cron: '0 3 * * *'
-  # The same Neon parity run on demand (Actions -> CI -> Run workflow), to check a database change
+  # No nightly run any more: on Neon's free plan the nightly parity job spent compute hours the
+  # production database needs (2026-12-06). Run it on demand before a database change.
+  # The Neon parity run on demand (Actions -> CI -> Run workflow), to check a database change
   # or a rotated DATABASE_URL secret without waiting for the night.
   workflow_dispatch:
 

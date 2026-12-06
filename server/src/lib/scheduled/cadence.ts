@@ -1,18 +1,22 @@
 import type { TaskName } from './tasks.js'
 
 /**
- * Which tasks an external cron that fires every minute starts at a given time (UTC).
+ * Which tasks an external cron that fires every fifteen minutes starts at a given time (UTC).
  *
  * One cron, not one per task: Cloudflare's free plan allows five per account. The cadences:
- *   - notifications: every run. The queue carries reminders, invitations and password-reset links;
- *     a minute is the longest a message waits, which matters for a reset link someone is waiting
- *     for. Calling the API this often also keeps it warm on hosts that scale to zero.
- *   - jobs, payments, calendar: every fifteen minutes, the quarter-hour cadence of spec §7.8 that the
- *     one-off processes were written for (scripts/jobs.ts, reconcile.ts, calendar.ts).
+ *   - all four tasks, every fifteen minutes: the quarter-hour cadence of spec §7.8 that the one-off
+ *     processes were written for (scripts/jobs.ts, reconcile.ts, calendar.ts).
+ *
+ * The queue (reminders, invitations, password-reset links) was drained every minute for a while. On
+ * Neon's free plan that kept the database awake around the clock, since it only sleeps after five
+ * idle minutes, and spent the month's 100 compute hours in days (2026-12-06). Every fifteen minutes
+ * it sleeps most of the time. The cost: a queued message waits up to fifteen minutes. The phone
+ * verification code is not queued and leaves at once.
  */
-export const CRON_EXPRESSION = '* * * * *'
+export const CRON_EXPRESSION = '*/15 * * * *'
 
 export function tasksDueAt(at: Date): TaskName[] {
   const quarterHour = at.getUTCMinutes() % 15 === 0
+  // A tick off the quarter hour (a manual run, a delayed cron) still drains the queue.
   return quarterHour ? ['notifications', 'jobs', 'payments', 'calendar'] : ['notifications']
 }
