@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
-import { useTheme } from '@/hooks/useTheme'
-import { cn } from '@/lib/utils'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { useAccountLink } from '@/hooks/useAccountLink'
 
 export function SearchHeader({
   query,
@@ -20,45 +21,25 @@ export function SearchHeader({
   onCityChange: (value: string) => void
   onSubmit: () => void
 }) {
-  const { t, i18n } = useTranslation()
-  const { theme, toggleTheme } = useTheme()
+  const { t } = useTranslation()
+  const account = useAccountLink()
 
   return (
-    <div className="sticky top-0 z-30 border-b border-border-subtle bg-surface-page/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-(--container-max) items-center justify-between gap-5 px-6 py-3.5">
+    // Sticky from tablet up only: on a phone the three-row form would cover a third of the screen.
+    <div className="z-30 border-b border-border-subtle bg-surface-page/80 backdrop-blur-md sm:sticky sm:top-0">
+      <div className="mx-auto flex max-w-(--container-max) items-center justify-between gap-3 px-4 py-2.5 sm:gap-5 sm:px-6 sm:py-3.5">
         <Link to="/">
           <Logo />
         </Link>
         <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('fr')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              FR
-            </button>
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('en')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              EN
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Theme"
-            className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-          </button>
+          {/* No room for the preferences on a phone: the language follows the browser there. */}
+          <LanguageSwitch className="hidden sm:flex" />
+          <ThemeToggle className="hidden sm:grid" />
           <a
-            href="/connexion"
-            className="rounded-md border border-border-subtle px-4 py-2 text-body-sm font-semibold text-ink-strong hover:bg-surface-sunken"
+            href={account.href}
+            className="flex h-10 items-center rounded-md border border-border-subtle px-4 text-body-sm font-semibold text-ink-strong hover:bg-surface-sunken"
           >
-            {t('nav.login')}
+            {account.label}
           </a>
         </div>
       </div>
@@ -68,7 +49,7 @@ export function SearchHeader({
           e.preventDefault()
           onSubmit()
         }}
-        className="mx-auto flex max-w-(--container-max) flex-col gap-2.5 px-6 pb-3 sm:flex-row sm:items-center"
+        className="mx-auto flex max-w-(--container-max) flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center sm:gap-2.5 sm:px-6"
       >
         <div className="flex flex-1 flex-col gap-2.5 sm:flex-row">
           <span className="flex flex-[1.2] items-center gap-2.5 rounded-md border border-border bg-surface-card px-3.5 focus-within:border-rose-500">
@@ -77,7 +58,7 @@ export function SearchHeader({
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               placeholder={t('search.whatPlaceholder')}
-              className="min-w-0 flex-1 border-none bg-transparent py-3.5 text-body outline-none"
+              className="min-w-0 flex-1 border-none bg-transparent py-3 text-body outline-none sm:py-3.5"
             />
           </span>
           <span className="flex flex-1 items-center gap-2.5 rounded-md border border-border bg-surface-card px-3.5 focus-within:border-rose-500">
@@ -86,7 +67,7 @@ export function SearchHeader({
               value={city}
               onChange={(e) => onCityChange(e.target.value)}
               placeholder={t('search.wherePlaceholder')}
-              className="min-w-0 flex-1 border-none bg-transparent py-3.5 text-body outline-none"
+              className="min-w-0 flex-1 border-none bg-transparent py-3 text-body outline-none sm:py-3.5"
             />
           </span>
         </div>

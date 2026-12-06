@@ -10,7 +10,11 @@
   "nav": {
     "howItWorks": "How it works",
     "forBusinesses": "For businesses",
-    "login": "Log in"
+    "login": "Log in",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "mySpace": "My space",
+    "preferences": "Preferences"
   },
   "landing": {
     "badge": "Live availability",

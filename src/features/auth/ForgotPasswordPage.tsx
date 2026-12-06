@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
-import { useTheme } from '@/hooks/useTheme'
 import { ApiRequestError } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import { PasswordRulesChecklist } from './components/PasswordRulesChecklist'
 import { PasswordStrengthMeter } from './components/PasswordStrengthMeter'
 import { ResetStepper } from './components/ResetStepper'
@@ -29,8 +29,7 @@ const SCREEN_ICON: Record<Screen, IconName> = { ask: 'key-round', sent: 'mail-ch
 // load of /mot-de-passe-oublie?token=... — not a client-side transition from "ask"/"sent". Those
 // two screens still exist for the case a token isn't in the URL yet.
 export function ForgotPasswordPage() {
-  const { t, i18n } = useTranslation()
-  const { theme, toggleTheme } = useTheme()
+  const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const tokenFromUrl = searchParams.get('token')
 
@@ -178,30 +177,8 @@ export function ForgotPasswordPage() {
           <Logo size={26} />
         </Link>
         <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('fr')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              FR
-            </button>
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('en')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              EN
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Theme"
-            className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-          </button>
+          <LanguageSwitch />
+          <ThemeToggle />
         </div>
       </div>
 
@@ -319,7 +296,7 @@ export function ForgotPasswordPage() {
                         type="button"
                         onClick={() => setShowPassword((s) => !s)}
                         aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
-                        className="shrink-0 text-ink-subtle hover:text-ink-strong"
+                        className="-mr-2 grid size-10 shrink-0 place-items-center text-ink-subtle hover:text-ink-strong"
                       >
                         <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
                       </button>

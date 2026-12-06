@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
 import { useSession } from '@/hooks/useSession'
-import { useTheme } from '@/hooks/useTheme'
+import { spaceHome } from '@/lib/spaceHome'
 import { cn } from '@/lib/utils'
 import { ApiRequestError } from '@/lib/api'
 import { navigateAway } from '@/lib/browserNavigation'
@@ -51,10 +53,9 @@ const REDIRECT_DELAY_MS = 1200
 // password, admin password change, and company onboarding are separate mockups/screens, out of
 // scope for this page.
 export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' | 'signup' }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
-  const { theme, toggleTheme } = useTheme()
   const session = useSession()
 
   const [screen, setScreen] = useState<Screen>(initialScreen)
@@ -201,15 +202,7 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     // this point — see the 'change-password' branch above, a separate screen entirely).
     const from = fromOverride ?? (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
-      const destination =
-        from ??
-        (me?.role === 'business_owner'
-          ? '/pro'
-          : me?.role === 'client'
-            ? '/mes-rendez-vous'
-            : me?.role === 'admin' || me?.role === 'superadmin'
-              ? '/admin'
-              : '/')
+      const destination = from ?? spaceHome(me?.role)
       after(REDIRECT_DELAY_MS, () => navigate(destination))
     })
   }
@@ -367,30 +360,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
             <Logo size={26} />
           </Link>
           <div className="flex items-center gap-2">
-            <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
-              <button
-                type="button"
-                onClick={() => i18n.changeLanguage('fr')}
-                className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-              >
-                FR
-              </button>
-              <button
-                type="button"
-                onClick={() => i18n.changeLanguage('en')}
-                className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-              >
-                EN
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Theme"
-              className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-            </button>
+            <LanguageSwitch />
+            <ThemeToggle />
           </div>
         </div>
 
@@ -481,7 +452,7 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
                         type="button"
                         onClick={() => setShowPassword((s) => !s)}
                         aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
-                        className="shrink-0 text-ink-subtle hover:text-ink-strong"
+                        className="-mr-2 grid size-10 shrink-0 place-items-center text-ink-subtle hover:text-ink-strong"
                       >
                         <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
                       </button>

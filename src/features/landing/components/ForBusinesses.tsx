@@ -21,7 +21,7 @@ export function ForBusinesses({
   const cardReveal = useReveal<HTMLDivElement>()
 
   return (
-    <section className="mx-auto max-w-(--container-max) px-6 py-22">
+    <section className="mx-auto max-w-(--container-max) px-6 py-14 sm:py-22">
       <div className="relative overflow-hidden rounded-2xl">
         <FluidHeroBackground forceTheme="dark" />
 

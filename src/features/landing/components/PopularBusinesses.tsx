@@ -59,7 +59,7 @@ export function PopularBusinesses({
   if (businesses.length === 0) return null
 
   return (
-    <section className="py-22">
+    <section className="py-14 sm:py-22">
       <div className="mx-auto max-w-(--container-max) px-6">
         <div className="mb-6 flex items-baseline justify-between">
           <h2 className="text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong">

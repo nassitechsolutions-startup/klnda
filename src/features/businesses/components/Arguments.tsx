@@ -35,7 +35,7 @@ function ArgumentCard({ argument }: { argument: Argument }) {
 export function Arguments({ args }: { args: Argument[] }) {
   const { t } = useTranslation()
   return (
-    <section className="mx-auto max-w-(--container-max) px-6 py-20">
+    <section className="mx-auto max-w-(--container-max) px-6 py-14 sm:py-20">
       <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('businesses.argOverline')}</p>
       <h2 className="mt-3 max-w-[20ch] font-display text-h1 font-semibold tracking-tight text-ink-strong">
         {t('businesses.argTitle')}

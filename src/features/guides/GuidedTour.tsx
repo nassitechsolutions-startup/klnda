@@ -33,8 +33,11 @@ const TARGET_PATTERN = /^[a-z][a-z0-9-]*$/
 
 function findTarget(target: string): HTMLElement | null {
   if (!TARGET_PATTERN.test(target)) return null
-  const element = document.querySelector<HTMLElement>(`[data-tour="${target}"]`)
-  return element && isShown(element) ? element : null
+  // The same anchor can exist twice, one per screen size (the side menu on a computer, the menu
+  // button on a phone): the first one actually on screen wins.
+  const elements = document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)
+  for (const element of elements) if (isShown(element)) return element
+  return null
 }
 
 /**

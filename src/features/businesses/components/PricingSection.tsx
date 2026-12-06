@@ -66,8 +66,8 @@ function PlanCard({
         </span>
       </div>
       <div className="mt-4.5 flex items-baseline gap-2">
-        <span className="font-display text-display-lg font-semibold tracking-tight text-ink-strong">{price}</span>
-        <span className="text-body text-ink-muted">{priceUnit}</span>
+        <span className="font-display text-h1 font-semibold tracking-tight whitespace-nowrap text-ink-strong sm:text-display-lg">{price}</span>
+        <span className="text-body whitespace-nowrap text-ink-muted">{priceUnit}</span>
       </div>
       <div className={cn('mt-1 font-mono text-caption', noteClassName ?? 'text-ink-muted')}>{note}</div>
       <div className="my-5.5 h-px bg-border-subtle" />
@@ -109,7 +109,7 @@ export function PricingSection({
   return (
     <section id="tarifs" className="relative overflow-hidden">
       <AuroraBackground />
-      <div className="relative mx-auto max-w-(--container-max) px-6 py-20">
+      <div className="relative mx-auto max-w-(--container-max) px-6 py-14 sm:py-20">
         <div className="text-center">
           <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('businesses.priceOverline')}</p>
           <h2 className="mt-3 font-display text-h1 font-semibold tracking-tight text-ink-strong">

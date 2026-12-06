@@ -10,7 +10,11 @@
   "nav": {
     "howItWorks": "Comment ça marche",
     "forBusinesses": "Pour les entreprises",
-    "login": "Connexion"
+    "login": "Connexion",
+    "menu": "Menu",
+    "closeMenu": "Fermer le menu",
+    "mySpace": "Mon espace",
+    "preferences": "Préférences"
   },
   "landing": {
     "badge": "Disponibilités en temps réel",

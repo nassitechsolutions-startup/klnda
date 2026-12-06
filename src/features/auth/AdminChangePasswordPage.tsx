@@ -175,7 +175,7 @@ export function AdminChangePasswordPage() {
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
                     aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
-                    className="shrink-0 text-ink-subtle hover:text-ink-strong"
+                    className="-mr-2 grid size-10 shrink-0 place-items-center text-ink-subtle hover:text-ink-strong"
                   >
                     <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
                   </button>

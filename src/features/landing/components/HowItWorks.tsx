@@ -26,7 +26,7 @@ export function HowItWorks({ steps }: { steps: Step[] }) {
   const { t } = useTranslation()
 
   return (
-    <section id="comment" className="mx-auto max-w-(--container-max) scroll-mt-22 px-6 py-22">
+    <section id="comment" className="mx-auto max-w-(--container-max) scroll-mt-22 px-6 py-14 sm:py-22">
       <h2 className="max-w-[20ch] text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong">
         {t('landing.how.title')}
       </h2>

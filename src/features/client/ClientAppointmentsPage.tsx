@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
-import { useTheme } from '@/hooks/useTheme'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { GuidedTour } from '@/features/guides/GuidedTour'
@@ -27,11 +28,10 @@ const EMPTY_ICON: Record<AppointmentTab, IconName> = {
 }
 
 export function ClientAppointmentsPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
   const session = useSession()
-  const { theme, toggleTheme } = useTheme()
 
   const [tab, setTab] = useState<AppointmentTab>('upcoming')
   const [appointments, setAppointments] = useState<ClientAppointment[] | null>(null)
@@ -154,30 +154,8 @@ export function ClientAppointmentsPage() {
         <div className="mx-auto flex h-16 max-w-(--container-max) items-center justify-between gap-4 px-6">
           <Logo size={24} />
           <div className="flex items-center gap-2.5">
-            <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
-              <button
-                type="button"
-                onClick={() => i18n.changeLanguage('fr')}
-                className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-              >
-                FR
-              </button>
-              <button
-                type="button"
-                onClick={() => i18n.changeLanguage('en')}
-                className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-              >
-                EN
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Theme"
-              className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-            </button>
+            <LanguageSwitch />
+            <ThemeToggle />
             <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">
               <Avatar name={session.user.fullName} size={30} />
               <span className="hidden text-body-sm font-semibold text-ink-strong sm:inline">{session.user.fullName}</span>
