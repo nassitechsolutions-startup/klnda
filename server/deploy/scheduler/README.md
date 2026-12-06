@@ -7,7 +7,7 @@ task route, and do not deploy this Worker.
 
 ## How it works
 
-- The Worker fires every minute (`wrangler.toml`).
+- The Worker fires every fifteen minutes (`wrangler.toml`): often enough for reminders, rare enough to let the free Neon database sleep.
 - At each tick it calls `POST https://api.klnda.cm/internal/tasks/<name>` for each task due
   (`src/lib/scheduled/cadence.ts`):
   - the notification queue on every run;
@@ -16,7 +16,7 @@ task route, and do not deploy this Worker.
   (`src/routes/scheduledTasks.ts`). The outcome of each task is in the API's logs.
 - The Worker's own logs show one line per call with its HTTP status: 202 means started, and 409
   means the previous run of that task had not finished yet. Anything else needs a look.
-- Calling the API every minute also keeps a Cloud Run instance warm between visitors.
+- A queued message (reminder, invitation, reset link) waits up to fifteen minutes.
 
 ## Deploying it (Cloudflare account of the domain)
 

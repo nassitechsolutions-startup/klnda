@@ -324,7 +324,7 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
         // production) a 500 where an unknown address got a 200: two ways to tell which addresses
         // have an account. Sending after the response instead fixed that but was lost on Cloud Run,
         // which takes the CPU away once the response is sent. The queue row is written before the
-        // response like everything else here, the scheduler sends it within the minute, and a
+        // response like everything else here, the scheduler sends it within fifteen minutes, and a
         // failure stays in the queue's log against the row, never the address.
         //
         // The reset link is a credential: the queue clears this template's payload once the message
