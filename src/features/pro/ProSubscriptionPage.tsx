@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -208,7 +209,8 @@ export function ProSubscriptionPage() {
     }
   }
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -223,9 +225,9 @@ export function ProSubscriptionPage() {
       <ProLayout>
         <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
         {loadError ? (
-          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+          <SectionError message={t('pro.errors.generic')} onRetry={() => window.location.reload()} />
         ) : (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         )}
       </ProLayout>
     )

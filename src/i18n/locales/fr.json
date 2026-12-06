@@ -10,7 +10,16 @@
   "nav": {
     "howItWorks": "Comment ça marche",
     "forBusinesses": "Pour les entreprises",
-    "login": "Connexion"
+    "login": "Connexion",
+    "menu": "Menu",
+    "closeMenu": "Fermer le menu",
+    "mySpace": "Mon espace",
+    "preferences": "Préférences",
+    "loading": "Chargement…",
+    "unreachableTitle": "Connexion au serveur impossible",
+    "unreachableBody": "Votre connexion internet semble instable. Vérifiez-la, puis réessayez.",
+    "retry": "Réessayer",
+    "language": "Langue"
   },
   "landing": {
     "badge": "Disponibilités en temps réel",
@@ -333,6 +342,7 @@
       "otpInvalid": "Code incorrect. Vérifiez et réessayez.",
       "serverBadCredentials": "Identifiants incorrects. Vérifiez votre email et votre mot de passe.",
       "serverEmailTaken": "Cet email est déjà utilisé. Connectez-vous ou choisissez-en un autre.",
+      "proEmailTaken": "Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise.",
       "serverPhoneTaken": "Ce numéro est déjà utilisé par un autre compte.",
       "accountSuspended": "Votre compte a été suspendu. Contactez le support pour en savoir plus.",
       "accountBanned": "Votre compte a été banni.",
@@ -346,7 +356,8 @@
       "googleFailed": "La connexion avec Google n'a pas abouti. Réessayez.",
       "googleEmailTaken": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.",
       "googleEmailUnverified": "Votre adresse Google n'est pas vérifiée. Inscrivez-vous avec votre e-mail et un mot de passe.",
-      "googleNotAllowed": "Ce compte se connecte avec son mot de passe uniquement."
+      "googleNotAllowed": "Ce compte se connecte avec son mot de passe uniquement.",
+      "googleClientAccount": "Ce compte Google est déjà un compte client. Pour inscrire votre entreprise, utilisez une autre adresse e-mail ou un autre compte Google."
     },
     "visual": {
       "overline": "klnda · Cameroun",
@@ -1152,6 +1163,7 @@
       "bufferNote": "Un tampon de sécurité de 10 minutes est appliqué automatiquement entre deux rendez-vous. Non modifiable en V1.",
       "openLabel": "Ouvert",
       "closedLabel": "Fermé",
+      "closesAtLabel": "Fermeture le {{day}}",
       "days": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
       "holidays": "Congés et fermetures",
       "addHoliday": "Ajouter une date de congé",

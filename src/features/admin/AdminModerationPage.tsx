@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -147,7 +148,8 @@ export function AdminModerationPage() {
     }
   }
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (!isAdmin) {
     return (
@@ -178,7 +180,7 @@ export function AdminModerationPage() {
             <p className="max-w-sm text-body-sm text-ink-muted">{t('admin.moderation.searchPrompt')}</p>
           </div>
         ) : searching ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : accounts.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle bg-surface-card py-14 text-center">
             <Icon name="search-x" size={28} className="text-ink-subtle" />

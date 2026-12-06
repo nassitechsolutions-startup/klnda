@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -113,7 +114,7 @@ function SubscriptionListView({
         </div>
 
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : !data || data.subscriptions.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle bg-surface-card py-14 text-center">
             <Icon name="credit-card" size={28} className="text-ink-subtle" />
@@ -127,21 +128,22 @@ function SubscriptionListView({
                 key={s.id}
                 className={cn('flex flex-wrap items-center gap-3 border-b border-border-subtle px-4 py-3.5 last:border-b-0', s.status === 'IMPAYE' && 'bg-status-danger-bg/40')}
               >
-                <button type="button" onClick={() => onOpen(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                {/* The name keeps a full row on a phone; the status and actions go underneath. */}
+                <button type="button" onClick={() => onOpen(s)} className="flex min-w-0 flex-1 basis-full items-center gap-3 text-left sm:basis-0">
                   <Avatar name={s.businessName} size={38} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-body-sm font-semibold text-ink-strong">{s.businessName}</div>
                     <div className="truncate font-mono text-caption text-ink-muted">{t(`admin.subscriptions.planLabels.${s.plan}`)}</div>
                   </div>
                 </button>
-                <span className={cn('rounded-pill px-2.5 py-1 text-caption font-semibold', adminSubscriptionStatusClassName(s.status))}>
+                <span className={cn('ml-12.5 rounded-pill px-2.5 py-1 text-caption font-semibold sm:ml-0', adminSubscriptionStatusClassName(s.status))}>
                   {t(`admin.subscriptions.statusLabels.${s.status}`)}
                 </span>
                 <span className="hidden w-28 shrink-0 font-mono text-caption text-ink-muted sm:block">
                   {s.nextDueOn ? formatDate(s.nextDueOn, i18n.language) : '—'}
                 </span>
                 <span className="hidden w-24 shrink-0 text-right font-mono text-body-sm font-semibold text-ink-strong sm:block">{formatFcfa(s.amountXaf)}</span>
-                <div className="flex shrink-0 gap-1.5">
+                <div className="ml-auto flex shrink-0 gap-1.5 sm:ml-0">
                   {s.status === 'IMPAYE' ? (
                     <>
                       <button
@@ -280,7 +282,8 @@ export function AdminSubscriptionsPage() {
 
   const [cutTargetId, setCutTargetId] = useState<string | null>(null)
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (!isAdmin) {
     return (
@@ -332,7 +335,7 @@ export function AdminSubscriptionsPage() {
           </button>
 
           {detailLoading ? (
-            <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+            <SectionLoading />
           ) : detailError || !detail ? (
             <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.subscriptions.loadError')}</div>
           ) : (

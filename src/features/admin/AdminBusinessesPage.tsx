@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PageLoading, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -81,7 +82,7 @@ function BusinessListView({
         </div>
 
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : !list || list.businesses.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle bg-surface-card py-14 text-center">
             <Icon name="inbox" size={28} className="text-ink-subtle" />
@@ -239,7 +240,8 @@ export function AdminBusinessesPage() {
     }
   }
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (!isAdmin) {
     return (
@@ -287,7 +289,7 @@ export function AdminBusinessesPage() {
           </button>
 
           {detailLoading ? (
-            <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+            <SectionLoading />
           ) : detailError || !detail ? (
             <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.businesses.loadError')}</div>
           ) : (

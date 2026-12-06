@@ -259,6 +259,23 @@ describe('AuthPage', () => {
     expect(signupSpy).toHaveBeenCalledWith(expect.objectContaining({ role: 'business_owner' }))
   })
 
+  it('tells a pro signup whose address already has an account to use another address', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', mockApi({ '/api/auth/signup': () => jsonResponse(409, { error: { code: 'EMAIL_TAKEN', message: 'taken' } }) }))
+    renderAuthPage('signup', '/inscription?type=pro')
+
+    await user.type(screen.getByLabelText('Nom complet'), 'Chantal Mballa')
+    await user.type(screen.getByLabelText('Email'), 'chantal@saloneclat.cm')
+    await user.type(screen.getByLabelText('Mot de passe'), 'password123')
+    await user.type(screen.getByLabelText('Confirmer le mot de passe'), 'password123')
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Créer mon compte' }))
+
+    expect(
+      await screen.findByText("Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise."),
+    ).toBeInTheDocument()
+  })
+
   it('shows an explicit message for the not-yet-available Google sign-in, without calling the API', async () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({})
@@ -326,6 +343,8 @@ describe('AuthPage', () => {
 
     it.each([
       ['email_taken', 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.'],
+      ['client_account', 'Ce compte Google est déjà un compte client. Pour inscrire votre entreprise, utilisez une autre adresse e-mail ou un autre compte Google.'],
+      ['email_taken_pro', "Cette adresse a déjà un compte klnda. Si c'est votre compte entreprise, connectez-vous. Sinon, utilisez une autre adresse e-mail pour inscrire votre entreprise."],
       ['cancelled', 'Connexion avec Google annulée.'],
       ['failed', "La connexion avec Google n'a pas abouti. Réessayez."],
       ['something-unexpected', "La connexion avec Google n'a pas abouti. Réessayez."],

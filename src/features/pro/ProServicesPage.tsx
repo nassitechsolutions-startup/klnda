@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -73,7 +74,8 @@ export function ProServicesPage() {
     }
   }
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -100,33 +102,35 @@ export function ProServicesPage() {
 
       <div className="mt-5 flex flex-col gap-2.5">
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : loadError ? (
-          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+          <SectionError message={t('pro.errors.generic')} onRetry={() => window.location.reload()} />
         ) : services && services.length > 0 ? (
           services.map((s) => (
-            <div key={s.id} className="flex items-center gap-3.5 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-sm">
+            // On a phone the price and the actions go on their own row: side by side with the name
+            // they used to print over it.
+            <div key={s.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-sm">
               <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
                 <Icon name="sparkles" size={18} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-body font-semibold text-ink-strong">{s.name}</div>
-                <div className="mt-0.5 flex items-center gap-3 text-body-sm text-ink-muted">
-                  <span className="inline-flex items-center gap-1.5">
+                <div className="text-body font-semibold break-words text-ink-strong">{s.name}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-body-sm text-ink-muted">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <Icon name="clock" size={14} />
                     {s.durationMinutes} min
                   </span>
                   <span>·</span>
-                  <span>{t('pro.services.bookings', { count: s.bookingCount })}</span>
+                  <span className="whitespace-nowrap">{t('pro.services.bookings', { count: s.bookingCount })}</span>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
-                <span className="font-display text-h4 font-semibold tracking-[-.02em] text-ink-strong">{formatFcfa(s.priceXaf)}</span>
+              <div className="flex w-full items-center gap-3 border-t border-border-subtle pt-3 sm:w-auto sm:shrink-0 sm:border-0 sm:pt-0">
+                <span className="flex-1 font-display text-h4 font-semibold tracking-[-.02em] whitespace-nowrap text-ink-strong sm:flex-none">{formatFcfa(s.priceXaf)}</span>
                 <button
                   type="button"
                   onClick={() => setModalService(s)}
                   aria-label={t('pro.services.edit')}
-                  className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+                  className="grid size-10 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
                 >
                   <Icon name="pencil" size={16} />
                 </button>
@@ -134,7 +138,7 @@ export function ProServicesPage() {
                   type="button"
                   onClick={() => handleDelete(s)}
                   aria-label={t('pro.services.remove')}
-                  className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-status-danger-fg hover:text-status-danger-fg"
+                  className="grid size-10 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-status-danger-fg hover:text-status-danger-fg"
                 >
                   <Icon name="trash-2" size={16} />
                 </button>

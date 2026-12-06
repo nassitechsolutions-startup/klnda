@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -54,7 +55,8 @@ export function AdminOverviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, session.user?.role])
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
     return (
@@ -117,9 +119,9 @@ export function AdminOverviewPage() {
       </div>
 
       {loading ? (
-        <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+        <SectionLoading />
       ) : loadError || !overview ? (
-        <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.errors.generic')}</div>
+        <SectionError message={t('admin.errors.generic')} onRetry={() => window.location.reload()} />
       ) : (
         <div className="mt-5 flex flex-col gap-4">
           <div data-tour="admin-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

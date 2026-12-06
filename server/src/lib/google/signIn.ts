@@ -10,12 +10,19 @@ import type { GoogleIntent } from './transaction.js'
 // silently attached. Attaching it would hand the existing account (its appointments, its business)
 // to whoever controls that Google account, on the strength of the address alone; the person signs
 // in with their password instead. This is stricter than "relié" could be read to allow, on purpose.
+//
+// One account, one role. Someone whose Google account is already a CLIENT account and who starts
+// from the pro signup is not signed into their client space as if nothing happened (they asked for
+// a business account and would land, unexplained, on their appointments): the attempt is refused
+// with `client_account`, and the page tells them to use another address for the business. The
+// same intent on an e-mail that already has an account answers `email_taken_pro`, which says the
+// same thing without saying which kind of account the address holds.
 
 export type GoogleSignInNext = 'done' | 'profile' | 'pro-onboarding'
 
 export type GoogleSignInOutcome =
   | { kind: 'signed-in'; userId: string; next: GoogleSignInNext; created: boolean }
-  | { kind: 'refused'; reason: 'email_unverified' | 'email_taken' | 'banned' | 'not_allowed' }
+  | { kind: 'refused'; reason: 'email_unverified' | 'email_taken' | 'email_taken_pro' | 'client_account' | 'banned' | 'not_allowed' }
 
 interface UserRow {
   id: string
@@ -54,12 +61,13 @@ export async function resolveGoogleSignIn(db: Queryable, identity: GoogleIdentit
       // Back-office accounts are created by a superadmin with a password (§6.5) and never sign in
       // through a third party: their protection must not depend on someone's Google account.
       if (user.role !== 'client' && user.role !== 'business_owner') return { kind: 'refused', reason: 'not_allowed' }
+      if (intent === 'pro' && user.role === 'client') return { kind: 'refused', reason: 'client_account' }
       await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id])
       return { kind: 'signed-in', userId: user.id, next: nextFor(user, false), created: false }
     }
 
     const byEmail = await db.query('SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL', [identity.email])
-    if (byEmail.rows.length > 0) return { kind: 'refused', reason: 'email_taken' }
+    if (byEmail.rows.length > 0) return { kind: 'refused', reason: intent === 'pro' ? 'email_taken_pro' : 'email_taken' }
 
     const role = intent === 'pro' ? 'business_owner' : 'client'
     try {
@@ -76,7 +84,7 @@ export async function resolveGoogleSignIn(db: Queryable, identity: GoogleIdentit
     } catch (err) {
       // Two callbacks for the same new identity at once: the loser looks again and finds the
       // winner's row by google_sub. An e-mail taken in the meantime is refused like above.
-      if (isUniqueViolation(err, 'users_email_uniq')) return { kind: 'refused', reason: 'email_taken' }
+      if (isUniqueViolation(err, 'users_email_uniq')) return { kind: 'refused', reason: intent === 'pro' ? 'email_taken_pro' : 'email_taken' }
       if (isUniqueViolation(err, 'users_google_sub_key') && attempt === 0) continue
       throw err
     }

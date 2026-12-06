@@ -8,7 +8,7 @@ export function FinalCta() {
   const reveal = useReveal<HTMLDivElement>()
 
   return (
-    <section className="mx-auto max-w-(--container-max) px-6 py-20">
+    <section className="mx-auto max-w-(--container-max) px-6 py-14 sm:py-20">
       <div
         ref={reveal.ref}
         className={`${reveal.className} relative flex flex-col items-center gap-8 overflow-hidden rounded-3xl px-8 py-14 text-center sm:flex-row sm:justify-between sm:text-left`}

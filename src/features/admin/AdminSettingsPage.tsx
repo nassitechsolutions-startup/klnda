@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -118,7 +119,8 @@ export function AdminSettingsPage() {
     }
   }
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
     return (
@@ -136,7 +138,7 @@ export function AdminSettingsPage() {
     <AdminLayout>
       <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('admin.settings.title')}</h1>
 
-      <div className="mt-4 flex flex-wrap gap-1.5 border-b border-border-subtle" role="tablist">
+      <div className="mt-4 flex gap-1.5 overflow-x-auto border-b border-border-subtle [scrollbar-width:none] sm:flex-wrap" role="tablist">
         {TABS.map((item) => (
           <button
             key={item.key}
@@ -145,7 +147,7 @@ export function AdminSettingsPage() {
             aria-selected={tab === item.key}
             onClick={() => setTab(item.key)}
             className={cn(
-              '-mb-px flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-body-sm font-semibold transition-colors',
+              '-mb-px flex flex-none items-center gap-2 border-b-2 px-3.5 py-2.5 text-body-sm font-semibold whitespace-nowrap transition-colors',
               tab === item.key ? 'border-rose-500 text-ink-strong' : 'border-transparent text-ink-muted hover:text-ink-strong',
             )}
           >
@@ -164,9 +166,9 @@ export function AdminSettingsPage() {
 
       <div className="mt-5">
         {loading ? (
-          <div className="py-10 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading />
         ) : loadError || !draft ? (
-          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.errors.generic')}</div>
+          <SectionError message={t('admin.errors.generic')} onRetry={() => window.location.reload()} />
         ) : (
           <>
             {tab === 'general' && (

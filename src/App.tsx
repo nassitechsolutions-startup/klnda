@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { PageLoading } from './components/PageLoading'
 import { LandingPage } from './features/landing/LandingPage'
 import { MaintenanceGate } from './features/system/MaintenanceGate'
 
@@ -29,15 +30,12 @@ const SearchPage = lazy(() => import('./features/search/SearchPage').then((m) =>
 const StaticPage = lazy(() => import('./features/staticPages/StaticPage').then((m) => ({ default: m.StaticPage })))
 const NotFoundPage = lazy(() => import('./features/system/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
-/** Shown for the moment a page's chunk is on its way: the page background, nothing that jumps. */
-function PageLoading() {
-  return <div className="min-h-screen bg-surface-page" aria-busy="true" />
-}
 
 function App() {
   return (
     <MaintenanceGate>
-      <Suspense fallback={<PageLoading />}>
+      {/* A page's code on its way says nothing about the session: no "unreachable" notice here. */}
+      <Suspense fallback={<PageLoading sessionAware={false} />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/recherche" element={<SearchPage />} />

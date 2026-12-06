@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
@@ -83,7 +84,7 @@ export function ProposeModal({
         </DialogHeader>
 
         {loading || !days ? (
-          <div className="py-8 text-center text-body-sm text-ink-muted">…</div>
+          <SectionLoading className="py-8" />
         ) : (
           <>
             <div className="flex gap-2 overflow-x-auto pb-1">

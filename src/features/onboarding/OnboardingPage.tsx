@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { PageLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { useSession } from '@/hooks/useSession'
-import { useTheme } from '@/hooks/useTheme'
 import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
 import { cn } from '@/lib/utils'
@@ -29,7 +31,6 @@ export function OnboardingPage() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const session = useSession()
-  const { theme, toggleTheme } = useTheme()
 
   const [step, setStep] = useState<Step>(1)
   const [submitted, setSubmitted] = useState(false)
@@ -186,7 +187,8 @@ export function OnboardingPage() {
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
 
-  if (session.loading) return null
+  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
+  if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
   if (session.user.role !== 'business_owner') {
     return (
@@ -206,30 +208,8 @@ export function OnboardingPage() {
           </span>
         </Link>
         <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-md border border-border-subtle font-mono text-caption font-medium">
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('fr')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'fr' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              FR
-            </button>
-            <button
-              type="button"
-              onClick={() => i18n.changeLanguage('en')}
-              className={cn('px-2.5 py-1.5', i18n.language === 'en' ? 'bg-rose-500 text-white' : 'text-ink-muted')}
-            >
-              EN
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Theme"
-            className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-          </button>
+          <LanguageSwitch />
+          <ThemeToggle />
           <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
             <Link to="/aide-entreprises">
               <Icon name="life-buoy" size={15} />

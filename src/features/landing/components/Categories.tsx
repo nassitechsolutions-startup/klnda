@@ -22,9 +22,12 @@ function CategoryCard({ category }: { category: Category }) {
 
       <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-5">
         <span className="block text-h4 font-semibold text-white">{category.label}</span>
-        <span className="block font-mono text-body-sm text-white/80">
-          <CountUp target={category.countValue} /> {category.countUnit}
-        </span>
+        {/* "0 lieux" reads as "nothing here": a category nobody offers yet just shows its name. */}
+        {category.countValue > 0 && (
+          <span className="block font-mono text-body-sm text-white/80">
+            <CountUp target={category.countValue} /> {category.countUnit}
+          </span>
+        )}
       </span>
     </a>
   )
@@ -34,7 +37,7 @@ export function Categories({ categories }: { categories: Category[] }) {
   const { t } = useTranslation()
 
   return (
-    <section className="py-22">
+    <section className="py-14 sm:py-22">
       <div className="mx-auto max-w-(--container-max) px-6">
         <p className="font-mono text-overline font-medium uppercase tracking-[.12em] text-rose-500">
           {t('landing.categories.overline')}
