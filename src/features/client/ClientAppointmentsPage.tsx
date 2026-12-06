@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -215,7 +215,7 @@ export function ClientAppointmentsPage() {
           {loading ? (
             <SectionLoading />
           ) : loadError ? (
-            <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('client.errors.generic')}</div>
+            <SectionError message={t('client.errors.generic')} onRetry={() => window.location.reload()} />
           ) : appointments && appointments.length > 0 ? (
             appointments.map((a) => <AppointmentCard key={a.id} appointment={a} onClick={() => setSelectedId(a.id)} />)
           ) : (

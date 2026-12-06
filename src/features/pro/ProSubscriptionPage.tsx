@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -225,7 +225,7 @@ export function ProSubscriptionPage() {
       <ProLayout>
         <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
         {loadError ? (
-          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+          <SectionError message={t('pro.errors.generic')} onRetry={() => window.location.reload()} />
         ) : (
           <SectionLoading />
         )}

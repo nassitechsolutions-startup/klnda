@@ -17,13 +17,17 @@ export function PageTabs({ current }: { current: StaticPageKey }) {
   const { t } = useTranslation()
   return (
     <div className="border-b border-border-subtle bg-surface-sunken">
-      <div className="mx-auto flex max-w-(--container-max) flex-wrap gap-2 px-6 py-3.5">
+      {/* One swipeable row on a phone (three wrapped rows pushed the page itself off the first
+          screen); the current tab is scrolled into view. */}
+      <div className="mx-auto flex max-w-(--container-max) gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] sm:flex-wrap sm:px-6 sm:py-3.5">
         {TABS.map((tab) => (
           <Link
             key={tab.key}
             to={tab.href}
+            aria-current={tab.key === current ? 'page' : undefined}
+            ref={tab.key === current ? (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }) : undefined}
             className={cn(
-              'flex items-center gap-2 rounded-pill border px-4 py-2 text-body-sm font-semibold transition-colors',
+              'flex flex-none items-center gap-2 rounded-pill border px-4 py-2 text-body-sm font-semibold whitespace-nowrap transition-colors',
               tab.key === current
                 ? 'border-rose-500 bg-rose-500 text-white'
                 : 'border-border-subtle bg-surface-card text-ink-strong hover:border-rose-300',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -238,7 +238,7 @@ export function ProProfilePage() {
       {loading ? (
         <SectionLoading />
       ) : loadError || !profile || !shown ? (
-        <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+        <SectionError message={t('pro.errors.generic')} onRetry={() => window.location.reload()} />
       ) : (
         <>
           <section className="mt-5 rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">

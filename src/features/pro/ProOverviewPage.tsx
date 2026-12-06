@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -167,7 +167,14 @@ export function ProOverviewPage() {
       {loading ? (
         <SectionLoading />
       ) : loadError && !overview ? (
-        <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+        <SectionError
+          message={t('pro.errors.generic')}
+          onRetry={() => {
+            setLoadError(false)
+            loadOverview()
+            loadAgenda()
+          }}
+        />
       ) : (
         <div className="mt-5 flex flex-col gap-4">
           <div data-tour="pro-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

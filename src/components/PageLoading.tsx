@@ -49,3 +49,16 @@ export function SectionLoading({ className }: { className?: string }) {
     </div>
   )
 }
+
+/** A section that could not load, with a way to try again rather than a dead end. */
+export function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center">
+      <p className="text-body-sm text-status-danger-fg">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {t('nav.retry')}
+      </Button>
+    </div>
+  )
+}

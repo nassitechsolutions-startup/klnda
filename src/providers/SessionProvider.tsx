@@ -16,8 +16,8 @@ import { SessionContext } from './SessionContext'
 /** Failures that say nothing about the session: the request did not get a real answer. */
 const TRANSIENT = new Set(['NETWORK_ERROR', 'INTERNAL_ERROR', 'UNKNOWN_ERROR'])
 
-/** Waits between attempts, in milliseconds. Exported for the tests. */
-export const SESSION_RETRY_DELAYS_MS = [1000, 2500, 5000]
+/** Waits between attempts, in milliseconds (tests pass their own through the prop). */
+const SESSION_RETRY_DELAYS_MS = [1000, 2500, 5000]
 
 function isTransient(err: unknown): boolean {
   return err instanceof ApiRequestError && TRANSIENT.has(err.code)

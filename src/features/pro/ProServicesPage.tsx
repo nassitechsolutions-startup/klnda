@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
@@ -104,7 +104,7 @@ export function ProServicesPage() {
         {loading ? (
           <SectionLoading />
         ) : loadError ? (
-          <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('pro.errors.generic')}</div>
+          <SectionError message={t('pro.errors.generic')} onRetry={() => window.location.reload()} />
         ) : services && services.length > 0 ? (
           services.map((s) => (
             // On a phone the price and the actions go on their own row: side by side with the name

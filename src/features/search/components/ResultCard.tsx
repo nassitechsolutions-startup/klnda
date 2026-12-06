@@ -28,7 +28,9 @@ export function ResultCard({
       )}
       style={hovered ? { transform: 'translateY(-2px)' } : undefined}
     >
-      <div className="grid size-26 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-sunken text-ink-muted">
+      {/* Smaller on a phone: at full size the picture took a third of the card and pushed the
+          category and the next slot onto two lines each. */}
+      <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-sunken text-ink-muted sm:size-26">
         {business.image ? (
           <img src={business.image} alt={business.name} className="size-full object-cover" />
         ) : (
@@ -46,22 +48,24 @@ export function ResultCard({
             </span>
           )}
         </div>
-        <div className="mt-1 flex items-center gap-1.5 text-body-sm text-ink-muted">
-          <span className="rounded-pill border border-border-subtle px-2.5 py-0.5 text-caption font-semibold text-ink-strong">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-ink-muted">
+          <span className="rounded-pill border border-border-subtle px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap text-ink-strong">
             {business.category}
           </span>
-          <Icon name="map-pin" size={14} />
-          {business.area}
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Icon name="map-pin" size={14} />
+            {business.area}
+          </span>
         </div>
-        <div className="mt-1.5 text-body-sm text-ink-muted">{business.services.join(' · ')}</div>
+        <div className="mt-1.5 line-clamp-2 text-body-sm text-ink-muted">{business.services.join(' · ')}</div>
         <div className="mt-auto flex items-center justify-between gap-2.5 pt-3">
-          <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-brand-soft px-3 py-1.5 text-body-sm font-semibold text-rose-500">
+          <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-brand-soft px-3 py-1.5 text-body-sm font-semibold whitespace-nowrap text-rose-500">
             <span className="size-1.5 rounded-full bg-rose-500" />
             {nextSlotLabel}
           </span>
           <Link
             to={`/${business.slug}`}
-            className="animate-gradient inline-flex h-10 items-center rounded-md bg-gradient-brand px-4 text-body-sm font-semibold text-ink-on-brand"
+            className="animate-gradient inline-flex h-11 shrink-0 items-center rounded-md bg-gradient-brand px-4 text-body-sm font-semibold text-ink-on-brand"
           >
             {t('search.results.book')}
           </Link>
