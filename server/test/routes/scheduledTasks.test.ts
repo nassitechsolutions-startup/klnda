@@ -20,13 +20,13 @@ function fakeRunners(overrides: Partial<TaskRunners> = {}) {
 
 function appWith(
   runners: TaskRunners,
-  extra: { originAuthSecret?: string; unavailableReason?: (name: TaskName) => string | undefined; runBeforeReply?: boolean } = {},
+  extra: { originAuthSecret?: string; unavailableReason?: (name: TaskName) => string | undefined; runBeforeReply?: boolean; connectionRetryDelayMs?: number } = {},
 ) {
   const runs: Promise<boolean>[] = []
-  const { unavailableReason, runBeforeReply, ...appOptions } = extra
+  const { unavailableReason, runBeforeReply, connectionRetryDelayMs = 0, ...appOptions } = extra
   const { app } = buildTestApp({
     ...appOptions,
-    scheduledTasks: { secret: SECRET, runners, unavailableReason, runBeforeReply, onRun: (run) => runs.push(run) },
+    scheduledTasks: { secret: SECRET, runners, unavailableReason, runBeforeReply, connectionRetryDelayMs, onRun: (run) => runs.push(run) },
   })
   return { app, settled: () => Promise.all(runs) }
 }
@@ -86,6 +86,41 @@ describe('POST /internal/tasks/:name with runBeforeReply', () => {
     expect(response.statusCode).toBe(500)
     expect(response.json()).toEqual({ error: { code: 'TASK_FAILED' } })
     expect(response.payload).not.toContain('10.0.0.1')
+  })
+
+  // Seen in production: on the hour, the free database took longer to wake than the pool waits.
+  it('retries once a task that could not reach the database, and answers 200 when that works', async () => {
+    const jobs = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Connection terminated due to connection timeout'))
+      .mockResolvedValueOnce({})
+    const { app } = appWith(fakeRunners({ jobs }), { runBeforeReply: true })
+
+    const response = await call(app, 'jobs', `Bearer ${SECRET}`)
+
+    expect(response.statusCode).toBe(200)
+    expect(jobs).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries only once: a database still unreachable answers 500', async () => {
+    const jobs = vi.fn().mockRejectedValue(Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' }))
+    const { app } = appWith(fakeRunners({ jobs }), { runBeforeReply: true })
+
+    const response = await call(app, 'jobs', `Bearer ${SECRET}`)
+
+    expect(response.statusCode).toBe(500)
+    expect(jobs).toHaveBeenCalledTimes(2)
+  })
+
+  // Retrying a bug only doubles it.
+  it('does not retry a task that failed for any other reason', async () => {
+    const jobs = vi.fn().mockRejectedValue(new Error('duplicate key value violates unique constraint'))
+    const { app } = appWith(fakeRunners({ jobs }), { runBeforeReply: true })
+
+    const response = await call(app, 'jobs', `Bearer ${SECRET}`)
+
+    expect(response.statusCode).toBe(500)
+    expect(jobs).toHaveBeenCalledTimes(1)
   })
 
   it('still refuses a call without the secret, and runs nothing', async () => {

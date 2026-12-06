@@ -115,6 +115,7 @@ export interface BuildAppOptions {
     unavailableReason?: (name: TaskName) => string | undefined
     onRun?: (run: Promise<boolean>) => void
     runBeforeReply?: boolean
+    connectionRetryDelayMs?: number
   } | null
 }
 
