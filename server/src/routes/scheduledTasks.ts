@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { isConnectionFailure } from '../lib/pgErrors.js'
 import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { Errors } from '../lib/errors.js'
 import { Sentry } from '../lib/sentry.js'
@@ -58,11 +59,26 @@ export interface ScheduledTasksOptions extends FastifyPluginOptions {
   onRun?: (run: Promise<boolean>) => void
   /** Run the task before answering (200, or 500 when it failed) instead of after a 202. */
   runBeforeReply?: boolean
+  /** Wait before the one retry of a task that could not reach the database. Tests pass 0. */
+  connectionRetryDelayMs?: number
+}
+
+/** How long a task waits before its one retry after failing to reach the database. */
+const CONNECTION_RETRY_DELAY_MS = 5_000
+
+function abortableWait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer)
+      resolve()
+    }, { once: true })
+  })
 }
 
 export async function scheduledTaskRoutes(
   fastify: FastifyInstance,
-  { secret, runners, unavailableReason, onRun, runBeforeReply = false }: ScheduledTasksOptions,
+  { secret, runners, unavailableReason, onRun, runBeforeReply = false, connectionRetryDelayMs = CONNECTION_RETRY_DELAY_MS }: ScheduledTasksOptions,
 ) {
   const running = new Map<TaskName, { stop: AbortController; done: Promise<boolean> }>()
 
@@ -75,7 +91,7 @@ export async function scheduledTaskRoutes(
   async function run(name: TaskName, signal: AbortSignal, log: FastifyBaseLogger): Promise<boolean> {
     const started = Date.now()
     try {
-      const report = await runners[name](signal)
+      const report = await runOnceMore(name, signal, log)
       log.info({ task: name, durationMs: Date.now() - started, ...report }, 'scheduled task finished')
       return true
     } catch (err) {
@@ -90,6 +106,25 @@ export async function scheduledTaskRoutes(
       return false
     } finally {
       running.delete(name)
+    }
+  }
+
+  /**
+   * Runs the task, and once more if the first attempt never reached the database. A free Neon
+   * compute that has scaled to zero sometimes takes longer to wake than the pool waits (seen in
+   * production: every task failing on the hour, 15 s after the call); the next attempt finds it
+   * awake. Rerunning is safe because every task already tolerates being run twice (see above).
+   * Any other failure is reported at once: retrying a bug only doubles it.
+   */
+  async function runOnceMore(name: TaskName, signal: AbortSignal, log: FastifyBaseLogger) {
+    try {
+      return await runners[name](signal)
+    } catch (err) {
+      if (!isConnectionFailure(err) || signal.aborted) throw err
+      log.warn({ task: name, error: err instanceof Error ? err.message : String(err) }, 'scheduled task could not reach the database, retrying once')
+      await abortableWait(connectionRetryDelayMs, signal)
+      if (signal.aborted) throw err
+      return await runners[name](signal)
     }
   }
 

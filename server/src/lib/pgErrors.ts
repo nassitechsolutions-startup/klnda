@@ -22,3 +22,17 @@ export function isInvalidTextRepresentation(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false
   return (err as { code?: unknown }).code === '22P02'
 }
+
+// The database could not be reached at all: no connection within the pool's timeout, the
+// connection dropped while opening, the host did not resolve. Says nothing about the work itself,
+// only that it never got a database to run on. Codes are node's (ECONN*, ETIMEDOUT, ENOTFOUND) and
+// Postgres's connection class (08xxx, and 57P01 when the server shut the connection down).
+const CONNECTION_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', '57P01', '08000', '08001', '08003', '08006'])
+const CONNECTION_MESSAGES = /timeout exceeded when trying to connect|Connection terminated (due to connection timeout|unexpectedly)/
+
+export function isConnectionFailure(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const { code, message } = err as { code?: unknown; message?: unknown }
+  if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true
+  return typeof message === 'string' && CONNECTION_MESSAGES.test(message)
+}
