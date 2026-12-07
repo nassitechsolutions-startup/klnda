@@ -155,16 +155,69 @@ export async function drainQueue(deps: WorkerDeps): Promise<WorkerResult> {
   return result
 }
 
+/** The immediate sending's limits (deliverNow). */
+export const IMMEDIATE_DELIVERY: { deadlineMs: number; maxWhatsApp: number } = {
+  /** Past this, nothing more is started: the request answers and the queue sends the rest. */
+  deadlineMs: 3000,
+  /**
+   * WhatsApp messages sent at once per request. The queue paces WhatsApp sends (DEFAULT_PACING_MS)
+   * so the line is not suspended for bursts: a request that queues several (a ban cancelling many
+   * appointments) sends the first now and leaves the others to the paced queue.
+   */
+  maxWhatsApp: 1,
+}
+
+export interface ImmediateResult {
+  claimed: number
+  sent: number
+  /** Handed back to the queue: past the deadline, over the WhatsApp limit, or failed. */
+  released: number
+}
+
 /**
- * Sends the given notifications now, if they are still waiting: what a request queued while being
- * answered (app.ts, queuedThisRequest). Same claim, same sending, same failure handling as the
- * queue; whatever cannot be sent now stays for the next run, which is the safety net.
+ * Sends what a request queued while it was being answered (app.ts, queuedThisRequest), before it
+ * answers. A best effort in front of the queue, never a replacement for it:
+ * - within IMMEDIATE_DELIVERY's deadline and WhatsApp limit; the rest is handed back;
+ * - a failure is handed back too, not recorded as failed: the queue's run then sends it with its
+ *   own retries, pacing and fallback (handleFailure), as it would have without this path. The
+ *   providers' timeout is short here (app.ts) so a slow provider costs the request seconds, not
+ *   tens of seconds; a send that timed out but did go through may then be sent twice, the price of
+ *   never losing one.
  */
-export async function deliverNow(deps: WorkerDeps, ids: readonly string[]): Promise<WorkerResult> {
-  const due = await claimByIds(deps.db, ids)
-  // No pacing: a request queues one to three messages, to different people or channels.
-  const result = await sendClaimed(deps, due, 0)
-  if (due.length > 0) deps.logger?.info({ ...result }, 'notifications sent at once')
+export async function deliverNow(deps: WorkerDeps, ids: readonly string[], limits = IMMEDIATE_DELIVERY): Promise<ImmediateResult> {
+  const { db, logger } = deps
+  const result: ImmediateResult = { claimed: 0, sent: 0, released: 0 }
+  if (ids.length === 0) return result
+  const due = await claimByIds(db, ids)
+  result.claimed = due.length
+
+  const started = Date.now()
+  let whatsappSent = 0
+  const handBack: string[] = []
+  for (const notification of due) {
+    const pastDeadline = Date.now() - started >= limits.deadlineMs
+    const overWhatsApp = notification.channel === 'whatsapp' && whatsappSent >= limits.maxWhatsApp
+    if (pastDeadline || overWhatsApp || deps.signal?.aborted) {
+      handBack.push(notification.id)
+      continue
+    }
+    try {
+      const providerRef = await deliver(deps, notification)
+      await markSent(db, notification.id, providerRef)
+      result.sent += 1
+      if (notification.channel === 'whatsapp') whatsappSent += 1
+    } catch (err) {
+      logger?.warn(
+        { id: notification.id, channel: notification.channel, reason: err instanceof Error ? err.message : String(err) },
+        'immediate notification not sent; handed back to the queue',
+      )
+      handBack.push(notification.id)
+    }
+  }
+
+  if (handBack.length > 0) await releaseClaims(db, handBack)
+  result.released = handBack.length
+  if (result.claimed > 0) logger?.info({ ...result }, 'notifications sent at once')
   return result
 }
 

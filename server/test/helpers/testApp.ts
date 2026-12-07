@@ -186,6 +186,8 @@ export function buildTestApp({
  */
 export function buildTestAppWithoutPayments() {
   const app = buildApp({
+    // Never real messages from a test, whatever the machine's .env says.
+    immediateDelivery: null,
     db: testDb(),
     otpProvider: new RecordingOtpProvider(),
     paymentGateway: null,

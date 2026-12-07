@@ -98,7 +98,7 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
     if (id) {
       queued.push({ id, channel, idempotencyKey: key })
       // Due now, and queued while answering a request: sent before that request answers
-      // (immediate.ts), instead of waiting for the next run of the queue.
+      // (worker.ts deliverNow), instead of waiting for the next run of the queue.
       const dueNow = !request.scheduledFor || request.scheduledFor.getTime() <= Date.now()
       if (dueNow && !QUEUE_ONLY_TEMPLATES.has(request.templateKey)) queuedThisRequest.getStore()?.push(id)
     }
@@ -129,22 +129,9 @@ export interface DueNotification {
 export const CLAIM_LEASE_MINUTES = 30
 
 /**
- * Claims up to `limit` notifications that are due, reserving them for this run.
- *
- * One UPDATE, so the reservation is written in the same statement that picks the rows: a second
- * worker running at the same time finds them reserved (claimed_until in the future) and skips them.
- * `FOR UPDATE SKIP LOCKED` in the subquery covers the instant both pick at once: a row the other
- * statement is reserving is skipped rather than waited for. The locks alone, as a plain SELECT,
- * were not enough: they ended with the statement, before the first message was even sent, so two
- * overlapping workers (a deploy, or two schedulers) both claimed, and both sent, the same message.
- *
- * Ordered by `scheduled_for` so a backlog drains oldest-first, which matters for reminders: an
- * H-2 reminder that waits behind newer work is worthless.
- */
-/**
  * The notifications queued while the current request is being answered, due now. Set by the app
- * for each request (app.ts) and read when it answers: they are sent then, not 15 minutes later
- * by the next run of the queue (lib/notifications/immediate.ts). Empty outside a request.
+ * for each request (app.ts) and read when it answers: they are sent then (worker.ts deliverNow),
+ * not 15 minutes later by the next run of the queue. Empty outside a request.
  */
 export const queuedThisRequest = new AsyncLocalStorage<string[]>()
 
@@ -157,9 +144,12 @@ export const queuedThisRequest = new AsyncLocalStorage<string[]>()
 export const QUEUE_ONLY_TEMPLATES: ReadonlySet<string> = new Set(['password_reset'])
 
 /**
- * Claims the given notifications, if they are still waiting and nobody else holds them: the same
- * lease as claimDue, so a run of the queue at the same moment cannot send them a second time.
+ * Claims the given notifications, if they are still waiting and nobody else holds them, so a run of
+ * the queue at the same moment cannot send them a second time. A short lease: the immediate sending
+ * lasts seconds, and if the request dies midway the rows must not sit reserved for half an hour.
  */
+export const IMMEDIATE_LEASE_MINUTES = 2
+
 export async function claimByIds(db: Queryable, ids: readonly string[]): Promise<DueNotification[]> {
   if (ids.length === 0) return []
   const result = await db.query<DueNotification>(
@@ -171,7 +161,7 @@ export async function claimByIds(db: Queryable, ids: readonly string[]): Promise
           FOR UPDATE SKIP LOCKED
        )
      UPDATE notifications n
-        SET claimed_until = now() + interval '${CLAIM_LEASE_MINUTES} minutes'
+        SET claimed_until = now() + interval '${IMMEDIATE_LEASE_MINUTES} minutes'
        FROM due
       WHERE n.id = due.id
       RETURNING n.id, n.channel, n.template_key, n.to_address, n.locale, n.payload, n.idempotency_key,
@@ -181,6 +171,19 @@ export async function claimByIds(db: Queryable, ids: readonly string[]): Promise
   return result.rows
 }
 
+/**
+ * Claims up to `limit` notifications that are due, reserving them for this run.
+ *
+ * One UPDATE, so the reservation is written in the same statement that picks the rows: a second
+ * worker running at the same time finds them reserved (claimed_until in the future) and skips them.
+ * `FOR UPDATE SKIP LOCKED` in the subquery covers the instant both pick at once: a row the other
+ * statement is reserving is skipped rather than waited for. The locks alone, as a plain SELECT,
+ * were not enough: they ended with the statement, before the first message was even sent, so two
+ * overlapping workers (a deploy, or two schedulers) both claimed, and both sent, the same message.
+ *
+ * Ordered by `scheduled_for` so a backlog drains oldest-first, which matters for reminders: an
+ * H-2 reminder that waits behind newer work is worthless.
+ */
 export async function claimDue(db: Queryable, limit: number): Promise<DueNotification[]> {
   const result = await db.query<DueNotification & { scheduled_for: Date }>(
     `UPDATE notifications n

@@ -11,6 +11,7 @@ describe('messages a request queues', () => {
     const order: string[] = []
     const { app } = buildTestApp({
       immediateDelivery: async (ids) => {
+        await new Promise((resolve) => setTimeout(resolve, 30))
         delivered.push(ids)
         order.push('sent')
       },
@@ -34,13 +35,17 @@ describe('messages a request queues', () => {
 
   it('are sent before the request answers', async () => {
     const delivered: string[][] = []
-    const { app } = await appQueuing('appt_confirmed_client', delivered)
+    const { app, order } = await appQueuing('appt_confirmed_client', delivered)
 
     const response = await app.inject({ method: 'POST', url: '/__test/queue' })
+    order.push('response received')
 
     expect(response.statusCode).toBe(200)
     expect(delivered).toHaveLength(1)
     expect(delivered[0]?.length).toBeGreaterThan(0)
+    // Sent while the answer was held: an onResponse hook (after the answer, when Cloud Run takes
+    // the processor away) would record 'sent' after 'response received'.
+    expect(order.indexOf('sent')).toBeLessThan(order.indexOf('response received'))
   })
 
   // ASVS V6, equal timing: sending the reset e-mail before answering would make a known address
@@ -54,7 +59,7 @@ describe('messages a request queues', () => {
     expect(delivered).toHaveLength(0)
   })
 
-  it('does not fail the request when sending fails: the queue keeps the message', async () => {
+  it('does not fail the request when the immediate sending fails: the message stays queued', async () => {
     const { app } = buildTestApp({ immediateDelivery: vi.fn(async () => Promise.reject(new Error('provider down'))) })
     let client = { id: '', email: '' }
     app.post('/__test/queue', async (_request, reply) => {

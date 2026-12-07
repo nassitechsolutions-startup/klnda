@@ -55,7 +55,7 @@ export interface BuildAppOptions {
   /** Where the request log goes; stdout when omitted. Lets a test read what was actually logged. */
   logStream?: { write(line: string): void }
   /**
-   * Sends what a request queued before it answers (lib/notifications/immediate.ts). Omitted: on
+   * Sends what a request queued before it answers (worker.ts deliverNow). Omitted: on
    * when the providers are configured (the same check as the queue's task). null: off, the queue's
    * runs send everything.
    */
@@ -179,6 +179,9 @@ const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 /** How many queued messages one request sends before answering; the rest wait for the queue. */
 const IMMEDIATE_DELIVERY_MAX = 6
 
+/** A provider call made while a request waits: short, the queue retries with the normal timeout. */
+const IMMEDIATE_PROVIDER_TIMEOUT_MS = 2500
+
 export function buildApp({
   logStream,
   immediateDelivery: immediateDeliveryOption,
@@ -240,13 +243,13 @@ export function buildApp({
   // Messages a request queues (a confirmation, a cancellation, a proposed time…) are sent before it
   // answers, not at the next run of the queue (every 15 minutes, so the free database can sleep):
   // the person they are for gets them within seconds. Before the answer, not after it: Cloud Run
-  // takes the processor away once a request has answered (TASKS_RUN_BEFORE_REPLY). At most a few
-  // per request; anything not sent now (a provider error, more than that) stays queued and the
-  // next run, the safety net, sends it.
+  // takes the processor away once a request has answered (TASKS_RUN_BEFORE_REPLY). Bounded
+  // (deliverNow: a 3 s deadline, one WhatsApp message, a short provider timeout here): anything not
+  // sent then is handed back to the queue, whose next run sends it with its retries and fallback.
   const immediateDelivery =
     immediateDeliveryOption === undefined
       ? unavailableReason('notifications', environmentTaskConfig()) === undefined
-        ? (ids: string[]) => deliverNow({ ...messagingClients(environmentTaskConfig().messaging), db, logger: app.log }, ids)
+        ? (ids: string[]) => deliverNow({ ...messagingClients(environmentTaskConfig().messaging, { timeoutMs: IMMEDIATE_PROVIDER_TIMEOUT_MS }), db, logger: app.log }, ids)
         : undefined
       : (immediateDeliveryOption ?? undefined)
   if (immediateDelivery) {
