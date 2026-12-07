@@ -10,6 +10,18 @@ import { ProProfilePage } from './ProProfilePage'
 
 const navigateAway = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/browserNavigation', () => ({ navigateAway }))
+// jsdom decodes no image and has no canvas: the browser glue is replaced, the geometry stays real.
+vi.mock('@/lib/imageProcessing', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/imageProcessing')>()
+  return {
+    ...actual,
+    loadImage: vi.fn(async (file: Blob) => {
+      if (!file.type.startsWith('image/')) throw new actual.ImageDecodeError('not an image')
+      return { naturalWidth: 4000, naturalHeight: 3000 } as HTMLImageElement
+    }),
+    renderImage: vi.fn(async () => new Blob(['framed'], { type: 'image/jpeg' })),
+  }
+})
 
 type RequestInfo_ = { method: string; body: unknown; isFormData: boolean }
 type RouteHandler = (info: RequestInfo_) => Response
@@ -277,29 +289,29 @@ describe('ProProfilePage', () => {
       vi.stubGlobal('fetch', mockApi(defaultHandlers()))
     })
 
-    it('states the documented limits for the logo and the banner', async () => {
+    it('says any photo works and is framed to the shape shown', async () => {
       renderPage()
 
-      expect(await screen.findByText(/500 × 500 px minimum, 2 Mo max/)).toBeInTheDocument()
-      expect(screen.getByText(/1600 × 500 px recommandé \(16:5\), 4 Mo max/)).toBeInTheDocument()
+      expect(await screen.findByText(/vous la cadrez au carré/)).toBeInTheDocument()
+      expect(screen.getByText(/vous la cadrez en largeur \(16:5\)/)).toBeInTheDocument()
       expect(screen.getByText('1600 × 500 px · 16:5')).toBeInTheDocument()
     })
 
-    it('accepts only JPEG and PNG on the file inputs', async () => {
+    // Before: only an exact JPEG/PNG of the right proportions was accepted, which a phone photo
+    // never is. Now any photo is taken and framed.
+    it('accepts any photo from the phone on the file inputs', async () => {
       renderPage()
       await screen.findByText('Salon Éclat')
 
       for (const input of document.querySelectorAll('input[type="file"]')) {
-        expect(input).toHaveAttribute('accept', 'image/jpeg,image/png')
+        expect(input).toHaveAttribute('accept', 'image/*')
       }
     })
 
     // The accept attribute filters the file dialog, but it is not a control: a drag-and-drop or
-    // a crafted request gets past it. applyAccept:false reproduces that, and the field must
-    // still refuse the file locally and never reach the API with it.
-    it('refuses an unsupported file type that got past the accept filter', async () => {
-      // applyAccept:false makes userEvent ignore the accept attribute, reproducing a
-      // drag-and-drop or a crafted request.
+    // a crafted request gets past it. A file that is not an image is refused locally and never
+    // reaches the API.
+    it('refuses a file that is not an image, and sends nothing', async () => {
       const user = userEvent.setup({ applyAccept: false })
       const fetchMock = mockApi(defaultHandlers())
       vi.stubGlobal('fetch', fetchMock)
@@ -307,25 +319,29 @@ describe('ProProfilePage', () => {
       await screen.findByText('Salon Éclat')
 
       const [bannerInput] = document.querySelectorAll<HTMLInputElement>('input[type="file"]')
-      await user.upload(bannerInput!, new File(['x'], 'banniere.gif', { type: 'image/gif' }))
+      await user.upload(bannerInput!, new File(['%PDF-1.7'], 'banniere.pdf', { type: 'application/pdf' }))
 
-      expect(await screen.findByText(/Format non accepté/)).toBeInTheDocument()
+      expect(await screen.findByText(/Cette image ne peut pas être lue/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Utiliser cette image' })).toBeDisabled()
       expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(false)
     })
 
-    it('refuses a file over the stated weight limit', async () => {
+    it('frames a heavy 4:3 phone photo to the banner and sends the framed image', async () => {
       const user = userEvent.setup()
       const fetchMock = mockApi(defaultHandlers())
       vi.stubGlobal('fetch', fetchMock)
       renderPage()
       await screen.findByText('Salon Éclat')
 
-      const tooHeavy = new File([new Uint8Array(5 * 1024 * 1024)], 'banniere.png', { type: 'image/png' })
+      const phonePhoto = new File([new Uint8Array(6 * 1024 * 1024)], 'IMG_2041.jpg', { type: 'image/jpeg' })
       const [bannerInput] = document.querySelectorAll<HTMLInputElement>('input[type="file"]')
-      await user.upload(bannerInput!, tooHeavy)
+      await user.upload(bannerInput!, phonePhoto)
 
-      expect(await screen.findByText(/Fichier trop lourd/)).toBeInTheDocument()
-      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(false)
+      expect(await screen.findByRole('dialog', { name: 'Cadrer la bannière' })).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: 'Utiliser cette image' }))
+
+      await waitFor(() => expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/banner'))).toBe(true))
+      expect(screen.queryByText(/Fichier trop lourd/)).not.toBeInTheDocument()
     })
   })
 

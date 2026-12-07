@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { formatFileSize, MAX_DOCUMENT_BYTES, validateDocumentFile, validateRequired } from './validation'
+import phoneTable from '../../../../server/test/fixtures/cm-business-phone.json'
+import { formatFileSize, MAX_DOCUMENT_BYTES, validateDocumentFile, validateRequired, isValidBusinessPhone } from './validation'
 
 describe('validateRequired', () => {
   it('flags blank and whitespace-only values', () => {
@@ -46,4 +47,12 @@ describe('formatFileSize', () => {
     expect(formatFileSize(740 * 1024, 'en')).toBe('740 KB')
     expect(formatFileSize(1.8 * 1024 * 1024, 'en')).toBe('1.8 MB')
   })
+})
+
+// A rule expressed twice drifts: the server's check reads the same table (server/test/lib/cmPhone.test.ts).
+const phoneCases: { valid: string[]; invalid: string[] } = phoneTable
+
+describe('isValidBusinessPhone', () => {
+  it.each(phoneCases.valid)('accepts %j', (raw) => expect(isValidBusinessPhone(raw)).toBe(true))
+  it.each(phoneCases.invalid)('refuses %j', (raw) => expect(isValidBusinessPhone(raw)).toBe(false))
 })

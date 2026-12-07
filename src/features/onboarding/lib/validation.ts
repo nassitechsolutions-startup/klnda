@@ -5,6 +5,17 @@ export function validateRequired(value: string): RequiredFieldError | undefined 
   return value.trim() ? undefined : 'required'
 }
 
+/**
+ * The business phone: 9 digits starting with 6, any spacing, with or without +237. The server
+ * applies the same rule (server/src/lib/cmPhone.ts); both tests read one case table. Checked here
+ * so the person is told at the field, not after sending the whole form.
+ */
+export function isValidBusinessPhone(raw: string): boolean {
+  let digits = raw.replace(/\D/g, '')
+  if (digits.startsWith('237') && digits.length === 12) digits = digits.slice(3)
+  return digits.length === 9 && digits.startsWith('6')
+}
+
 // Step 2 (KYC documents, spec §9.0): PDF or JPG, 5 MB max per file.
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 const ACCEPTED_DOCUMENT_TYPES = ['application/pdf', 'image/jpeg']

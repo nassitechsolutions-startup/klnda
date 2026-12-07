@@ -24,6 +24,7 @@ export function IconInput({
     >
       <Icon name={icon} size={17} className="shrink-0 text-ink-subtle" />
       <input
+        aria-invalid={error ? true : undefined}
         className={cn(
           'h-13 min-w-0 flex-1 border-0 bg-transparent text-body text-ink-strong outline-none placeholder:text-ink-subtle',
           inputClassName,

@@ -35,6 +35,7 @@ export function Field({
       {description && (
         <span
           id={descriptionId}
+          data-field-error={error ? '' : undefined}
           className={cn('text-caption', error ? 'text-status-danger-fg' : 'text-ink-muted')}
         >
           {description}

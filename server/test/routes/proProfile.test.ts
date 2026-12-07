@@ -87,6 +87,40 @@ describe('PUT /api/pro/profile', () => {
     })
   })
 
+  // Review finding: the profile stored the phone exactly as typed, while the column is read as E.164.
+  it('stores the phone in one form, whatever spacing was typed', async () => {
+    const { app } = buildTestApp()
+    const owner = await ownerOf(app)
+    const profile = await currentProfile(app, owner.cookie)
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/pro/profile',
+      headers: { cookie: owner.cookie },
+      payload: { ...profile, phone: '6 99 00 01 11' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ phone: '+237699000111' })
+  })
+
+  it('refuses a phone that is not a Cameroon mobile number, and changes nothing', async () => {
+    const { app } = buildTestApp()
+    const owner = await ownerOf(app)
+    const profile = await currentProfile(app, owner.cookie)
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/pro/profile',
+      headers: { cookie: owner.cookie },
+      payload: { ...profile, phone: 'hello' },
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ error: { code: 'PHONE_INVALID', field: 'phone' } })
+    expect((await currentProfile(app, owner.cookie)).phone).toBe(profile.phone)
+  })
+
   // §9.2: the booking link is built from the slug and may already be on printed flyers. A profile
   // form that could change it would silently break links the business has handed out.
   it('ignores an attempt to change the slug', async () => {

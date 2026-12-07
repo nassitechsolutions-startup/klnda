@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import { normalizeCmPhone } from '../lib/cmPhone.js'
 import { z } from 'zod'
 import type { Queryable } from '../db.js'
 import { Errors } from '../lib/errors.js'
@@ -89,6 +90,10 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
     const emailError = validateEmailField(body.email)
     if (emailError) throw Errors.validation('email', emailError)
 
+    // The same rule and the same stored form as the onboarding: this column is read as E.164.
+    const phoneDigits = normalizeCmPhone(body.phone)
+    if (!phoneDigits) throw Errors.validation('phone', 'PHONE_INVALID')
+
     const category = await db.query<{ id: number }>('SELECT id FROM business_categories WHERE slug = $1', [body.categorySlug])
     const categoryId = category.rows[0]?.id
     if (categoryId === undefined) throw Errors.validation('categorySlug', 'INVALID')
@@ -98,7 +103,7 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
          SET legal_name = $2, category_id = $3, address = $4, area = $5, phone_e164 = $6, email = $7, updated_at = now()
        WHERE id = $1
        RETURNING id`,
-      [business.id, body.name.trim(), categoryId, body.address.trim(), body.area.trim(), body.phone.trim(), body.email.trim()],
+      [business.id, body.name.trim(), categoryId, body.address.trim(), body.area.trim(), `+237${phoneDigits}`, body.email.trim()],
     )
     if (!updated.rows[0]) throw Errors.notFound()
 

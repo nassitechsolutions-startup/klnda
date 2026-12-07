@@ -1,12 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from '@/components/Icon'
+import { ImageCropDialog, type CropTarget } from '@/components/ImageCropDialog'
 import {
-  ACCEPTED_IMAGE_TYPES,
   createObjectUrl,
-  readImageDimensions,
   revokeObjectUrl,
-  validateImageDimensions,
   validateImageMeta,
   type ImageProblem,
   type ImageRules,
@@ -27,11 +25,16 @@ interface ImageUploadFieldProps {
   badge?: string
   /** Banner previews are wide, logo previews square. */
   shape: 'square' | 'wide'
+  /** The shape and size the picked photo is framed to before it is checked and sent. */
+  crop: CropTarget
+  /** Title of the framing dialog. */
+  cropTitle: string
 }
 
 /**
- * File picker for the business logo and banner. Measures and checks the file before any request,
- * so the user gets a specific reason straight away rather than a failed upload.
+ * File picker for the business logo and banner. Any photo is accepted and framed first
+ * (ImageCropDialog) to exactly the size the rules ask for; its format and weight are then checked
+ * before any request, so the user gets a specific reason straight away rather than a failed upload.
  *
  * The native input stays in the DOM and is driven by a real label, rather than a button calling
  * click() on a hidden input: that keeps keyboard and screen-reader behaviour the browser already
@@ -48,6 +51,8 @@ export function ImageUploadField({
   disabled,
   badge,
   shape,
+  crop,
+  cropTitle,
 }: ImageUploadFieldProps) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -55,26 +60,29 @@ export function ImageUploadField({
   const [problem, setProblem] = useState<ImageProblem | null>(null)
   const [uploading, setUploading] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [toCrop, setToCrop] = useState<File | null>(null)
 
-  async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+  // Any photo is accepted and framed first: before, a phone photo (4:3, several MB) was refused
+  // for its proportions or its weight, with no way to fix it on the phone.
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     // Reset immediately so picking the same file twice after a failure still fires a change.
     event.target.value = ''
     if (!file) return
+    setProblem(null)
+    setToCrop(file)
+  }
 
+  async function handleCropped(file: File) {
+    setToCrop(null)
     setProblem(null)
 
-    // Format and weight first, from metadata alone: refusing a 6 MB file or a GIF needs no
-    // decode, and reporting "wrong format" beats reporting a measurement failure.
+    // The framed image is drawn at exactly the size the rules ask for, so its dimensions need no
+    // measuring; its format and weight are still checked before anything is sent. The server
+    // checks all of it again from the bytes (this is not a control).
     const metaProblem = validateImageMeta(file, rules)
     if (metaProblem) {
       setProblem(metaProblem)
-      return
-    }
-
-    const dimensionProblem = validateImageDimensions(await readImageDimensions(file), rules)
-    if (dimensionProblem) {
-      setProblem(dimensionProblem)
       return
     }
 
@@ -142,12 +150,14 @@ export function ImageUploadField({
           ref={inputRef}
           id={inputId}
           type="file"
-          accept={ACCEPTED_IMAGE_TYPES.join(',')}
+          accept="image/*"
           disabled={disabled || uploading}
           onChange={handleChange}
           className="sr-only"
         />
       </div>
+
+      <ImageCropDialog file={toCrop} target={crop} title={cropTitle} onCancel={() => setToCrop(null)} onConfirm={(file) => void handleCropped(file)} />
 
       {problem && (
         <p className="mt-3 flex items-start gap-2 text-caption text-status-danger-fg" role="alert">

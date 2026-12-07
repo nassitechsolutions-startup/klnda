@@ -36,6 +36,13 @@ export const BANNER_RULES: ImageRules = {
 
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const
 
+/**
+ * What a picked photo is framed to before upload (components/ImageCropDialog.tsx): exactly the
+ * proportions and at least the size the rules above ask for, under their weight with a margin.
+ */
+export const LOGO_CROP = { aspect: 1, output: { width: 600, height: 600 }, maxBytes: 1_800_000, keepPng: true }
+export const BANNER_CROP = { aspect: 16 / 5, output: { width: 1600, height: 500 }, maxBytes: 3_500_000 }
+
 export type ImageProblem = 'type' | 'size' | 'dimensions' | 'ratio' | 'unreadable'
 
 export interface ImageDimensions {

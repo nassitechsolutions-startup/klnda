@@ -17,7 +17,7 @@ import { CalendarSyncPanel } from './components/CalendarSyncPanel'
 import { ImageUploadField } from './components/ImageUploadField'
 import { ProToast, type ProToastContent } from './components/ProToast'
 import { VerificationPanel } from './components/VerificationPanel'
-import { BANNER_RULES, LOGO_RULES } from './lib/imageValidation'
+import { BANNER_RULES, LOGO_RULES, BANNER_CROP, LOGO_CROP } from './lib/imageValidation'
 import * as proApi from './lib/proApi'
 import type { ProBookingLink, ProCalendar, ProProfile, ProProfileInput, ProVerification } from './lib/proApi'
 import { ProLayout } from './ProLayout'
@@ -254,6 +254,8 @@ export function ProProfilePage() {
                 buttonLabel={t('pro.profile.banner.action')}
                 currentUrl={profile.bannerUrl}
                 rules={BANNER_RULES}
+                crop={BANNER_CROP}
+                cropTitle={t('imageCrop.bannerTitle')}
                 onPicked={handleBanner}
               />
               <ImageUploadField
@@ -264,6 +266,8 @@ export function ProProfilePage() {
                 buttonLabel={t('pro.profile.logo.action')}
                 currentUrl={profile.logoUrl}
                 rules={LOGO_RULES}
+                crop={LOGO_CROP}
+                cropTitle={t('imageCrop.logoTitle')}
                 onPicked={handleLogo}
               />
             </div>

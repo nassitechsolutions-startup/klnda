@@ -3,6 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyPluginOptions, FastifyR
 import type { Queryable } from '../db.js'
 import type { ImageStore } from '../lib/imageStore.js'
 import type { KycDocumentStore } from '../lib/kycDocuments.js'
+import { normalizeCmPhone } from '../lib/cmPhone.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { ownerHasBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
@@ -44,15 +45,6 @@ async function discardStoredFiles({
   }
 }
 
-// Unlike the client phone step (§6.3, country code and 9-digit number as two separate fields),
-// the onboarding form's single "Téléphone" field shows the full international number as its own
-// placeholder ("+237 6 99 12 34 56") — so this accepts either the bare 9 digits or the same
-// number already carrying the +237 prefix, both collapsing to one normalized E.164 value.
-function normalizeCmPhone(raw: string): string | null {
-  let digits = raw.replace(/\D/g, '')
-  if (digits.startsWith('237') && digits.length === 12) digits = digits.slice(3)
-  return digits.length === 9 && digits.startsWith('6') ? digits : null
-}
 
 interface DraftRow {
   step1: Record<string, string>
