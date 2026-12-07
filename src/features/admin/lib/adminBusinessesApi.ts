@@ -12,6 +12,9 @@ export interface AdminBusinessListItem {
   category: { nameFr: string; nameEn: string }
   /** Shares its RCCM or NIU with a banned or suspended business. */
   registryAlert: boolean
+  /** The images the business uploaded (public URLs), null until it does. */
+  logoUrl?: string | null
+  bannerUrl?: string | null
 }
 
 /** Another business that declared the same RCCM or NIU. */

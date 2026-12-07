@@ -27,6 +27,7 @@ interface SubListRow {
   business_id: string
   legal_name: string
   city: string
+  logo_url: string | null
 }
 
 function daysLate(pastDueSince: Date | null): number | null {
@@ -39,6 +40,7 @@ function serializeListRow(row: SubListRow) {
     id: row.id,
     businessId: row.business_id,
     businessName: row.legal_name,
+    businessLogoUrl: row.logo_url,
     city: row.city,
     plan: row.plan,
     status: row.status,
@@ -59,7 +61,7 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
 
     const listResult = await db.query<SubListRow>(
       `SELECT s.id, s.plan, s.status, s.amount_xaf, s.next_due_on, s.past_due_since, s.business_id,
-              b.legal_name, b.city
+              b.legal_name, b.city, b.logo_url
        FROM subscriptions s
        JOIN businesses b ON b.id = s.business_id
        WHERE b.deleted_at IS NULL ${statusFilter ? 'AND s.status = $1' : ''}
@@ -107,7 +109,7 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
     await requireAdmin(db, request)
     const result = await db.query<SubListRow>(
       `SELECT s.id, s.plan, s.status, s.amount_xaf, s.next_due_on, s.past_due_since, s.business_id,
-              b.legal_name, b.city
+              b.legal_name, b.city, b.logo_url
        FROM subscriptions s JOIN businesses b ON b.id = s.business_id
        WHERE s.id = $1 AND b.deleted_at IS NULL`,
       [request.params.id],

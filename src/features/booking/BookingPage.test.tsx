@@ -93,6 +93,19 @@ describe('BookingPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })).toBeInTheDocument()
   })
 
+  // Reported: a business's logo and banner, uploaded in its profile, never showed on the page its
+  // link and QR open — the initials did.
+  it('shows the business’s own banner and logo when it has uploaded them', async () => {
+    renderBookingPage({
+      '/api/businesses/salon-eclat': () =>
+        jsonResponse(200, { ...BUSINESS_PROFILE, logoUrl: 'https://media.klnda.cm/b/logo.jpg', bannerUrl: 'https://media.klnda.cm/b/banner.jpg' }),
+    })
+    await screen.findByRole('heading', { level: 1, name: 'Salon Éclat' })
+
+    expect(screen.getByRole('img', { name: 'Salon Éclat' })).toHaveAttribute('src', 'https://media.klnda.cm/b/logo.jpg')
+    expect(document.querySelector('img[src="https://media.klnda.cm/b/banner.jpg"]')).not.toBeNull()
+  })
+
   // The IANA zone name means nothing to a client; the city tells them the times are local.
   it('says the times are the business’s local time, not the zone name', async () => {
     renderBookingPage({
