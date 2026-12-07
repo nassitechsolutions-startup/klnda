@@ -15,7 +15,8 @@ describe('messages a request queues', () => {
         order.push('sent')
       },
     })
-    const client = await createVerifiedClientSession(app)
+    // The route first: an app that has answered a request (the session below) takes no new route.
+    let client = { id: '', email: '' }
     app.post('/__test/queue', async (_request, reply) => {
       await enqueue(testDb(), {
         templateKey,
@@ -27,6 +28,7 @@ describe('messages a request queues', () => {
       reply.send({ ok: true })
       order.push('answered')
     })
+    client = await createVerifiedClientSession(app)
     return { app, order }
   }
 
@@ -54,11 +56,12 @@ describe('messages a request queues', () => {
 
   it('does not fail the request when sending fails: the queue keeps the message', async () => {
     const { app } = buildTestApp({ immediateDelivery: vi.fn(async () => Promise.reject(new Error('provider down'))) })
-    const client = await createVerifiedClientSession(app)
+    let client = { id: '', email: '' }
     app.post('/__test/queue', async (_request, reply) => {
       await enqueue(testDb(), { templateKey: 'appt_confirmed_client', logicalKey: `test:fail:${Date.now()}`, recipientUserId: client.id, addresses: { email: client.email }, locale: 'fr' })
       reply.send({ ok: true })
     })
+    client = await createVerifiedClientSession(app)
 
     const response = await app.inject({ method: 'POST', url: '/__test/queue' })
 
