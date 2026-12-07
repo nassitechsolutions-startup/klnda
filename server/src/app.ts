@@ -1,9 +1,10 @@
 import cookie from '@fastify/cookie'
+import { redactUrl } from './lib/logRedaction.js'
 import helmet from '@fastify/helmet'
 import multipart from '@fastify/multipart'
 import rateLimit from '@fastify/rate-limit'
 import cors from '@fastify/cors'
-import Fastify, { type FastifyInstance } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import type { Queryable } from './db.js'
 import { env } from './env.js'
@@ -49,6 +50,8 @@ import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 export interface BuildAppOptions {
   db: Queryable
+  /** Where the request log goes; stdout when omitted. Lets a test read what was actually logged. */
+  logStream?: { write(line: string): void }
   otpProvider: OtpProvider
   /** Defaults to the public R2 bucket when configured, data URLs otherwise (lib/imageStore.ts). */
   imageStore?: ImageStore
@@ -166,6 +169,7 @@ function defaultKycDocumentStore(): KycDocumentStore {
 const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 
 export function buildApp({
+  logStream,
   db,
   otpProvider,
   imageStore = defaultImageStore(),
@@ -188,7 +192,24 @@ export function buildApp({
   // A fixed number of hops, never `true`: `true` believes the whole X-Forwarded-For header, whose
   // left-most entry the client writes itself, so the client would choose the address every
   // per-address control is keyed on (lib/proxyTrust.ts).
-  const app = Fastify({ logger: true, trustProxy: trustFirstHops(trustedProxyHops), bodyLimit: BODY_LIMIT_BYTES })
+  const app = Fastify({
+    // The request log keeps Fastify's usual fields, with credentials in the query string hidden
+    // (lib/logRedaction.ts): the OAuth callbacks carry their code there.
+    logger: {
+      ...(logStream ? { stream: logStream } : {}),
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          url: redactUrl(request.url),
+          hostname: request.hostname,
+          remoteAddress: request.ip,
+          remotePort: request.socket?.remotePort,
+        }),
+      },
+    },
+    trustProxy: trustFirstHops(trustedProxyHops),
+    bodyLimit: BODY_LIMIT_BYTES,
+  })
   const gateway = paymentGateway === undefined ? defaultPaymentGateway(app.log) : (paymentGateway ?? undefined)
 
   const schedulerSecret = scheduledTasksOption === undefined ? env.schedulerSecret : undefined

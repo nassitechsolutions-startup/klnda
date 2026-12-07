@@ -132,6 +132,7 @@ export function buildTestApp({
   scheduledTasks = null,
   smsEnabled = true,
   paymentsMode = 'live',
+  logStream,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -148,6 +149,8 @@ export function buildTestApp({
   smsEnabled?: boolean
   /** PAYMENTS_MODE: live unless a test asks for test mode. */
   paymentsMode?: 'live' | 'test'
+  /** Captures the request log instead of printing it. */
+  logStream?: { write(line: string): void }
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -166,6 +169,7 @@ export function buildTestApp({
     scheduledTasks,
     smsEnabled,
     paymentsMode,
+    logStream,
   })
   return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }
