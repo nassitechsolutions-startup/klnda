@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/utils'
 import type { ProBookingLink } from '../lib/proApi'
 import { recordGuide } from '@/features/guides/lib/guidesApi'
+import { useQrCard } from '../lib/useQrCard'
 
 /** How long the Copier button stays on "Copié" before reverting, as in the mockup. */
 const COPIED_FEEDBACK_MS = 2200
@@ -44,6 +45,35 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
 
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(link.whatsappText)}`
 
+  // The branded card (business name, klnda colours and logo); the plain QR until it is drawn, or
+  // if it cannot be (lib/useQrCard.ts).
+  const card = useQrCard(
+    link.qrModules && link.businessName
+      ? {
+          modules: link.qrModules,
+          businessName: link.businessName,
+          url: link.url,
+          scanLabel: t('pro.profile.bookingLink.scanToBook'),
+          footerLabel: t('pro.profile.bookingLink.cardFooter'),
+        }
+      : null,
+  )
+  const qrHref = card?.url ?? link.qrPngDataUrl
+  const fileName = `klnda-qr-${link.url.split('/').pop() ?? 'reservation'}.png`
+  const cardFile = card ? new File([card.blob], fileName, { type: 'image/png' }) : null
+  // Sending the image itself (to WhatsApp, a status, Instagram) where the phone allows it.
+  const canShareImage = Boolean(cardFile && typeof navigator.canShare === 'function' && navigator.canShare({ files: [cardFile] }))
+
+  async function handleShareImage() {
+    if (!cardFile) return
+    try {
+      await navigator.share({ files: [cardFile], text: link.whatsappText })
+      recordGuide('pro-link-shared')
+    } catch {
+      // Cancelled by the person, or refused by the phone: nothing to report.
+    }
+  }
+
   return (
     <section className="mt-3 rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
       <h2 className="font-mono text-overline font-medium uppercase text-rose-500">{t('pro.profile.bookingLink.title')}</h2>
@@ -79,12 +109,12 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
               {t('pro.profile.bookingLink.shareWhatsapp')}
             </a>
             {/*
-              A plain anchor with `download`, not a fetch: the QR already arrived as a data URL,
-              so the browser can save it with no further request and no blob plumbing.
+              A plain anchor with `download`: the card is already a local image (or the plain QR
+              a data URL), so the browser saves it with no further request.
             */}
             <a
-              href={link.qrPngDataUrl}
-              download="klnda-qr.png"
+              href={qrHref}
+              download={fileName}
               onClick={() => {
                 recordGuide('pro-link-shared')
                 onDownloaded()
@@ -94,15 +124,33 @@ export function BookingLinkPanel({ link, onCopied, onDownloaded }: BookingLinkPa
               <Icon name="download" size={15} aria-hidden="true" />
               {t('pro.profile.bookingLink.downloadQr')}
             </a>
+            {canShareImage && (
+              <button
+                type="button"
+                onClick={() => void handleShareImage()}
+                className="inline-flex items-center gap-2 rounded-md border border-border-subtle px-3.5 py-2.5 text-body-sm font-semibold text-ink-strong transition-colors hover:border-rose-500 hover:text-rose-500"
+              >
+                <Icon name="share-2" size={15} aria-hidden="true" />
+                {t('pro.profile.bookingLink.shareImage')}
+              </button>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col items-center gap-2 sm:shrink-0">
-          <img
-            src={link.qrPngDataUrl}
-            alt={t('pro.profile.bookingLink.qrAlt', { url: link.url })}
-            className="size-36 rounded-md border border-border-subtle bg-grey-0 p-2"
-          />
+          {card ? (
+            <img
+              src={card.url}
+              alt={t('pro.profile.bookingLink.cardAlt', { name: link.businessName, url: link.url })}
+              className="w-44 rounded-lg border border-border-subtle shadow-sm"
+            />
+          ) : (
+            <img
+              src={link.qrPngDataUrl}
+              alt={t('pro.profile.bookingLink.qrAlt', { url: link.url })}
+              className="size-36 rounded-md border border-border-subtle bg-grey-0 p-2"
+            />
+          )}
           <span className="font-mono text-caption text-ink-muted">{t('pro.profile.bookingLink.qrLabel')}</span>
         </div>
       </div>

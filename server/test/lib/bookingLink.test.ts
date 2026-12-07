@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookingQrDataUrl, bookingUrl, whatsappShareText } from '../../src/lib/bookingLink.js'
+import { bookingQrDataUrl, bookingQrModules, bookingUrl, whatsappShareText } from '../../src/lib/bookingLink.js'
 import { canResubmit, isBusinessFacingStatus, showsReason, statusDateFor, type VerificationStatus } from '../../src/lib/verification.js'
 
 describe('bookingUrl', () => {
@@ -111,5 +111,32 @@ describe('statusDateFor', () => {
 
   it('returns null when neither date exists', () => {
     expect(statusDateFor('ATTENTE', null, null)).toBeNull()
+  })
+})
+
+describe('bookingQrModules', () => {
+  const grid = bookingQrModules('https://klnda.cm/salon-eclat')
+
+  it('is a square grid of dark and light modules', () => {
+    expect(grid.length).toBeGreaterThanOrEqual(21)
+    for (const row of grid) {
+      expect(row).toHaveLength(grid.length)
+      expect(row).toMatch(/^[01]+$/)
+    }
+  })
+
+  it('carries the three finder patterns in the corners, which every reader looks for', () => {
+    const last = grid.length - 1
+    expect(grid[0]?.slice(0, 7)).toBe('1111111')
+    expect(grid[0]?.slice(last - 6)).toBe('1111111')
+    expect(grid[last]?.slice(0, 7)).toBe('1111111')
+    expect(grid[3]?.slice(0, 7)).toBe('1011101')
+  })
+
+  // Level H (about 30% recoverable) is what lets the card cover the centre with the logo.
+  it('uses the highest error correction, so a larger symbol than level M for the same URL', async () => {
+    const { default: QRCode } = await import('qrcode')
+    const levelM = QRCode.create('https://klnda.cm/salon-eclat', { errorCorrectionLevel: 'M' }).modules.size
+    expect(grid.length).toBeGreaterThan(levelM)
   })
 })

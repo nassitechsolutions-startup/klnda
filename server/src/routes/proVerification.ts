@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
-import { bookingQrDataUrl, bookingUrl, whatsappShareText, type Locale } from '../lib/bookingLink.js'
+import { bookingQrDataUrl, bookingQrModules, bookingUrl, whatsappShareText, type Locale } from '../lib/bookingLink.js'
 import { Errors } from '../lib/errors.js'
 import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requirePro } from '../lib/proAuth.js'
@@ -85,6 +85,8 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
     reply.send({
       url,
       qrPngDataUrl: await bookingQrDataUrl(url),
+      qrModules: bookingQrModules(url),
+      businessName: business.legal_name,
       whatsappText: whatsappShareText(locale, business.legal_name, url),
     })
   })

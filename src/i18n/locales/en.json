@@ -1009,7 +1009,11 @@
         "shareWhatsapp": "Share on WhatsApp",
         "downloadQr": "Download QR",
         "qrLabel": "Booking QR",
-        "qrAlt": "QR code pointing to {{url}}"
+        "qrAlt": "QR code pointing to {{url}}",
+        "scanToBook": "Scan to book",
+        "cardFooter": "Book online, no call needed · klnda",
+        "shareImage": "Share the image",
+        "cardAlt": "QR card for {{name}} leading to {{url}}"
       },
       "verification": {
         "title": "Verification status",
