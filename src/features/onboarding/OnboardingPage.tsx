@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PageLoading } from '@/components/PageLoading'
+import { spaceGate } from '@/components/SpaceGate'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
@@ -228,6 +228,9 @@ export function OnboardingPage() {
         niuNumber: niuNumber.trim(),
       })
       setSubmitted(true)
+      // The account now has a business: re-read it so "Aller à mon espace" opens the espace pro
+      // instead of being sent back here (lib/spaceHome.ts).
+      void session.refresh()
     } catch (err) {
       const { message, step: fixAt } = explainSubmitError(err)
       setServerError(message)
@@ -269,16 +272,8 @@ export function OnboardingPage() {
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
 
-  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
-  if (session.loading || session.unreachable) return <PageLoading />
-  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
-  if (session.user.role !== 'business_owner') {
-    return (
-      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
-        <p className="text-ink-muted">{t('onboarding.unauthorized')}</p>
-      </div>
-    )
-  }
+  const gate = spaceGate('onboarding', session, location.pathname)
+  if (gate !== null || !session.user) return gate
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">

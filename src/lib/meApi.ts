@@ -8,6 +8,8 @@ export interface SessionUser {
   phoneVerifiedAt: string | null
   /** A suspended client keeps their account but cannot make a new request (§9.5). */
   accountSuspended?: boolean
+  /** Business owners: whether the onboarding was sent. Without it the espace pro has nothing to show. */
+  hasBusiness?: boolean
 }
 
 /**

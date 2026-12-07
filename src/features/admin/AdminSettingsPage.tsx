@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
+import { spaceGate } from '@/components/SpaceGate'
+import { SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/hooks/useSession'
@@ -119,16 +120,8 @@ export function AdminSettingsPage() {
     }
   }
 
-  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
-  if (session.loading || session.unreachable) return <PageLoading />
-  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
-  if (session.user.role !== 'admin' && session.user.role !== 'superadmin') {
-    return (
-      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
-        <p className="text-ink-muted">{t('admin.unauthorized')}</p>
-      </div>
-    )
-  }
+  const gate = spaceGate('admin', session, location.pathname)
+  if (gate !== null || !session.user) return gate
 
   const dirty = saved !== null && draft !== null && isDirty(saved, draft)
   const visibleMessages = messageFilter === 'all' ? messages : messages.filter((message) => message.status === messageFilter)

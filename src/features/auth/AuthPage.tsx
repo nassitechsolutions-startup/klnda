@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
 import { useSession } from '@/hooks/useSession'
-import { spaceHome } from '@/lib/spaceHome'
+import { destinationAfterLogin } from '@/lib/spaceHome'
 import { cn } from '@/lib/utils'
 import { ApiRequestError } from '@/lib/api'
 import { navigateAway } from '@/lib/browserNavigation'
@@ -101,6 +101,28 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
       cancelled = true
     }
   }, [])
+
+  // Already signed in, on the login or signup page (a bookmark, the back button): straight to the
+  // account's own place, rather than a form that would open a second session. Checked once the
+  // session is known, on arrival only — the signup itself goes through screens that keep the
+  // person here while signed in (phone, code). A client still missing a verified phone is taken to
+  // the phone step instead.
+  const arrivalChecked = useRef(false)
+  useEffect(() => {
+    if (arrivalChecked.current || session.loading) return
+    arrivalChecked.current = true
+    const me = session.user
+    if (!me || new URLSearchParams(location.search).has('google')) return
+    if (me.role === 'client' && !me.phoneVerifiedAt) {
+      // Signed in but the phone step was never finished: that step, not the login form again.
+      setScreen('profile')
+      setNoticeReason('login')
+      return
+    }
+    navigate(destinationAfterLogin(me, (location.state as { from?: string } | null)?.from), { replace: true })
+    // Runs once, when the session is first known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.loading])
 
   // Back from Google (§6.2): the API has already opened the session when it says so.
   useEffect(() => {
@@ -204,7 +226,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     // this point — see the 'change-password' branch above, a separate screen entirely).
     const from = fromOverride ?? (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
-      const destination = from ?? spaceHome(me?.role)
+      // Back to the page tried only if this account may open it (lib/spaceHome.ts).
+      const destination = destinationAfterLogin(me, from)
       after(REDIRECT_DELAY_MS, () => navigate(destination))
     })
   }

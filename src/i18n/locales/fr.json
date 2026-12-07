@@ -19,7 +19,10 @@
     "unreachableTitle": "Connexion au serveur impossible",
     "unreachableBody": "Votre connexion internet semble instable. Vérifiez-la, puis réessayez.",
     "retry": "Réessayer",
-    "language": "Langue"
+    "language": "Langue",
+    "signedInAs": "Vous êtes connecté avec le compte {{email}}.",
+    "goToMySpace": "Aller à mon espace",
+    "switchAccount": "Changer de compte"
   },
   "imageCrop": {
     "help": "Déplacez l'image avec le doigt et zoomez pour la cadrer.",

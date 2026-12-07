@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
+import { ownerHasBusiness } from '../lib/businesses.js'
 import { requireSessionUser } from '../lib/sessions.js'
 
 interface MeRoutesOptions extends FastifyPluginOptions {
@@ -79,6 +80,10 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
       // §9.5 point 2: the business page shows the block instead of the Réserver button. The status
       // is the effective one (lib/suspension.ts), so a suspension that has ended reads false here.
       accountSuspended: user.status === 'suspended',
+      // Whether a business owner has sent their onboarding yet. Without a business, every /api/pro
+      // call answers 404, so the site sends them to the onboarding instead of an espace pro that
+      // can only show errors. False for any other role.
+      hasBusiness: user.role === 'business_owner' ? await ownerHasBusiness(db, user.id) : false,
     })
   })
 

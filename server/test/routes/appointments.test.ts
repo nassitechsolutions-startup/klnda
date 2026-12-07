@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
+import { createBusinessOwnerSession, createOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { futureMonday, yesterday } from '../helpers/dates.js'
 import { buildTestApp } from '../helpers/testApp.js'
@@ -213,7 +213,22 @@ describe('GET /api/me', () => {
 
     const response = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toMatchObject({ role: 'client', fullName })
+    expect(response.json()).toMatchObject({ role: 'client', fullName, hasBusiness: false })
+  })
+
+  // A business owner whose onboarding was never sent has no business: the site must send them to
+  // the onboarding, not to an espace pro where every call answers 404.
+  it('says whether a business owner has a business yet', async () => {
+    const { app } = buildTestApp()
+    const withoutBusiness = await createBusinessOwnerSession(app)
+    const { ownerEmail } = await createTestBusiness()
+    const withBusiness = await createOwnerSession(app, ownerEmail)
+
+    const before = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withoutBusiness.cookie } })
+    const after = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withBusiness.cookie } })
+
+    expect(before.json()).toMatchObject({ role: 'business_owner', hasBusiness: false })
+    expect(after.json()).toMatchObject({ role: 'business_owner', hasBusiness: true })
   })
 })
 
