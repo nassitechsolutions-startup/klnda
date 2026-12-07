@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLogout } from '@/hooks/useLogout'
 import { spaceGate } from '@/components/SpaceGate'
 import { SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +10,6 @@ import { Logo } from '@/components/Logo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -134,13 +134,8 @@ export function ClientAppointmentsPage() {
     navigate(`/${selected.business.slug}`)
   }
 
-  async function handleLogout() {
-    await authApi.logout().catch(() => undefined)
-    // Cleared here, not re-read from the server: on a flaky connection a re-read could keep the
-    // previous account on screen after the person asked to leave.
-    session.signOut?.()
-    navigate('/connexion')
-  }
+  // Signed out here only once the server confirmed it (hooks/useLogout.ts).
+  const { logout: handleLogout, failed: logoutFailed } = useLogout()
 
   const gate = spaceGate('client', session, location.pathname)
   if (gate !== null || !session.user) return gate
@@ -158,7 +153,7 @@ export function ClientAppointmentsPage() {
               <span className="hidden text-body-sm font-semibold text-ink-strong sm:inline">{session.user.fullName}</span>
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => void handleLogout()}
                 aria-label={t('client.logout')}
                 className="grid size-9 place-items-center rounded-md text-ink-muted transition-colors hover:text-rose-500"
               >
@@ -169,6 +164,11 @@ export function ClientAppointmentsPage() {
         </div>
       </header>
 
+      {logoutFailed && (
+        <p role="alert" className="mx-auto max-w-(--container-max) px-6 pt-3 text-body-sm text-status-danger-fg">
+          {t('nav.logoutFailed')}
+        </p>
+      )}
       <main className="mx-auto max-w-(--container-max) px-6 py-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

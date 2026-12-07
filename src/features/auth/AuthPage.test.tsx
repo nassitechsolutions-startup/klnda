@@ -335,6 +335,21 @@ describe('AuthPage', () => {
       expect(screen.getByLabelText('Numéro de téléphone')).toBeInTheDocument()
     })
 
+    // Review finding: the signed-in arrival check ran once the session arrived, after the Google
+    // effect had cleaned the URL, and replaced the Google notice with the login one.
+    it('keeps the Google notice when the session arrives late', async () => {
+      let answer: (r: Response) => void = () => undefined
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))))
+      renderAuthPage('login', '/connexion?google=profile')
+
+      expect(await screen.findByText('Compte Google connecté. Il ne manque que votre numéro pour finaliser.')).toBeInTheDocument()
+      answer(jsonResponse(200, CLIENT))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+
+      expect(screen.getByText('Compte Google connecté. Il ne manque que votre numéro pour finaliser.')).toBeInTheDocument()
+      expect(screen.queryByText(/Votre compte n'a pas encore de numéro/)).not.toBeInTheDocument()
+    })
+
     it('goes back to the page that asked for a session once signed in', async () => {
       vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, { ...CLIENT, phoneVerifiedAt: '2026-01-01T00:00:00Z' }) }))
       renderAuthPage('login', '/connexion?google=done&from=%2Fsalon-eclat')

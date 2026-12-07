@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { PageLoading } from '@/components/PageLoading'
 import { WrongSpace } from '@/components/WrongSpace'
 import type { SessionContextValue } from '@/providers/SessionContext'
-import { canEnter, spaceHome, type Space } from '@/lib/spaceHome'
+import { canEnter, PASSWORD_CHANGE_PATH, spaceHome, type Space } from '@/lib/spaceHome'
 
 /**
  * What a page of a given space shows before its own content: the loading screen, the login page,
@@ -17,6 +17,14 @@ export function spaceGate(space: Space, session: SessionContextValue, pathname: 
   // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
   if (session.loading || session.unreachable) return <PageLoading />
   if (!session.user) return <Navigate to="/connexion" state={{ from: pathname }} replace />
+  // An admin on a temporary password: only the change page works (the API refuses the rest).
+  if (space === 'admin' && session.user.mustChangePassword && pathname.toLowerCase() !== PASSWORD_CHANGE_PATH) {
+    return <Navigate to={PASSWORD_CHANGE_PATH} replace />
+  }
+  // A banned business: neither the espace pro nor the onboarding can serve it; say so.
+  if (session.user.role === 'business_owner' && session.user.businessBanned && (space === 'pro' || space === 'onboarding')) {
+    return <WrongSpace space={space} reason="businessBanned" />
+  }
   if (canEnter(session.user, space)) return null
   // A business owner between the onboarding and the espace pro goes where they belong at once.
   if (session.user.role === 'business_owner' && (space === 'pro' || space === 'onboarding')) {

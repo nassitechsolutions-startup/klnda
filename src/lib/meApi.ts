@@ -10,6 +10,10 @@ export interface SessionUser {
   accountSuspended?: boolean
   /** Business owners: whether the onboarding was sent. Without it the espace pro has nothing to show. */
   hasBusiness?: boolean
+  /** Business owners: their business was banned (§9.7); the espace pro refuses it. */
+  businessBanned?: boolean
+  /** Admins on a temporary password: the back-office refuses them until it is changed. */
+  mustChangePassword?: boolean
 }
 
 /**

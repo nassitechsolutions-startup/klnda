@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
-import { ownerHasBusiness } from '../lib/businesses.js'
 import { requireSessionUser } from '../lib/sessions.js'
 
 interface MeRoutesOptions extends FastifyPluginOptions {
@@ -71,6 +70,20 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
 
   fastify.get('/', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await requireSessionUser(db, request)
+    // A business owner's business, read with the same rule as every /api/pro route
+    // (lib/businesses.ts loadOwnedBusiness: not deleted, not banned) plus whether it is banned, so
+    // the site sends the owner where something works: the onboarding, the espace pro, or a screen
+    // saying the business was banned. A rule expressed twice drifts: test/routes/appointments.test.ts
+    // checks both against a banned business.
+    const business =
+      user.role === 'business_owner'
+        ? (
+            await db.query<{ banned: boolean }>(
+              'SELECT banned_at IS NOT NULL AS banned FROM businesses WHERE owner_user_id = $1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1',
+              [user.id],
+            )
+          ).rows[0]
+        : undefined
     reply.send({
       id: user.id,
       role: user.role,
@@ -83,7 +96,11 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
       // Whether a business owner has sent their onboarding yet. Without a business, every /api/pro
       // call answers 404, so the site sends them to the onboarding instead of an espace pro that
       // can only show errors. False for any other role.
-      hasBusiness: user.role === 'business_owner' ? await ownerHasBusiness(db, user.id) : false,
+      hasBusiness: business !== undefined && !business.banned,
+      businessBanned: business?.banned === true,
+      // An admin on a temporary password: every back-office call is refused until it is changed
+      // (lib/adminAuth.ts), so the site sends them to the change page.
+      mustChangePassword: user.mustChangePassword,
     })
   })
 

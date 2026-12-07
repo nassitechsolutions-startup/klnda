@@ -29,6 +29,7 @@ function renderAt(path: string, space: Space, user: SessionContextValue['user'],
           <Route path="/pro" element={<p>Espace pro</p>} />
           <Route path="/onboarding-entreprise" element={<p>Onboarding</p>} />
           <Route path="/mes-rendez-vous" element={<p>Mes rendez-vous</p>} />
+          <Route path="/admin/changement-mot-de-passe" element={<p>Changement du mot de passe</p>} />
         </Routes>
       </MemoryRouter>
     </SessionContext.Provider>,
@@ -80,5 +81,31 @@ describe('spaceGate', () => {
   it('sends a business owner who already has a business from the onboarding to the espace pro', () => {
     renderAt('/onboarding-entreprise', 'onboarding', pro)
     expect(screen.getByText('Espace pro')).toBeInTheDocument()
+  })
+
+  it('tells the owner of a banned business so, with a way to the support', () => {
+    renderAt('/pro/services', 'pro', { ...pro, hasBusiness: false, businessBanned: true })
+
+    expect(screen.getByText('Votre entreprise a été retirée de la plateforme.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Contacter le support' })).toHaveAttribute('href', '/contact')
+  })
+
+  it('sends an admin on a temporary password to the change page', () => {
+    renderAt('/admin/entreprises', 'admin', { id: 'a', role: 'admin', fullName: 'A', email: 'a@klnda.cm', phoneVerifiedAt: null, mustChangePassword: true })
+    expect(screen.getByText('Changement du mot de passe')).toBeInTheDocument()
+  })
+
+  // Review finding: a logout the server never confirmed showed the login page while the old session
+  // stayed alive.
+  it('keeps the person where they are, and says so, when the logout is not confirmed', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    const { signOut } = renderAt('/pro/services', 'pro', client)
+
+    await user.click(screen.getByRole('button', { name: 'Changer de compte' }))
+
+    expect(await screen.findByText(/La déconnexion n'a pas abouti/)).toBeInTheDocument()
+    expect(signOut).not.toHaveBeenCalled()
+    expect(screen.queryByText('Page de connexion')).not.toBeInTheDocument()
   })
 })

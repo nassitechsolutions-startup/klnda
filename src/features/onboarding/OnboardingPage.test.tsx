@@ -237,4 +237,32 @@ describe('OnboardingPage', () => {
     expect(await screen.findByText('IMG_3000.jpg')).toBeInTheDocument()
     expect(screen.queryByText(/Format non supporté/)).not.toBeInTheDocument()
   })
+
+  // Review finding: the session re-read after sending says the owner now has a business, and the
+  // page gate sent them to the espace pro before they could read the confirmation.
+  it('keeps the confirmation on screen once the session says the business exists', async () => {
+    const user = userEvent.setup()
+    let sent = false
+    renderPage({
+      '/api/me': () => jsonResponse(200, { ...OWNER, hasBusiness: sent }),
+      '/api/pro/onboarding/submit': () => {
+        sent = true
+        return jsonResponse(201, { id: 'biz-1', slug: 'salon-eclat', publicRef: 'KL-1000' })
+      },
+    })
+
+    await fillStep1(user)
+    await screen.findByRole('heading', { level: 1, name: 'Vos justificatifs.' })
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('rccm.pdf', 'application/pdf'))
+    await user.upload(fileInputs[1] as HTMLInputElement, makeFile('niu.pdf', 'application/pdf'))
+    await user.type(screen.getByLabelText('Numéro RCCM'), 'RC/DLA/2024/B/1187')
+    await user.type(screen.getByLabelText('Numéro NIU'), 'P042801187K')
+    await user.click(screen.getByRole('button', { name: 'Continuer' }))
+    await user.click(await screen.findByRole('button', { name: 'Envoyer mon dossier' }))
+
+    expect(await screen.findByText('Dossier envoyé.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.getByText('Dossier envoyé.')).toBeInTheDocument()
+  })
 })

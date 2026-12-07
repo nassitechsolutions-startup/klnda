@@ -76,3 +76,24 @@ describe('destinationAfterLogin', () => {
     expect(destinationAfterLogin(client, undefined)).toBe('/mes-rendez-vous')
   })
 })
+
+describe('review findings', () => {
+  const banned = { role: 'business_owner', hasBusiness: false, businessBanned: true }
+  const tempAdmin = { role: 'admin', mustChangePassword: true }
+
+  it('sends the owner of a banned business to neither the espace pro nor the onboarding', () => {
+    expect(canEnter(banned, 'pro')).toBe(false)
+    expect(canEnter(banned, 'onboarding')).toBe(false)
+    expect(spaceHome(banned)).toBe('/pro')
+  })
+
+  it('sends an admin on a temporary password to the change page, whatever was asked', () => {
+    expect(spaceHome(tempAdmin)).toBe('/admin/changement-mot-de-passe')
+    expect(destinationAfterLogin(tempAdmin, '/admin/entreprises')).toBe('/admin/changement-mot-de-passe')
+  })
+
+  it('recognises a space whatever the case of the address', () => {
+    expect(spaceOf('/PRO/demandes')).toBe('pro')
+    expect(destinationAfterLogin(client, '/PRO/demandes')).toBe('/mes-rendez-vous')
+  })
+})

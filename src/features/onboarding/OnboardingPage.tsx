@@ -272,7 +272,9 @@ export function OnboardingPage() {
     { icon: 'eye-off', tone: 'muted', text: t('onboarding.done.item3') },
   ] as const
 
-  const gate = spaceGate('onboarding', session, location.pathname)
+  // Once sent, the confirmation stays: the refreshed session now says the owner has a business,
+  // which would otherwise send them to the espace pro before they read it.
+  const gate = submitted ? null : spaceGate('onboarding', session, location.pathname)
   if (gate !== null || !session.user) return gate
 
   return (

@@ -227,8 +227,23 @@ describe('GET /api/me', () => {
     const before = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withoutBusiness.cookie } })
     const after = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withBusiness.cookie } })
 
-    expect(before.json()).toMatchObject({ role: 'business_owner', hasBusiness: false })
-    expect(after.json()).toMatchObject({ role: 'business_owner', hasBusiness: true })
+    expect(before.json()).toMatchObject({ role: 'business_owner', hasBusiness: false, businessBanned: false })
+    expect(after.json()).toMatchObject({ role: 'business_owner', hasBusiness: true, businessBanned: false })
+  })
+
+  // Review finding: a banned business counted as a business here while every /api/pro route
+  // (loadOwnedBusiness) refuses it, so the owner was sent to an espace pro answering 404.
+  it('does not count a banned business as one the owner can use, and says it is banned', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail, businessId } = await createTestBusiness()
+    await testDb().query('UPDATE businesses SET banned_at = now() WHERE id = $1', [businessId])
+    const owner = await createOwnerSession(app, ownerEmail)
+
+    const me = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: owner.cookie } })
+    const pro = await app.inject({ method: 'GET', url: '/api/pro/overview', headers: { cookie: owner.cookie } })
+
+    expect(me.json()).toMatchObject({ hasBusiness: false, businessBanned: true })
+    expect(pro.statusCode).toBe(404)
   })
 })
 

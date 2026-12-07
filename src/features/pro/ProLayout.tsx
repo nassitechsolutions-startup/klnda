@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { useLogout } from '@/hooks/useLogout'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
 import type { IconName } from '@/components/Icon'
 import { SpaceLayout } from '@/components/SpaceLayout'
-import * as authApi from '@/features/auth/lib/authApi'
 import { useSession } from '@/hooks/useSession'
 import { KycBanner } from './components/KycBanner'
 import * as proApi from './lib/proApi'
@@ -24,7 +23,6 @@ const NAV_ITEMS: { to: string; icon: IconName; labelKey: string }[] = [
 export function ProLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const session = useSession()
-  const navigate = useNavigate()
   const [kycStatus, setKycStatus] = useState<ProVerificationStatus | null>(null)
 
   // Read once per pro screen so the banner is never stale after an admin decision. Failures are
@@ -43,13 +41,8 @@ export function ProLayout({ children }: { children: ReactNode }) {
     }
   }, [session.user?.role])
 
-  async function handleLogout() {
-    await authApi.logout().catch(() => undefined)
-    // Cleared here, not re-read from the server: on a flaky connection a re-read could keep the
-    // previous account on screen after the person asked to leave.
-    session.signOut?.()
-    navigate('/connexion')
-  }
+  // Signed out here only once the server confirmed it (hooks/useLogout.ts).
+  const { logout: handleLogout, failed: logoutFailed } = useLogout()
 
   return (
     <SpaceLayout
@@ -60,6 +53,7 @@ export function ProLayout({ children }: { children: ReactNode }) {
       userName={session.user?.fullName ?? ''}
       logoutLabel={t('pro.logout')}
       onLogout={() => void handleLogout()}
+      logoutFailed={logoutFailed}
     >
       {kycStatus && showsKycBanner(kycStatus) && <KycBanner status={kycStatus} />}
       {children}
