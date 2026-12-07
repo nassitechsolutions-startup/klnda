@@ -12,6 +12,6 @@ export function useAccountLink(): { href: string; label: string; signedIn: boole
   const session = useContext(SessionContext)
   const user = session?.user
   return user
-    ? { href: spaceHome(user.role), label: t('nav.mySpace'), signedIn: true }
+    ? { href: spaceHome(user), label: t('nav.mySpace'), signedIn: true }
     : { href: '/connexion', label: t('nav.login'), signedIn: false }
 }

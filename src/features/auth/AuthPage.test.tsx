@@ -64,6 +64,7 @@ function renderAuthPage(initialScreen: 'login' | 'signup' = 'login', initialPath
             <Route path="/onboarding-entreprise" element={<div>Onboarding entreprise</div>} />
             <Route path="/mes-rendez-vous" element={<div>Mes rendez-vous</div>} />
             <Route path="/salon-eclat" element={<div>Page du salon</div>} />
+            <Route path="/pro/*" element={<div>Espace pro</div>} />
           </Routes>
         </MemoryRouter>
       </SessionProvider>
@@ -236,13 +237,20 @@ describe('AuthPage', () => {
 
   it('sends role=business_owner and redirects to onboarding for a pro signup (?type=pro)', async () => {
     const user = userEvent.setup()
-    const signupSpy = vi.fn(() => jsonResponse(201, { nextStep: 'done' }))
+    // Signed out until the signup opens the session, as the real API is.
+    let signedUp = false
+    const signupSpy = vi.fn(() => {
+      signedUp = true
+      return jsonResponse(201, { nextStep: 'done' })
+    })
     vi.stubGlobal(
       'fetch',
       mockApi({
         '/api/auth/signup': signupSpy,
         '/api/me': () =>
-          jsonResponse(200, { id: 'u1', role: 'business_owner', fullName: 'Chantal Mballa', email: 'chantal@saloneclat.cm', phoneVerifiedAt: null }),
+          signedUp
+            ? jsonResponse(200, { id: 'u1', role: 'business_owner', fullName: 'Chantal Mballa', email: 'chantal@saloneclat.cm', phoneVerifiedAt: null, hasBusiness: false })
+            : jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }),
       }),
     )
     renderAuthPage('signup', '/inscription?type=pro')
@@ -327,6 +335,21 @@ describe('AuthPage', () => {
       expect(screen.getByLabelText('Numéro de téléphone')).toBeInTheDocument()
     })
 
+    // Review finding: the signed-in arrival check ran once the session arrived, after the Google
+    // effect had cleaned the URL, and replaced the Google notice with the login one.
+    it('keeps the Google notice when the session arrives late', async () => {
+      let answer: (r: Response) => void = () => undefined
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))))
+      renderAuthPage('login', '/connexion?google=profile')
+
+      expect(await screen.findByText('Compte Google connecté. Il ne manque que votre numéro pour finaliser.')).toBeInTheDocument()
+      answer(jsonResponse(200, CLIENT))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+
+      expect(screen.getByText('Compte Google connecté. Il ne manque que votre numéro pour finaliser.')).toBeInTheDocument()
+      expect(screen.queryByText(/Votre compte n'a pas encore de numéro/)).not.toBeInTheDocument()
+    })
+
     it('goes back to the page that asked for a session once signed in', async () => {
       vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, { ...CLIENT, phoneVerifiedAt: '2026-01-01T00:00:00Z' }) }))
       renderAuthPage('login', '/connexion?google=done&from=%2Fsalon-eclat')
@@ -353,6 +376,46 @@ describe('AuthPage', () => {
 
       expect(await screen.findByText(message)).toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 1, name: 'Bon retour.' })).toBeInTheDocument()
+    })
+  })
+
+  describe('where a login leads', () => {
+    // The defect: a client who had tried to open an espace pro page was sent there after login.
+    it('does not send a client to the espace pro page they had tried to open', async () => {
+      const user = userEvent.setup()
+      let loggedIn = false
+      vi.stubGlobal(
+        'fetch',
+        mockApi({
+          '/api/auth/login': () => {
+            loggedIn = true
+            return jsonResponse(200, { nextStep: 'done' })
+          },
+          '/api/me': () =>
+            loggedIn
+              ? jsonResponse(200, { id: 'u1', role: 'client', fullName: 'Aïcha', email: 'aicha@klnda.cm', phoneVerifiedAt: '2026-12-01T00:00:00Z', hasBusiness: false })
+              : jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }),
+        }),
+      )
+      renderAuthPage('login', { pathname: '/connexion', state: { from: '/pro/demandes' } } as never)
+
+      await user.type(screen.getByLabelText('Email'), 'aicha@klnda.cm')
+      await user.type(screen.getByLabelText('Mot de passe'), 'password123')
+      await user.click(screen.getByRole('button', { name: 'Se connecter' }))
+
+      expect(await screen.findByText('Mes rendez-vous', {}, { timeout: 2500 })).toBeInTheDocument()
+    })
+
+    it('sends someone already signed in straight to their space', async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockApi({
+          '/api/me': () => jsonResponse(200, { id: 'u1', role: 'client', fullName: 'Aïcha', email: 'aicha@klnda.cm', phoneVerifiedAt: '2026-12-01T00:00:00Z', hasBusiness: false }),
+        }),
+      )
+      renderAuthPage('login')
+
+      expect(await screen.findByText('Mes rendez-vous')).toBeInTheDocument()
     })
   })
 })

@@ -41,6 +41,7 @@ export function SpaceLayout({
   userName,
   logoutLabel,
   onLogout,
+  logoutFailed,
   children,
 }: {
   badge: string
@@ -51,6 +52,8 @@ export function SpaceLayout({
   userName: string
   logoutLabel: string
   onLogout: () => void
+  /** The last logout was not confirmed by the server: the person is still signed in. */
+  logoutFailed?: boolean
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -200,6 +203,11 @@ export function SpaceLayout({
           </div>
         </header>
 
+        {logoutFailed && (
+          <p role="alert" className="px-4 pt-3 text-body-sm text-status-danger-fg sm:px-6">
+            {t('nav.logoutFailed')}
+          </p>
+        )}
         <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
       </div>
     </div>

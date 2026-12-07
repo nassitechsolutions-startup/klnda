@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
 import { useSession } from '@/hooks/useSession'
-import { spaceHome } from '@/lib/spaceHome'
+import { destinationAfterLogin } from '@/lib/spaceHome'
 import { cn } from '@/lib/utils'
 import { ApiRequestError } from '@/lib/api'
 import { navigateAway } from '@/lib/browserNavigation'
@@ -101,6 +101,31 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
       cancelled = true
     }
   }, [])
+
+  // Already signed in, on the login or signup page (a bookmark, the back button): straight to the
+  // account's own place, rather than a form that would open a second session. Checked once the
+  // session is known, on arrival only — the signup itself goes through screens that keep the
+  // person here while signed in (phone, code). A client still missing a verified phone is taken to
+  // the phone step instead.
+  // Decided at the first render: a return from Google is not an arrival (the Google effect below
+  // clears ?google= from the URL before the session is known), and neither is anything after the
+  // person has started a login, a signup or a Google sign-in on this page (handleSubmit, handleGoogleAuth).
+  const arrivalChecked = useRef(new URLSearchParams(location.search).has('google'))
+  useEffect(() => {
+    if (arrivalChecked.current || session.loading) return
+    arrivalChecked.current = true
+    const me = session.user
+    if (!me) return
+    if (me.role === 'client' && !me.phoneVerifiedAt) {
+      // Signed in but the phone step was never finished: that step, not the login form again.
+      setScreen('profile')
+      setNoticeReason('login')
+      return
+    }
+    navigate(destinationAfterLogin(me, (location.state as { from?: string } | null)?.from), { replace: true })
+    // Runs once, when the session is first known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.loading])
 
   // Back from Google (§6.2): the API has already opened the session when it says so.
   useEffect(() => {
@@ -204,7 +229,8 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
     // this point — see the 'change-password' branch above, a separate screen entirely).
     const from = fromOverride ?? (location.state as { from?: string } | null)?.from
     session.refresh().then((me) => {
-      const destination = from ?? spaceHome(me?.role)
+      // Back to the page tried only if this account may open it (lib/spaceHome.ts).
+      const destination = destinationAfterLogin(me, from)
       after(REDIRECT_DELAY_MS, () => navigate(destination))
     })
   }
@@ -242,6 +268,7 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   }
 
   async function handleSubmit() {
+    arrivalChecked.current = true
     if (Object.keys(fieldErrors).length > 0 || termsMissing) {
       setTouched({ name: true, email: true, password: true, passwordConfirm: true, phone: true, terms: true })
       return
@@ -317,6 +344,7 @@ export function AuthPage({ initialScreen = 'login' }: { initialScreen?: 'login' 
   // §6.2. A full-page navigation to the API, which sends the browser on to Google. When this
   // deployment has no Google client configured, the button says so plainly instead.
   function handleGoogleAuth() {
+    arrivalChecked.current = true
     if (!googleAvailable) {
       setServerError(t('auth.errors.googleUnavailable'))
       return

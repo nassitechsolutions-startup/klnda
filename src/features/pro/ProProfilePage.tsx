@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionError, SectionLoading } from '@/components/PageLoading'
+import { spaceGate } from '@/components/SpaceGate'
+import { SectionError, SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
@@ -200,16 +201,8 @@ export function ProProfilePage() {
     return i18n.language === 'en' ? match.nameEn : match.nameFr
   }
 
-  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
-  if (session.loading || session.unreachable) return <PageLoading />
-  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
-  if (session.user.role !== 'business_owner') {
-    return (
-      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
-        <p className="text-ink-muted">{t('pro.unauthorized')}</p>
-      </div>
-    )
-  }
+  const gate = spaceGate('pro', session, location.pathname)
+  if (gate !== null || !session.user) return gate
 
   const shown = editing && draft ? draft : profile ? toInput(profile) : null
 

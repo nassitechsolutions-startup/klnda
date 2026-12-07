@@ -152,7 +152,7 @@ export function PricingSection({
             <div className="text-body-sm text-ink-muted">{t('businesses.trialBody')}</div>
           </div>
           <Button asChild className="shrink-0">
-            <a href="/connexion">{t('landing.pro.cta')}</a>
+            <a href="/inscription?type=pro">{t('landing.pro.cta')}</a>
           </Button>
         </div>
         <p className="mt-3.5 text-center font-mono text-caption text-ink-muted">{t('businesses.payNote')}</p>

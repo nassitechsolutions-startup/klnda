@@ -19,7 +19,14 @@
     "unreachableTitle": "Connexion au serveur impossible",
     "unreachableBody": "Votre connexion internet semble instable. Vérifiez-la, puis réessayez.",
     "retry": "Réessayer",
-    "language": "Langue"
+    "language": "Langue",
+    "signedInAs": "Vous êtes connecté avec le compte {{email}}.",
+    "goToMySpace": "Aller à mon espace",
+    "switchAccount": "Changer de compte",
+    "businessBanned": "Votre entreprise a été retirée de la plateforme.",
+    "businessBannedBody": "Elle n'apparaît plus sur klnda et ne peut plus recevoir de réservations. Contactez le support pour en savoir plus.",
+    "contactSupport": "Contacter le support",
+    "logoutFailed": "La déconnexion n'a pas abouti : vérifiez votre connexion, puis réessayez."
   },
   "imageCrop": {
     "help": "Déplacez l'image avec le doigt et zoomez pour la cadrer.",

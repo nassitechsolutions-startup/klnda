@@ -70,6 +70,20 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
 
   fastify.get('/', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await requireSessionUser(db, request)
+    // A business owner's business, read with the same rule as every /api/pro route
+    // (lib/businesses.ts loadOwnedBusiness: not deleted, not banned) plus whether it is banned, so
+    // the site sends the owner where something works: the onboarding, the espace pro, or a screen
+    // saying the business was banned. A rule expressed twice drifts: test/routes/appointments.test.ts
+    // checks both against a banned business.
+    const business =
+      user.role === 'business_owner'
+        ? (
+            await db.query<{ banned: boolean }>(
+              'SELECT banned_at IS NOT NULL AS banned FROM businesses WHERE owner_user_id = $1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1',
+              [user.id],
+            )
+          ).rows[0]
+        : undefined
     reply.send({
       id: user.id,
       role: user.role,
@@ -79,6 +93,14 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
       // §9.5 point 2: the business page shows the block instead of the Réserver button. The status
       // is the effective one (lib/suspension.ts), so a suspension that has ended reads false here.
       accountSuspended: user.status === 'suspended',
+      // Whether a business owner has sent their onboarding yet. Without a business, every /api/pro
+      // call answers 404, so the site sends them to the onboarding instead of an espace pro that
+      // can only show errors. False for any other role.
+      hasBusiness: business !== undefined && !business.banned,
+      businessBanned: business?.banned === true,
+      // An admin on a temporary password: every back-office call is refused until it is changed
+      // (lib/adminAuth.ts), so the site sends them to the change page.
+      mustChangePassword: user.mustChangePassword,
     })
   })
 

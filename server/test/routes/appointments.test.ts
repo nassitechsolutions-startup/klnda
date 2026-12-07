@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
+import { createBusinessOwnerSession, createOwnerSession, createTestBusiness, createVerifiedClientSession, unique } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { futureMonday, yesterday } from '../helpers/dates.js'
 import { buildTestApp } from '../helpers/testApp.js'
@@ -213,7 +213,37 @@ describe('GET /api/me', () => {
 
     const response = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toMatchObject({ role: 'client', fullName })
+    expect(response.json()).toMatchObject({ role: 'client', fullName, hasBusiness: false })
+  })
+
+  // A business owner whose onboarding was never sent has no business: the site must send them to
+  // the onboarding, not to an espace pro where every call answers 404.
+  it('says whether a business owner has a business yet', async () => {
+    const { app } = buildTestApp()
+    const withoutBusiness = await createBusinessOwnerSession(app)
+    const { ownerEmail } = await createTestBusiness()
+    const withBusiness = await createOwnerSession(app, ownerEmail)
+
+    const before = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withoutBusiness.cookie } })
+    const after = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: withBusiness.cookie } })
+
+    expect(before.json()).toMatchObject({ role: 'business_owner', hasBusiness: false, businessBanned: false })
+    expect(after.json()).toMatchObject({ role: 'business_owner', hasBusiness: true, businessBanned: false })
+  })
+
+  // Review finding: a banned business counted as a business here while every /api/pro route
+  // (loadOwnedBusiness) refuses it, so the owner was sent to an espace pro answering 404.
+  it('does not count a banned business as one the owner can use, and says it is banned', async () => {
+    const { app } = buildTestApp()
+    const { ownerEmail, businessId } = await createTestBusiness()
+    await testDb().query('UPDATE businesses SET banned_at = now() WHERE id = $1', [businessId])
+    const owner = await createOwnerSession(app, ownerEmail)
+
+    const me = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: owner.cookie } })
+    const pro = await app.inject({ method: 'GET', url: '/api/pro/overview', headers: { cookie: owner.cookie } })
+
+    expect(me.json()).toMatchObject({ hasBusiness: false, businessBanned: true })
+    expect(pro.statusCode).toBe(404)
   })
 })
 

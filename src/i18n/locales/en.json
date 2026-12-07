@@ -19,7 +19,14 @@
     "unreachableTitle": "Can't reach the server",
     "unreachableBody": "Your internet connection seems unstable. Check it, then try again.",
     "retry": "Try again",
-    "language": "Language"
+    "language": "Language",
+    "signedInAs": "You are signed in as {{email}}.",
+    "goToMySpace": "Go to my space",
+    "switchAccount": "Switch account",
+    "businessBanned": "Your business has been removed from the platform.",
+    "businessBannedBody": "It no longer appears on klnda and cannot take bookings. Contact support to learn more.",
+    "contactSupport": "Contact support",
+    "logoutFailed": "Logging out failed: check your connection, then try again."
   },
   "imageCrop": {
     "help": "Drag the picture and zoom to frame it.",

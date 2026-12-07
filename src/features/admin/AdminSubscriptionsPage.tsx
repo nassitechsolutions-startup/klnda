@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { PageLoading, SectionLoading } from '@/components/PageLoading'
+import { spaceGate } from '@/components/SpaceGate'
+import { SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Avatar } from '@/components/ui/avatar'
 import { useSession } from '@/hooks/useSession'
@@ -282,16 +283,8 @@ export function AdminSubscriptionsPage() {
 
   const [cutTargetId, setCutTargetId] = useState<string | null>(null)
 
-  // Unreachable is not signed out: wait or retry, never send to the login page on a lost request.
-  if (session.loading || session.unreachable) return <PageLoading />
-  if (!session.user) return <Navigate to="/connexion" state={{ from: location.pathname }} replace />
-  if (!isAdmin) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-surface-page px-6 text-center">
-        <p className="text-ink-muted">{t('admin.unauthorized')}</p>
-      </div>
-    )
-  }
+  const gate = spaceGate('admin', session, location.pathname)
+  if (gate !== null || !session.user) return gate
 
   const lateLabel =
     detail?.lateDays !== null && detail?.lateDays !== undefined && detail.lateDays > 0
