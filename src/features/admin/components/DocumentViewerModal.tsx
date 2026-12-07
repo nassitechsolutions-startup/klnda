@@ -12,6 +12,11 @@ const ZOOM_STEP = 0.2
 // fakes an official-document layout here since its demo has no real uploads, but the real app
 // has a real base64 data URL (server/src/routes/proOnboarding.ts's stub storage) to render
 // as-is: <img> for a JPEG, <iframe> for a PDF.
+//
+// Phones cannot show a PDF inside a page (Chrome on Android shows an error or nothing): the admin
+// reviewing on a phone could not read any document, while the business, which opens its own in a
+// new tab, could. A PDF is shown in the page only on a wide screen with a mouse; everywhere it can
+// be opened in a new tab, where the phone uses its own PDF reader.
 export function DocumentViewerModal({
   document,
   businessName,
@@ -25,6 +30,7 @@ export function DocumentViewerModal({
 }) {
   const { t } = useTranslation()
   const [zoom, setZoom] = useState(1)
+  const inlinePdf = canShowPdfInline()
 
   useEffect(() => {
     if (open) setZoom(1)
@@ -78,11 +84,30 @@ export function DocumentViewerModal({
         <div className="max-h-[60vh] overflow-auto bg-surface-sunken p-5">
           <div className="mx-auto origin-top transition-transform" style={{ transform: `scale(${zoom})` }}>
             {document.mimeType === 'application/pdf' ? (
-              <iframe title={kindLabel} src={document.fileUrl} className="h-[70vh] w-full rounded-md border border-border-subtle bg-white" />
+              inlinePdf ? (
+                <iframe title={kindLabel} src={document.fileUrl} className="h-[70vh] w-full rounded-md border border-border-subtle bg-white" />
+              ) : (
+                <div className="flex flex-col items-center gap-3 rounded-md border border-border-subtle bg-surface-card px-5 py-10 text-center">
+                  <Icon name="file-text" size={28} className="text-ink-muted" />
+                  <p className="max-w-[36ch] text-body-sm text-ink-muted">{t('admin.businesses.viewer.pdfOnPhone')}</p>
+                </div>
+              )
             ) : (
               <img src={document.fileUrl} alt={kindLabel} className="w-full rounded-md border border-border-subtle" />
             )}
           </div>
+        </div>
+
+        <div className="border-t border-border-subtle px-5 py-3.5">
+          <a
+            href={document.fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="animate-gradient flex h-11 w-full items-center justify-center gap-2 rounded-md bg-gradient-brand text-body-sm font-semibold text-ink-on-brand"
+          >
+            <Icon name="external-link" size={16} aria-hidden="true" />
+            {t('admin.businesses.viewer.openDocument')}
+          </a>
         </div>
 
         <div className="flex items-start gap-2.5 border-t border-border-subtle bg-surface-sunken px-5 py-3.5">
@@ -92,4 +117,10 @@ export function DocumentViewerModal({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** A wide screen with a mouse: the only place a PDF shows reliably inside a page. */
+function canShowPdfInline(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches
 }
