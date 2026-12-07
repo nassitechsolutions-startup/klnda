@@ -21,6 +21,15 @@
     "retry": "Réessayer",
     "language": "Langue"
   },
+  "imageCrop": {
+    "help": "Déplacez l'image avec le doigt et zoomez pour la cadrer.",
+    "zoom": "Zoom",
+    "cancel": "Annuler",
+    "confirm": "Utiliser cette image",
+    "unreadable": "Cette image ne peut pas être lue. Choisissez une photo au format JPG ou PNG.",
+    "logoTitle": "Cadrer le logo",
+    "bannerTitle": "Cadrer la bannière"
+  },
   "landing": {
     "badge": "Disponibilités en temps réel",
     "h1a": "Le RDV",
@@ -474,7 +483,7 @@
     },
     "fields": {
       "logo": "Logo de l'entreprise",
-      "logoHint": "JPG ou PNG carré, 500 × 500 minimum, 2 Mo maximum.",
+      "logoHint": "Une photo de votre logo ou de votre salon : vous la cadrez ensuite.",
       "logoPick": "Choisir un fichier",
       "logoReplace": "Remplacer le logo",
       "name": "Nom de l'entreprise",
@@ -487,9 +496,10 @@
       "selectPlaceholder": "Choisir…"
     },
     "documents": {
-      "formats": "PDF ou JPG · 5 Mo maximum",
+      "formats": "PDF ou photo · 5 Mo maximum par PDF",
       "pick": "Déposer le document",
       "replace": "Remplacer",
+      "processing": "Préparation de la photo…",
       "remove": "Retirer le document",
       "note": "Seules ces deux pièces sont demandées. Le nom porté sur les documents doit correspondre à celui de la fiche entreprise.",
       "missingError": "Déposez le RCCM et le NIU pour continuer.",
@@ -531,10 +541,16 @@
       "city": "Choisissez votre ville.",
       "email": "Entrez un e-mail.",
       "emailInvalid": "Format d'e-mail invalide — exemple : contact@exemple.cm",
-      "docType": "Format non supporté — PDF ou JPG uniquement.",
+      "docType": "Format non supporté — envoyez un PDF ou une photo.",
+      "docUnreadable": "Cette photo ne peut pas être lue. Reprenez-la avec l'appareil photo, ou envoyez un PDF.",
       "docSize": "Fichier trop volumineux — 5 Mo maximum.",
       "submitInvalid": "Certaines informations sont invalides. Vérifiez le formulaire puis réessayez.",
-      "submitGeneric": "Une erreur est survenue. Réessayez."
+      "submitGeneric": "Une erreur est survenue. Réessayez.",
+      "phoneInvalid": "Numéro invalide : 9 chiffres commençant par 6, par exemple 6 99 12 34 56.",
+      "submitNetwork": "L'envoi n'a pas abouti : vérifiez votre connexion, puis réessayez. Vos informations sont conservées.",
+      "alreadySubmitted": "Votre entreprise est déjà enregistrée. Ouvrez votre espace pro pour suivre la vérification.",
+      "submitLogo": "Le logo n'a pas été accepté. Choisissez une autre image.",
+      "submitDocument": "Un document n'a pas été accepté. Remplacez-le, puis réessayez."
     },
     "unauthorized": "Cette page est réservée aux comptes professionnels."
   },

@@ -1,0 +1,5 @@
+{
+  "_comment": "One table for the business phone rule, read by both the server test (server/test/lib/cmPhone.test.ts) and the site test (src/features/onboarding/lib/validation.test.ts), so the two checks cannot drift apart.",
+  "valid": ["699123456", "6 99 12 34 56", "+237 6 99 12 34 56", "237699123456", "(+237) 699-123-456", "6.99.12.34.56"],
+  "invalid": ["", "  ", "69912345", "6991234567", "599123456", "+33 6 99 12 34 56", "2376991234", "abcdefghi"]
+}

@@ -13,6 +13,7 @@ export function DocumentUploadCard({
   error,
   onPick,
   onRemove,
+  processing,
 }: {
   label: string
   description: string
@@ -20,6 +21,8 @@ export function DocumentUploadCard({
   error?: string
   onPick: (file: File) => void
   onRemove: () => void
+  /** A picked photo is being made lighter before it is attached. */
+  processing?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -70,7 +73,8 @@ export function DocumentUploadCard({
       <input
         ref={inputRef}
         type="file"
-        accept=".pdf,.jpg,.jpeg"
+        // Any photo the phone takes or holds: it is turned into a light JPEG before it is attached.
+        accept="application/pdf,image/*"
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0]
@@ -80,18 +84,19 @@ export function DocumentUploadCard({
       />
       <button
         type="button"
+        disabled={processing}
         onClick={() => inputRef.current?.click()}
         className={cn(
           'flex min-h-11 items-center justify-center gap-2 rounded-md border text-body-sm font-semibold',
           attached ? 'border-border text-ink-strong hover:border-rose-500' : 'border-rose-500 text-rose-500 hover:bg-surface-brand-soft',
         )}
       >
-        <Icon name={attached ? 'rotate-ccw' : 'upload'} size={15} />
-        {attached ? t('onboarding.documents.replace') : t('onboarding.documents.pick')}
+        <Icon name={processing ? 'rotate-cw' : attached ? 'rotate-ccw' : 'upload'} size={15} className={processing ? 'animate-spin-slow' : undefined} />
+        {processing ? t('onboarding.documents.processing') : attached ? t('onboarding.documents.replace') : t('onboarding.documents.pick')}
       </button>
 
       {error && (
-        <span className="flex items-center gap-1.5 text-caption text-status-danger-fg">
+        <span role="alert" className="flex items-start gap-1.5 text-body-sm text-status-danger-fg">
           <Icon name="alert-circle" size={13} />
           {error}
         </span>

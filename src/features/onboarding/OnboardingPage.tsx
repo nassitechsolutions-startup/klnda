@@ -6,6 +6,10 @@ import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { ImageCropDialog } from '@/components/ImageCropDialog'
+import { LOGO_CROP } from '@/features/pro/lib/imageValidation'
+import { shrinkPhoto } from '@/lib/imageProcessing'
+import { scrollToFirstError } from '@/lib/scrollToError'
 import { Logo } from '@/components/Logo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
@@ -19,10 +23,13 @@ import { OnboardingStepper } from './components/OnboardingStepper'
 import { getCategories, type BusinessCategory } from '@/lib/categoriesApi'
 import { BUSINESS_CITIES } from './lib/categories'
 import { fileToDataUrl, submitOnboarding } from './lib/onboardingApi'
-import { formatFileSize, validateDocumentFile, validateRequired } from './lib/validation'
+import { formatFileSize, isValidBusinessPhone, validateDocumentFile, validateRequired } from './lib/validation'
 
 type Step = 1 | 2 | 3
 type FieldName = 'name' | 'category' | 'phone' | 'address' | 'area' | 'city' | 'email'
+
+/** Text on a document stays readable at 2200 px; well under the 5 MB limit once a JPEG. */
+const DOCUMENT_PHOTO = { maxEdge: 2200, maxBytes: 1_500_000 }
 
 // Business onboarding — spec §9.0: info, KYC documents (RCCM + NIU only), then a summary before
 // submission. Reached after a pro account is created (§6, now a business_owner signup via
@@ -46,11 +53,32 @@ export function OnboardingPage() {
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({})
 
   const [logoFile, setLogoFile] = useState<File | null>(null)
+  // The photo just picked, waiting to be framed in the crop dialog; then the framed result and
+  // its preview, shown at once in place of the placeholder.
+  const [logoToCrop, setLogoToCrop] = useState<File | null>(null)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  useEffect(() => {
+    if (!logoFile) {
+      setLogoPreview(null)
+      return
+    }
+    let url: string | null = null
+    try {
+      url = URL.createObjectURL(logoFile)
+    } catch {
+      url = null
+    }
+    setLogoPreview(url)
+    return () => {
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [logoFile])
   const [rccmFile, setRccmFile] = useState<File | null>(null)
   const [niuFile, setNiuFile] = useState<File | null>(null)
   const [rccmNumber, setRccmNumber] = useState('')
   const [niuNumber, setNiuNumber] = useState('')
   const [docError, setDocError] = useState<string>()
+  const [processingDoc, setProcessingDoc] = useState<'rccm' | 'niu' | null>(null)
   const [fileErrors, setFileErrors] = useState<{ rccm?: string; niu?: string }>({})
   const [numberErrors, setNumberErrors] = useState<{ rccm?: string; niu?: string }>({})
   const [serverError, setServerError] = useState<string>()
@@ -70,6 +98,7 @@ export function OnboardingPage() {
     if (validateRequired(name)) errors.name = t('onboarding.errors.name')
     if (validateRequired(category)) errors.category = t('onboarding.errors.category')
     if (validateRequired(phone)) errors.phone = t('onboarding.errors.phone')
+    else if (!isValidBusinessPhone(phone)) errors.phone = t('onboarding.errors.phoneInvalid')
     if (validateRequired(address)) errors.address = t('onboarding.errors.address')
     if (validateRequired(area)) errors.area = t('onboarding.errors.area')
     if (validateRequired(city)) errors.city = t('onboarding.errors.city')
@@ -86,37 +115,68 @@ export function OnboardingPage() {
     setTouched((prev) => ({ ...prev, [field]: true }))
   }
 
-  function handlePickDoc(kind: 'rccm' | 'niu', file: File) {
-    const error = validateDocumentFile(file)
+  // A photo of a document (often 3 to 8 MB straight from the phone, sometimes PNG or HEIC) is
+  // turned into a light JPEG first; a PDF is kept as it is. Only then is it checked, so a phone
+  // photo is never refused for a weight or a format the person cannot do anything about.
+  async function handlePickDoc(kind: 'rccm' | 'niu', file: File) {
+    setFileErrors((prev) => ({ ...prev, [kind]: undefined }))
+    // Neither a PDF nor a picture (a Word file, a spreadsheet): say so before trying to read it.
+    if (file.type !== 'application/pdf' && !file.type.startsWith('image/')) {
+      setFileErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.docType') }))
+      return
+    }
+    let chosen = file
+    if (file.type !== 'application/pdf') {
+      setProcessingDoc(kind)
+      try {
+        chosen = await shrinkPhoto(file, DOCUMENT_PHOTO)
+      } catch {
+        setFileErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.docUnreadable') }))
+        return
+      } finally {
+        setProcessingDoc(null)
+      }
+    }
+    const error = validateDocumentFile(chosen)
     if (error) {
       setFileErrors((prev) => ({ ...prev, [kind]: t(error === 'unsupportedType' ? 'onboarding.errors.docType' : 'onboarding.errors.docSize') }))
       return
     }
-    setFileErrors((prev) => ({ ...prev, [kind]: undefined }))
     setDocError(undefined)
-    if (kind === 'rccm') setRccmFile(file)
-    else setNiuFile(file)
+    if (kind === 'rccm') setRccmFile(chosen)
+    else setNiuFile(chosen)
   }
 
-  function describeSubmitError(err: unknown): string {
-    if (err instanceof ApiRequestError && (err.code === 'REQUIRED' || err.code === 'INVALID' || err.code === 'INVALID_TYPE' || err.code === 'TOO_LARGE')) {
-      return t('onboarding.errors.submitInvalid')
+  // A refused submission says what to fix and goes back to the step where it is fixed: a
+  // generic "invalid" on the recap left the person with no idea which of 12 fields was wrong.
+  function explainSubmitError(err: unknown): { message: string; step: Step } {
+    if (!(err instanceof ApiRequestError)) return { message: t('onboarding.errors.submitGeneric'), step: 3 }
+    if (err.code === 'NETWORK_ERROR') return { message: t('onboarding.errors.submitNetwork'), step: 3 }
+    if (err.code === 'INVALID_TRANSITION') return { message: t('onboarding.errors.alreadySubmitted'), step: 3 }
+    if (err.field === 'logo') return { message: t('onboarding.errors.submitLogo'), step: 1 }
+    if (err.field === 'rccm' || err.field === 'niu' || err.field === 'rccmNumber' || err.field === 'niuNumber') {
+      return { message: t('onboarding.errors.submitDocument'), step: 2 }
     }
-    return t('onboarding.errors.submitGeneric')
+    if (err.field === 'phone') return { message: t('onboarding.errors.phoneInvalid'), step: 1 }
+    if (err.field) return { message: t('onboarding.errors.submitInvalid'), step: 1 }
+    return { message: t('onboarding.errors.submitGeneric'), step: 3 }
   }
 
   async function handleNext() {
     if (step === 1) {
       if (Object.keys(fieldErrors).length > 0) {
         setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
+        scrollToFirstError()
         return
       }
       setStep(2)
       return
     }
     if (step === 2) {
+      if (processingDoc) return
       if (!rccmFile || !niuFile) {
         setDocError(t('onboarding.documents.missingError'))
+        scrollToFirstError()
         return
       }
       const nextNumberErrors: { rccm?: string; niu?: string } = {}
@@ -124,6 +184,7 @@ export function OnboardingPage() {
       if (!niuNumber.trim()) nextNumberErrors.niu = t('onboarding.documents.niu.numberError')
       if (Object.keys(nextNumberErrors).length > 0) {
         setNumberErrors(nextNumberErrors)
+        scrollToFirstError()
         return
       }
       setStep(3)
@@ -154,7 +215,13 @@ export function OnboardingPage() {
       })
       setSubmitted(true)
     } catch (err) {
-      setServerError(describeSubmitError(err))
+      const { message, step: fixAt } = explainSubmitError(err)
+      setServerError(message)
+      if (fixAt !== 3) {
+        setStep(fixAt)
+        if (fixAt === 1) setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
+      }
+      scrollToFirstError()
     } finally {
       setSubmitting(false)
     }
@@ -229,6 +296,17 @@ export function OnboardingPage() {
 
           <OnboardingStepper current={step} labels={stepLabels} />
 
+          <ImageCropDialog
+            file={logoToCrop}
+            target={LOGO_CROP}
+            title={t('imageCrop.logoTitle')}
+            onCancel={() => setLogoToCrop(null)}
+            onConfirm={(cropped) => {
+              setLogoFile(cropped)
+              setLogoToCrop(null)
+            }}
+          />
+
           {step === 1 && (
             <div className="rounded-lg border border-border-subtle bg-surface-card p-4.5 shadow-sm sm:p-6">
               <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
@@ -236,8 +314,12 @@ export function OnboardingPage() {
               </span>
 
               <div className="mt-4 flex items-center gap-4">
-                <span className="grid size-19 shrink-0 place-items-center rounded-lg border border-dashed border-border bg-surface-sunken text-ink-muted">
-                  <Icon name="image-plus" size={22} />
+                <span className="grid size-19 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-border bg-surface-sunken text-ink-muted">
+                  {logoPreview ? (
+                    <img src={logoPreview} alt={t('onboarding.fields.logo')} className="size-full object-cover" />
+                  ) : (
+                    <Icon name="image-plus" size={22} />
+                  )}
                 </span>
                 <div className="min-w-0">
                   <div className="font-semibold text-body-sm">{t('onboarding.fields.logo')}</div>
@@ -247,11 +329,11 @@ export function OnboardingPage() {
                     {logoFile ? t('onboarding.fields.logoReplace') : t('onboarding.fields.logoPick')}
                     <input
                       type="file"
-                      accept="image/jpeg,image/png"
-                      className="hidden"
+                      accept="image/*"
+                      className="sr-only"
                       onChange={(e) => {
                         const picked = e.target.files?.[0]
-                        if (picked) setLogoFile(picked)
+                        if (picked) setLogoToCrop(picked)
                         e.target.value = ''
                       }}
                     />
@@ -377,7 +459,8 @@ export function OnboardingPage() {
                     description={t('onboarding.documents.rccm.description')}
                     file={rccmFile}
                     error={fileErrors.rccm}
-                    onPick={(file) => handlePickDoc('rccm', file)}
+                    processing={processingDoc === 'rccm'}
+                    onPick={(file) => void handlePickDoc('rccm', file)}
                     onRemove={() => setRccmFile(null)}
                   />
                   <Field label={t('onboarding.documents.rccm.numberLabel')} htmlFor="rccm-number" error={numberErrors.rccm}>
@@ -400,7 +483,8 @@ export function OnboardingPage() {
                     description={t('onboarding.documents.niu.description')}
                     file={niuFile}
                     error={fileErrors.niu}
-                    onPick={(file) => handlePickDoc('niu', file)}
+                    processing={processingDoc === 'niu'}
+                    onPick={(file) => void handlePickDoc('niu', file)}
                     onRemove={() => setNiuFile(null)}
                   />
                   <Field label={t('onboarding.documents.niu.numberLabel')} htmlFor="niu-number" error={numberErrors.niu}>
@@ -425,7 +509,7 @@ export function OnboardingPage() {
               </div>
 
               {docError && (
-                <div className="mt-3 flex items-center gap-2 text-body-sm text-status-danger-fg">
+                <div role="alert" className="mt-3 flex items-center gap-2 text-body-sm text-status-danger-fg">
                   <Icon name="alert-circle" size={15} />
                   {docError}
                 </div>
@@ -493,12 +577,13 @@ export function OnboardingPage() {
                 <span>{t('onboarding.reviewNote')}</span>
               </div>
 
-              {serverError && (
-                <div className="flex items-center gap-2 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
-                  <Icon name="alert-circle" size={15} className="shrink-0" />
-                  {serverError}
-                </div>
-              )}
+            </div>
+          )}
+
+          {serverError && (
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-status-danger-fg bg-status-danger-bg px-3.5 py-3 text-body-sm text-status-danger-fg">
+              <Icon name="alert-circle" size={15} className="mt-0.5 shrink-0" />
+              {serverError}
             </div>
           )}
 
@@ -509,7 +594,7 @@ export function OnboardingPage() {
                 {t('onboarding.back')}
               </Button>
             )}
-            <Button type="button" onClick={handleNext} disabled={submitting} size="lg" className="flex-1">
+            <Button type="button" onClick={() => void handleNext()} disabled={submitting || processingDoc !== null} size="lg" className="flex-1">
               {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : nextLabel}
             </Button>
           </div>

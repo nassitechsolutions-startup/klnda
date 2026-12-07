@@ -21,6 +21,15 @@
     "retry": "Try again",
     "language": "Language"
   },
+  "imageCrop": {
+    "help": "Drag the picture and zoom to frame it.",
+    "zoom": "Zoom",
+    "cancel": "Cancel",
+    "confirm": "Use this image",
+    "unreadable": "This image cannot be read. Choose a JPG or PNG photo.",
+    "logoTitle": "Frame the logo",
+    "bannerTitle": "Frame the banner"
+  },
   "landing": {
     "badge": "Live availability",
     "h1a": "Your",
@@ -474,7 +483,7 @@
     },
     "fields": {
       "logo": "Business logo",
-      "logoHint": "Square JPG or PNG, 500 × 500 minimum, 2 MB maximum.",
+      "logoHint": "A photo of your logo or your salon: you frame it next.",
       "logoPick": "Choose a file",
       "logoReplace": "Replace the logo",
       "name": "Business name",
@@ -487,9 +496,10 @@
       "selectPlaceholder": "Choose…"
     },
     "documents": {
-      "formats": "PDF or JPG · 5 MB maximum",
+      "formats": "PDF or photo · 5 MB max per PDF",
       "pick": "Upload the document",
       "replace": "Replace",
+      "processing": "Preparing the photo…",
       "remove": "Remove the document",
       "note": "Only these two documents are required. The name on them must match the business record.",
       "missingError": "Upload the RCCM and the NIU to continue.",
@@ -531,10 +541,16 @@
       "city": "Choose your city.",
       "email": "Enter an email.",
       "emailInvalid": "Invalid email format — e.g. contact@example.cm",
-      "docType": "Unsupported format — PDF or JPG only.",
+      "docType": "Unsupported format — send a PDF or a photo.",
+      "docUnreadable": "This photo cannot be read. Take it again with the camera, or send a PDF.",
       "docSize": "File too large — 5 MB maximum.",
       "submitInvalid": "Some information is invalid. Check the form and try again.",
-      "submitGeneric": "Something went wrong. Please try again."
+      "submitGeneric": "Something went wrong. Please try again.",
+      "phoneInvalid": "Invalid number: 9 digits starting with 6, for example 6 99 12 34 56.",
+      "submitNetwork": "Sending failed: check your connection, then try again. Your information is kept.",
+      "alreadySubmitted": "Your business is already registered. Open your pro space to follow the verification.",
+      "submitLogo": "The logo was not accepted. Choose another image.",
+      "submitDocument": "A document was not accepted. Replace it, then try again."
     },
     "unauthorized": "This page is for business accounts only."
   },
