@@ -546,11 +546,14 @@
       "docSize": "File too large — 5 MB maximum.",
       "submitInvalid": "Some information is invalid. Check the form and try again.",
       "submitGeneric": "Something went wrong. Please try again.",
+      "numberRefused": "Number refused: check it.",
+      "docRefused": "Document refused: replace it with a PDF or a new photo.",
+      "submitNumber": "The {{doc}} number was not accepted. Correct it, then try again.",
       "phoneInvalid": "Invalid number: 9 digits starting with 6, for example 6 99 12 34 56.",
       "submitNetwork": "Sending failed: check your connection, then try again. Your information is kept.",
       "alreadySubmitted": "Your business is already registered. Open your pro space to follow the verification.",
       "submitLogo": "The logo was not accepted. Choose another image.",
-      "submitDocument": "A document was not accepted. Replace it, then try again."
+      "submitDocument": "The {{doc}} document was not accepted. Replace it, then try again."
     },
     "unauthorized": "This page is for business accounts only."
   },
@@ -982,13 +985,13 @@
       },
       "logo": {
         "label": "Business logo",
-        "hint": "Square JPG or PNG, 500 × 500 px minimum, 2 MB max.",
+        "hint": "A photo of your logo: you frame it as a square and it is prepared in the right format.",
         "action": "Change logo"
       },
       "banner": {
         "label": "Public page banner",
         "ratio": "1600 × 500 px · 16:5",
-        "hint": "Landscape JPG or PNG, 1600 × 500 px recommended (16:5), 4 MB max. It is the first image your clients see on your page.",
+        "hint": "A photo of your salon: you frame it wide (16:5). It is the first image your clients see on your page.",
         "action": "Change banner"
       },
       "bookingLink": {

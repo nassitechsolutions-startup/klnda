@@ -289,11 +289,11 @@ describe('ProProfilePage', () => {
       vi.stubGlobal('fetch', mockApi(defaultHandlers()))
     })
 
-    it('states the documented limits for the logo and the banner', async () => {
+    it('says any photo works and is framed to the shape shown', async () => {
       renderPage()
 
-      expect(await screen.findByText(/500 × 500 px minimum, 2 Mo max/)).toBeInTheDocument()
-      expect(screen.getByText(/1600 × 500 px recommandé \(16:5\), 4 Mo max/)).toBeInTheDocument()
+      expect(await screen.findByText(/vous la cadrez au carré/)).toBeInTheDocument()
+      expect(screen.getByText(/vous la cadrez en largeur \(16:5\)/)).toBeInTheDocument()
       expect(screen.getByText('1600 × 500 px · 16:5')).toBeInTheDocument()
     })
 

@@ -46,6 +46,10 @@ export function ImageCropDialog({
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 })
   const [working, setWorking] = useState(false)
   const drag = useRef<{ pointerId: number; start: Point; from: Point } | null>(null)
+  // The file the dialog is open for right now: a result encoded for another one (cancelled or
+  // replaced while the canvas was working) is dropped instead of being used.
+  const activeFile = useRef<File | null>(file)
+  activeFile.current = file
 
   // Decode the picked file once per file.
   useEffect(() => {
@@ -119,6 +123,7 @@ export function ImageCropDialog({
       const source = cropSourceRect(natural, frame, zoom, offset)
       const keepPng = Boolean(target.keepPng) && file.type === 'image/png'
       const blob = await renderImage(image, source, target.output, { type: keepPng ? 'image/png' : 'image/jpeg', maxBytes: target.maxBytes })
+      if (activeFile.current !== file) return
       const extension = blob.type === 'image/png' ? 'png' : 'jpg'
       const base = file.name.replace(/\.[^./\\]+$/, '') || 'image'
       onConfirm(new File([blob], `${base}.${extension}`, { type: blob.type }))
@@ -150,7 +155,11 @@ export function ImageCropDialog({
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              onWheel={(event) => setZoomKeepingCover(zoom - event.deltaY / 500)}
+              onWheel={(event) => {
+                // Pixels, lines (Firefox) or pages: brought to pixels so a notch zooms alike everywhere.
+                const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * frame.height : event.deltaY
+                setZoomKeepingCover(zoom - pixels / 500)
+              }}
             >
               {ready && imageUrl ? (
                 <img

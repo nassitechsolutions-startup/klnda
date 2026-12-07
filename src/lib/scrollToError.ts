@@ -9,7 +9,14 @@ export function scrollToFirstError(root: ParentNode = document): void {
     const target = root.querySelector<HTMLElement>('[aria-invalid="true"], [data-field-error], [role="alert"]')
     if (!target) return
     target.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-    const field = target.matches('input, select, textarea') ? target : null
+    // A field, or the field an error message describes (Field links them by aria-describedby).
+    const field = target.matches('input, select, textarea')
+      ? target
+      : target.id
+        ? ([...root.querySelectorAll<HTMLElement>('[aria-describedby]')].find((el) =>
+            (el.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(target.id),
+          ) ?? null)
+        : null
     field?.focus({ preventScroll: true })
   })
 }

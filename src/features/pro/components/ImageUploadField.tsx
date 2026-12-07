@@ -32,8 +32,9 @@ interface ImageUploadFieldProps {
 }
 
 /**
- * File picker for the business logo and banner. Measures and checks the file before any request,
- * so the user gets a specific reason straight away rather than a failed upload.
+ * File picker for the business logo and banner. Any photo is accepted and framed first
+ * (ImageCropDialog) to exactly the size the rules ask for; its format and weight are then checked
+ * before any request, so the user gets a specific reason straight away rather than a failed upload.
  *
  * The native input stays in the DOM and is driven by a real label, rather than a button calling
  * click() on a hidden input: that keeps keyboard and screen-reader behaviour the browser already

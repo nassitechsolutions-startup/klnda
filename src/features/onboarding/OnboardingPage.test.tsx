@@ -218,7 +218,23 @@ describe('OnboardingPage', () => {
 
     await user.click(screen.getByRole('button', { name: /Soumettre|Envoyer/ }))
 
-    expect(await screen.findByText("Un document n'a pas été accepté. Remplacez-le, puis réessayez.")).toBeInTheDocument()
+    expect(await screen.findByText("Le document RCCM n'a pas été accepté. Remplacez-le, puis réessayez.")).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Vos justificatifs.' })).toBeInTheDocument()
+    // The refused card says so too, not only the banner.
+    expect(screen.getByText('Document refusé : remplacez-le par un PDF ou une nouvelle photo.')).toBeInTheDocument()
+  })
+
+  // Review finding: some browsers give a HEIC photo no type at all; it is a photo, not "unsupported".
+  it('tries to read a photo the browser gave no type', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    renderPage()
+    await fillStep1(user)
+    await screen.findByRole('heading', { level: 1, name: 'Vos justificatifs.' })
+
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('IMG_3000.HEIC', ''))
+
+    expect(await screen.findByText('IMG_3000.jpg')).toBeInTheDocument()
+    expect(screen.queryByText(/Format non supporté/)).not.toBeInTheDocument()
   })
 })

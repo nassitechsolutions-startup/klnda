@@ -78,7 +78,9 @@ export function OnboardingPage() {
   const [rccmNumber, setRccmNumber] = useState('')
   const [niuNumber, setNiuNumber] = useState('')
   const [docError, setDocError] = useState<string>()
-  const [processingDoc, setProcessingDoc] = useState<'rccm' | 'niu' | null>(null)
+  // Per document: both can be prepared at once, and Continue waits for both.
+  const [processingDocs, setProcessingDocs] = useState<{ rccm: boolean; niu: boolean }>({ rccm: false, niu: false })
+  const processingDoc = processingDocs.rccm || processingDocs.niu
   const [fileErrors, setFileErrors] = useState<{ rccm?: string; niu?: string }>({})
   const [numberErrors, setNumberErrors] = useState<{ rccm?: string; niu?: string }>({})
   const [serverError, setServerError] = useState<string>()
@@ -120,21 +122,25 @@ export function OnboardingPage() {
   // photo is never refused for a weight or a format the person cannot do anything about.
   async function handlePickDoc(kind: 'rccm' | 'niu', file: File) {
     setFileErrors((prev) => ({ ...prev, [kind]: undefined }))
+    setServerError(undefined)
+    // Some browsers report no type at all for a HEIC photo: then the extension decides, and a
+    // picture that cannot be read is reported as such by the decode below.
+    const isPdf = file.type === 'application/pdf' || (file.type === '' && /\.pdf$/i.test(file.name))
     // Neither a PDF nor a picture (a Word file, a spreadsheet): say so before trying to read it.
-    if (file.type !== 'application/pdf' && !file.type.startsWith('image/')) {
+    if (!isPdf && file.type !== '' && !file.type.startsWith('image/')) {
       setFileErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.docType') }))
       return
     }
     let chosen = file
-    if (file.type !== 'application/pdf') {
-      setProcessingDoc(kind)
+    if (!isPdf) {
+      setProcessingDocs((prev) => ({ ...prev, [kind]: true }))
       try {
         chosen = await shrinkPhoto(file, DOCUMENT_PHOTO)
       } catch {
         setFileErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.docUnreadable') }))
         return
       } finally {
-        setProcessingDoc(null)
+        setProcessingDocs((prev) => ({ ...prev, [kind]: false }))
       }
     }
     const error = validateDocumentFile(chosen)
@@ -154,8 +160,15 @@ export function OnboardingPage() {
     if (err.code === 'NETWORK_ERROR') return { message: t('onboarding.errors.submitNetwork'), step: 3 }
     if (err.code === 'INVALID_TRANSITION') return { message: t('onboarding.errors.alreadySubmitted'), step: 3 }
     if (err.field === 'logo') return { message: t('onboarding.errors.submitLogo'), step: 1 }
-    if (err.field === 'rccm' || err.field === 'niu' || err.field === 'rccmNumber' || err.field === 'niuNumber') {
-      return { message: t('onboarding.errors.submitDocument'), step: 2 }
+    if (err.field === 'rccm' || err.field === 'niu') {
+      const kind = err.field
+      setFileErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.docRefused') }))
+      return { message: t('onboarding.errors.submitDocument', { doc: kind.toUpperCase() }), step: 2 }
+    }
+    if (err.field === 'rccmNumber' || err.field === 'niuNumber') {
+      const kind = err.field === 'rccmNumber' ? 'rccm' : 'niu'
+      setNumberErrors((prev) => ({ ...prev, [kind]: t('onboarding.errors.numberRefused') }))
+      return { message: t('onboarding.errors.submitNumber', { doc: kind.toUpperCase() }), step: 2 }
     }
     if (err.field === 'phone') return { message: t('onboarding.errors.phoneInvalid'), step: 1 }
     if (err.field) return { message: t('onboarding.errors.submitInvalid'), step: 1 }
@@ -163,6 +176,7 @@ export function OnboardingPage() {
   }
 
   async function handleNext() {
+    setServerError(undefined)
     if (step === 1) {
       if (Object.keys(fieldErrors).length > 0) {
         setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
@@ -228,6 +242,7 @@ export function OnboardingPage() {
   }
 
   function handleBack() {
+    setServerError(undefined)
     setStep((s) => (s === 1 ? s : ((s - 1) as Step)))
     setDocError(undefined)
   }
@@ -459,7 +474,7 @@ export function OnboardingPage() {
                     description={t('onboarding.documents.rccm.description')}
                     file={rccmFile}
                     error={fileErrors.rccm}
-                    processing={processingDoc === 'rccm'}
+                    processing={processingDocs.rccm}
                     onPick={(file) => void handlePickDoc('rccm', file)}
                     onRemove={() => setRccmFile(null)}
                   />
@@ -483,7 +498,7 @@ export function OnboardingPage() {
                     description={t('onboarding.documents.niu.description')}
                     file={niuFile}
                     error={fileErrors.niu}
-                    processing={processingDoc === 'niu'}
+                    processing={processingDocs.niu}
                     onPick={(file) => void handlePickDoc('niu', file)}
                     onRemove={() => setNiuFile(null)}
                   />
@@ -524,7 +539,10 @@ export function OnboardingPage() {
                   <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
                     {t('onboarding.cards.info')}
                   </span>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => {
+                      setServerError(undefined)
+                      setStep(1)
+                    }}>
                     <Icon name="pencil" size={13} />
                     {t('onboarding.edit')}
                   </Button>
@@ -544,7 +562,10 @@ export function OnboardingPage() {
                   <span className="font-mono text-caption font-medium tracking-widest text-rose-500 uppercase">
                     {t('onboarding.cards.documents')}
                   </span>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setStep(2)}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => {
+                      setServerError(undefined)
+                      setStep(2)
+                    }}>
                     <Icon name="pencil" size={13} />
                     {t('onboarding.edit')}
                   </Button>
@@ -594,7 +615,7 @@ export function OnboardingPage() {
                 {t('onboarding.back')}
               </Button>
             )}
-            <Button type="button" onClick={() => void handleNext()} disabled={submitting || processingDoc !== null} size="lg" className="flex-1">
+            <Button type="button" onClick={() => void handleNext()} disabled={submitting || processingDoc} size="lg" className="flex-1">
               {submitting ? <Icon name="rotate-cw" size={16} className="animate-spin-slow" /> : nextLabel}
             </Button>
           </div>

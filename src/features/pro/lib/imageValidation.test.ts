@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BANNER_RULES, LOGO_RULES, readImageDimensions, validateBanner, validateImageMeta, validateLogo } from './imageValidation'
+import { BANNER_RULES, LOGO_RULES, readImageDimensions, validateBanner, validateImageMeta, validateLogo, LOGO_CROP, BANNER_CROP, validateImageDimensions } from './imageValidation'
 
 const PNG = { type: 'image/png', size: 100_000 }
 const JPEG = { type: 'image/jpeg', size: 100_000 }
@@ -133,5 +133,19 @@ describe('readImageDimensions', () => {
     )
 
     await expect(readImageDimensions(new Blob(['x'], { type: 'image/png' }))).resolves.toEqual({ width: 1600, height: 500 })
+  })
+})
+
+// A rule expressed twice drifts: the crop output (what is drawn) and the rules (what is accepted)
+// live side by side. The client no longer re-measures a framed image, so this is what keeps them
+// in step.
+describe('the crop targets', () => {
+  it.each([
+    ['logo', LOGO_CROP, LOGO_RULES],
+    ['banner', BANNER_CROP, BANNER_RULES],
+  ] as const)('produce a %s the rules accept', (_name, crop, rules) => {
+    expect(validateImageDimensions(crop.output, rules)).toBeNull()
+    expect(crop.output.width / crop.output.height).toBeCloseTo(crop.aspect)
+    expect(crop.maxBytes).toBeLessThanOrEqual(rules.maxBytes)
   })
 })
