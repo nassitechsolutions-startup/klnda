@@ -136,9 +136,10 @@ export const CLAIM_LEASE_MINUTES = 30
  */
 export async function claimDue(db: Queryable, limit: number): Promise<DueNotification[]> {
   const result = await db.query<DueNotification & { scheduled_for: Date }>(
-    `UPDATE notifications n
-        SET claimed_until = now() + interval '${CLAIM_LEASE_MINUTES} minutes'
-       FROM (
+    // The batch is chosen once, in a materialised CTE. As a subquery in UPDATE … FROM, Postgres may
+    // run it more than once (a rescan of the join), each run skipping the rows the previous one
+    // locked: more than `limit` rows were claimed (seen in CI, 3 for a limit of 2).
+    `WITH due AS MATERIALIZED (
          SELECT id
            FROM notifications
           WHERE status = 'queued' AND scheduled_for <= now()
@@ -146,7 +147,10 @@ export async function claimDue(db: Queryable, limit: number): Promise<DueNotific
           ORDER BY scheduled_for ASC
           LIMIT $1
           FOR UPDATE SKIP LOCKED
-       ) due
+       )
+     UPDATE notifications n
+        SET claimed_until = now() + interval '${CLAIM_LEASE_MINUTES} minutes'
+       FROM due
       WHERE n.id = due.id
       RETURNING n.id, n.channel, n.template_key, n.to_address, n.locale, n.payload, n.idempotency_key,
                 n.recipient_user_id, n.appointment_id, n.business_id, n.scheduled_for`,
