@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
+import { deliverNow, drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
 import type { DueNotification } from '../../../src/lib/notifications/queue.js'
 import { MessagingError } from '../../../src/lib/providers/types.js'
 
@@ -392,5 +392,39 @@ describe('drainQueue — stopping on shutdown', () => {
     expect(result).toMatchObject({ sent: 2 })
     expect(result.released).toBeUndefined()
     expect(writesTo(recorded, 'claimed_until = NULL')).toHaveLength(0)
+  })
+})
+
+// Reported: messages took up to fifteen minutes. What a request queued is sent at once, the same
+// way the queue sends it.
+describe('deliverNow', () => {
+  it('claims exactly the notifications it is given, and sends them', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ id: 'n7' })])
+
+    const result = await deliverNow(deps, ['n7'])
+
+    expect(result.sent).toBe(1)
+    expect(recorded.zinduaSends).toHaveLength(1)
+    const claim = recorded.queries.find((q) => q.text.includes('FOR UPDATE SKIP LOCKED'))
+    expect(claim?.text).toContain('id = ANY(')
+    expect(claim?.params).toEqual([['n7']])
+    expect(writesTo(recorded, "status = 'sent'")).toHaveLength(1)
+  })
+
+  it('sends nothing when the queue already took them (nothing left to claim)', async () => {
+    const { deps, recorded } = buildDeps([])
+
+    const result = await deliverNow(deps, ['n7'])
+
+    expect(result).toMatchObject({ claimed: 0, sent: 0 })
+    expect(recorded.zinduaSends).toHaveLength(0)
+  })
+
+  it('does not even ask the database when a request queued nothing', async () => {
+    const { deps, recorded } = buildDeps([aNotification()])
+
+    await deliverNow(deps, [])
+
+    expect(recorded.queries).toHaveLength(0)
   })
 })

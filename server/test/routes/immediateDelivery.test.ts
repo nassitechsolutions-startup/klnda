@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest'
+import { enqueue } from '../../src/lib/notifications/queue.js'
+import { createVerifiedClientSession } from '../helpers/fixtures.js'
+import { testDb } from '../helpers/testDb.js'
+import { buildTestApp } from '../helpers/testApp.js'
+
+// Reported: WhatsApp messages took up to fifteen minutes (the queue's cadence). What a request
+// queues is now sent before it answers. These read the effect through the real app and its hooks.
+describe('messages a request queues', () => {
+  async function appQueuing(templateKey: 'appt_confirmed_client' | 'password_reset', delivered: string[][]) {
+    const order: string[] = []
+    const { app } = buildTestApp({
+      immediateDelivery: async (ids) => {
+        delivered.push(ids)
+        order.push('sent')
+      },
+    })
+    const client = await createVerifiedClientSession(app)
+    app.post('/__test/queue', async (_request, reply) => {
+      await enqueue(testDb(), {
+        templateKey,
+        logicalKey: `test:${templateKey}:${Date.now()}:${Math.random()}`,
+        recipientUserId: client.id,
+        addresses: { email: client.email },
+        locale: 'fr',
+      })
+      reply.send({ ok: true })
+      order.push('answered')
+    })
+    return { app, order }
+  }
+
+  it('are sent before the request answers', async () => {
+    const delivered: string[][] = []
+    const { app } = await appQueuing('appt_confirmed_client', delivered)
+
+    const response = await app.inject({ method: 'POST', url: '/__test/queue' })
+
+    expect(response.statusCode).toBe(200)
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]?.length).toBeGreaterThan(0)
+  })
+
+  // ASVS V6, equal timing: sending the reset e-mail before answering would make a known address
+  // answer slower than an unknown one.
+  it('except the password-reset e-mail, which only the queue sends', async () => {
+    const delivered: string[][] = []
+    const { app } = await appQueuing('password_reset', delivered)
+
+    await app.inject({ method: 'POST', url: '/__test/queue' })
+
+    expect(delivered).toHaveLength(0)
+  })
+
+  it('does not fail the request when sending fails: the queue keeps the message', async () => {
+    const { app } = buildTestApp({ immediateDelivery: vi.fn(async () => Promise.reject(new Error('provider down'))) })
+    const client = await createVerifiedClientSession(app)
+    app.post('/__test/queue', async (_request, reply) => {
+      await enqueue(testDb(), { templateKey: 'appt_confirmed_client', logicalKey: `test:fail:${Date.now()}`, recipientUserId: client.id, addresses: { email: client.email }, locale: 'fr' })
+      reply.send({ ok: true })
+    })
+
+    const response = await app.inject({ method: 'POST', url: '/__test/queue' })
+
+    expect(response.statusCode).toBe(200)
+    const row = (await testDb().query("SELECT status FROM notifications WHERE recipient_user_id = $1 AND template_key = 'appt_confirmed_client'", [client.id])).rows[0]
+    expect(row?.status).toBe('queued')
+  })
+})

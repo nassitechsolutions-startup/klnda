@@ -5,15 +5,7 @@ import { smsCopyFor } from './smsCopy.js'
 import { MessagingError } from '../providers/types.js'
 import type { ZinduaClient } from '../providers/zindua.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from './matrix.js'
-import {
-  claimDue,
-  releaseClaims,
-  enqueueFallback,
-  loadPreferences,
-  markFailed,
-  markSent,
-  type DueNotification,
-} from './queue.js'
+import { claimDue, releaseClaims, enqueueFallback, loadPreferences, markFailed, markSent, type DueNotification, claimByIds } from './queue.js'
 
 /**
  * Drains the notification queue (spec §15).
@@ -158,6 +150,26 @@ export async function drainQueue(deps: WorkerDeps): Promise<WorkerResult> {
   const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE
 
   const due = await claimDue(db, batchSize)
+  const result = await sendClaimed(deps, due, pacingMs)
+  logger?.info({ ...result }, 'notification queue drained')
+  return result
+}
+
+/**
+ * Sends the given notifications now, if they are still waiting: what a request queued while being
+ * answered (app.ts, queuedThisRequest). Same claim, same sending, same failure handling as the
+ * queue; whatever cannot be sent now stays for the next run, which is the safety net.
+ */
+export async function deliverNow(deps: WorkerDeps, ids: readonly string[]): Promise<WorkerResult> {
+  const due = await claimByIds(deps.db, ids)
+  // No pacing: a request queues one to three messages, to different people or channels.
+  const result = await sendClaimed(deps, due, 0)
+  if (due.length > 0) deps.logger?.info({ ...result }, 'notifications sent at once')
+  return result
+}
+
+async function sendClaimed(deps: WorkerDeps, due: DueNotification[], pacingMs: number): Promise<WorkerResult> {
+  const { db } = deps
   const result: WorkerResult = { claimed: due.length, sent: 0, failed: 0, fellBackToSms: 0 }
 
   for (const [index, notification] of due.entries()) {
@@ -181,7 +193,6 @@ export async function drainQueue(deps: WorkerDeps): Promise<WorkerResult> {
     }
   }
 
-  logger?.info({ ...result }, 'notification queue drained')
   return result
 }
 

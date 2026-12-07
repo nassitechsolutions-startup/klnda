@@ -145,6 +145,25 @@ export function unavailableReason(name: TaskName, config: TaskConfig): string | 
 }
 
 /** The tasks as configured. Each refuses with TaskUnavailableError when its configuration is missing. */
+/**
+ * The providers the notification queue sends through. One place, used by the queue's runs and by
+ * the immediate sending of what a request queued (app.ts), so both send the same way.
+ */
+export function messagingClients(messaging: TaskConfig['messaging']) {
+  const zindua = new ZinduaClient({ apiKey: messaging.zinduaApiKey!, baseUrl: messaging.zinduaBaseUrl, timeoutMs: messaging.timeoutMs })
+  // No SMS client at all when SMS is off: the worker then sends none and falls back to none.
+  const sms = messaging.smsEnabled
+    ? new MboaSmsClient({
+        apiKey: messaging.mboaSmsApiKey!,
+        baseUrl: messaging.mboaSmsBaseUrl,
+        senderId: messaging.mboaSmsSenderId,
+        timeoutMs: messaging.timeoutMs,
+      })
+    : undefined
+  const email = new ZinduaEmailProvider({ zindua, passwordResetTemplate: messaging.zinduaPasswordResetTemplate })
+  return { zindua, sms, email }
+}
+
 export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: TaskConfig = environmentTaskConfig()): TaskRunners {
   const ensureAvailable = (name: TaskName) => {
     const reason = unavailableReason(name, config)
@@ -173,19 +192,7 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
 
     async notifications(signal) {
       ensureAvailable('notifications')
-      const { messaging } = config
-      const zindua = new ZinduaClient({ apiKey: messaging.zinduaApiKey!, baseUrl: messaging.zinduaBaseUrl, timeoutMs: messaging.timeoutMs })
-      // No SMS client at all when SMS is off: the worker then sends none and falls back to none.
-      const sms = messaging.smsEnabled
-        ? new MboaSmsClient({
-            apiKey: messaging.mboaSmsApiKey!,
-            baseUrl: messaging.mboaSmsBaseUrl,
-            senderId: messaging.mboaSmsSenderId,
-            timeoutMs: messaging.timeoutMs,
-          })
-        : undefined
-      const email = new ZinduaEmailProvider({ zindua, passwordResetTemplate: messaging.zinduaPasswordResetTemplate })
-      return { ...(await drainQueue({ db, zindua, sms, email, logger, signal })) }
+      return { ...(await drainQueue({ ...messagingClients(config.messaging), db, logger, signal })) }
     },
 
     async payments() {
