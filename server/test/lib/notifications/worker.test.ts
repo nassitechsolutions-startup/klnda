@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
+import { deliverNow, drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
 import type { DueNotification } from '../../../src/lib/notifications/queue.js'
 import { MessagingError } from '../../../src/lib/providers/types.js'
 
@@ -392,5 +392,68 @@ describe('drainQueue — stopping on shutdown', () => {
     expect(result).toMatchObject({ sent: 2 })
     expect(result.released).toBeUndefined()
     expect(writesTo(recorded, 'claimed_until = NULL')).toHaveLength(0)
+  })
+})
+
+// Reported: messages took up to fifteen minutes. What a request queued is sent at once, in front
+// of the queue, never instead of it.
+describe('deliverNow', () => {
+  it('claims exactly the notifications it is given, and sends them', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ id: 'n7' })])
+
+    const result = await deliverNow(deps, ['n7'])
+
+    expect(result).toMatchObject({ claimed: 1, sent: 1, released: 0 })
+    expect(recorded.zinduaSends).toHaveLength(1)
+    const claim = recorded.queries.find((q) => q.text.includes('FOR UPDATE SKIP LOCKED'))
+    expect(claim?.text).toContain('id = ANY(')
+    expect(claim?.params).toEqual([['n7']])
+    expect(writesTo(recorded, "status = 'sent'")).toHaveLength(1)
+  })
+
+  it('sends nothing when the queue already took them (nothing left to claim)', async () => {
+    const { deps, recorded } = buildDeps([])
+    expect(await deliverNow(deps, ['n7'])).toMatchObject({ claimed: 0, sent: 0 })
+    expect(recorded.zinduaSends).toHaveLength(0)
+  })
+
+  it('does not even ask the database when a request queued nothing', async () => {
+    const { deps, recorded } = buildDeps([aNotification()])
+    await deliverNow(deps, [])
+    expect(recorded.queries).toHaveLength(0)
+  })
+
+  // Review finding: a failure here was recorded as failed for good; the queue never retried it.
+  it('hands a failed send back to the queue instead of recording it as failed', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ id: 'n7' })], { zinduaError: new MessagingError('timeout', { channel: 'whatsapp', fallbackEligible: true }) })
+
+    const result = await deliverNow(deps, ['n7'])
+
+    expect(result).toMatchObject({ sent: 0, released: 1 })
+    expect(writesTo(recorded, "status = 'failed'")).toHaveLength(0)
+    expect(writesTo(recorded, 'claimed_until = NULL').length).toBe(1)
+  })
+
+  // Review finding: unpaced WhatsApp bursts risk the line; only the first goes at once.
+  it('sends one WhatsApp message at once and leaves the others to the paced queue', async () => {
+    const due = [aNotification({ id: 'w1' }), aNotification({ id: 'w2' }), aNotification({ id: 'e1', channel: 'email', to_address: 'a@b.cm' })]
+    const { deps, recorded } = buildDeps(due)
+
+    const result = await deliverNow(deps, ['w1', 'w2', 'e1'])
+
+    expect(result).toMatchObject({ claimed: 3, sent: 2, released: 1 })
+    const handedBack = writesTo(recorded, 'claimed_until = NULL')[0]
+    expect(handedBack?.params).toEqual([['w2']])
+  })
+
+  // Review finding: no overall deadline meant a slow provider held the request for minutes.
+  it('starts nothing past its deadline, and hands the rest back', async () => {
+    const due = [aNotification({ id: 'e1', channel: 'email', to_address: 'a@b.cm' }), aNotification({ id: 'e2', channel: 'email', to_address: 'c@d.cm' })]
+    const { deps, recorded } = buildDeps(due)
+
+    const result = await deliverNow(deps, ['e1', 'e2'], { deadlineMs: 0, maxWhatsApp: 1 })
+
+    expect(result).toMatchObject({ sent: 0, released: 2 })
+    expect(recorded.zinduaSends).toHaveLength(0)
   })
 })

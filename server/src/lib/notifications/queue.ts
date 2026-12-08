@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Queryable } from '../../db.js'
 import { recordInApp } from './inApp.js'
 import {
@@ -101,7 +102,13 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
 
     const id = inserted.rows[0]?.id
     // No row means the key already existed, which is a successful no-op rather than a failure.
-    if (id) queued.push({ id, channel, idempotencyKey: key })
+    if (id) {
+      queued.push({ id, channel, idempotencyKey: key })
+      // Due now, and queued while answering a request: sent before that request answers
+      // (worker.ts deliverNow), instead of waiting for the next run of the queue.
+      const dueNow = !request.scheduledFor || request.scheduledFor.getTime() <= Date.now()
+      if (dueNow && !QUEUE_ONLY_TEMPLATES.has(request.templateKey)) queuedThisRequest.getStore()?.push(id)
+    }
   }
 
 
@@ -137,6 +144,49 @@ export interface DueNotification {
  * be claimed again once this has passed: late, never lost.
  */
 export const CLAIM_LEASE_MINUTES = 30
+
+/**
+ * The notifications queued while the current request is being answered, due now. Set by the app
+ * for each request (app.ts) and read when it answers: they are sent then (worker.ts deliverNow),
+ * not 15 minutes later by the next run of the queue. Empty outside a request.
+ */
+export const queuedThisRequest = new AsyncLocalStorage<string[]>()
+
+/**
+ * Never sent while the request answers, only by the queue. The password-reset e-mail is queued for
+ * an address that has an account and not for one that does not: sending it before answering would
+ * make the first answer slower, and the delay would tell which addresses have an account (ASVS V6:
+ * equal timing). It keeps arriving within fifteen minutes.
+ */
+export const QUEUE_ONLY_TEMPLATES: ReadonlySet<string> = new Set(['password_reset'])
+
+/**
+ * Claims the given notifications, if they are still waiting and nobody else holds them, so a run of
+ * the queue at the same moment cannot send them a second time. A short lease: the immediate sending
+ * lasts seconds, and if the request dies midway the rows must not sit reserved for half an hour.
+ */
+export const IMMEDIATE_LEASE_MINUTES = 2
+
+export async function claimByIds(db: Queryable, ids: readonly string[]): Promise<DueNotification[]> {
+  if (ids.length === 0) return []
+  const result = await db.query<DueNotification>(
+    `WITH due AS MATERIALIZED (
+         SELECT id
+           FROM notifications
+          WHERE id = ANY($1::uuid[]) AND status = 'queued' AND scheduled_for <= now()
+            AND (claimed_until IS NULL OR claimed_until <= now())
+          FOR UPDATE SKIP LOCKED
+       )
+     UPDATE notifications n
+        SET claimed_until = now() + interval '${IMMEDIATE_LEASE_MINUTES} minutes'
+       FROM due
+      WHERE n.id = due.id
+      RETURNING n.id, n.channel, n.template_key, n.to_address, n.locale, n.payload, n.idempotency_key,
+                n.recipient_user_id, n.appointment_id, n.business_id`,
+    [ids],
+  )
+  return result.rows
+}
 
 /**
  * Claims up to `limit` notifications that are due, reserving them for this run.

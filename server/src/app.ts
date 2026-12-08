@@ -44,7 +44,9 @@ import { searchRoutes } from './routes/search.js'
 import { adminTeamRoutes } from './routes/adminTeam.js'
 import { webhookRoutes } from './routes/webhooks.js'
 import { scheduledTaskRoutes } from './routes/scheduledTasks.js'
-import { defaultTaskRunners, environmentTaskConfig, unavailableReason, type TaskName, type TaskRunners } from './lib/scheduled/tasks.js'
+import { defaultTaskRunners, environmentTaskConfig, messagingClients, unavailableReason, type TaskName, type TaskRunners } from './lib/scheduled/tasks.js'
+import { queuedThisRequest } from './lib/notifications/queue.js'
+import { deliverNow } from './lib/notifications/worker.js'
 import { adminSettingsRoutes, publicSettingsRoutes } from './routes/settings.js'
 
 
@@ -52,6 +54,12 @@ export interface BuildAppOptions {
   db: Queryable
   /** Where the request log goes; stdout when omitted. Lets a test read what was actually logged. */
   logStream?: { write(line: string): void }
+  /**
+   * Sends what a request queued before it answers (worker.ts deliverNow). Omitted: on
+   * when the providers are configured (the same check as the queue's task). null: off, the queue's
+   * runs send everything.
+   */
+  immediateDelivery?: ((ids: string[]) => Promise<unknown>) | null
   otpProvider: OtpProvider
   /** Defaults to the public R2 bucket when configured, data URLs otherwise (lib/imageStore.ts). */
   imageStore?: ImageStore
@@ -168,8 +176,25 @@ function defaultKycDocumentStore(): KycDocumentStore {
 // that by ~33%, so two documents alone can approach 14 MB before the rest of the payload).
 const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 
+/** How many queued messages one request sends before answering; the rest wait for the queue. */
+const IMMEDIATE_DELIVERY_MAX = 6
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Sends what this request queued, now, within deliverNow's limits; the rest stays queued. */
+    sendQueuedMessages(): Promise<void>
+  }
+}
+
+/** The messages each request queued (see the preHandler hook below). */
+const queuedRequests = new WeakMap<object, string[]>()
+
+/** A provider call made while a request waits: short, the queue retries with the normal timeout. */
+const IMMEDIATE_PROVIDER_TIMEOUT_MS = 2500
+
 export function buildApp({
   logStream,
+  immediateDelivery: immediateDeliveryOption,
   db,
   otpProvider,
   imageStore = defaultImageStore(),
@@ -224,6 +249,37 @@ export function buildApp({
           }
         : undefined
       : (scheduledTasksOption ?? undefined)
+
+  // Messages a request queues (a confirmation, a cancellation, a proposed time…) are sent before it
+  // answers, not at the next run of the queue (every 15 minutes, so the free database can sleep):
+  // the person they are for gets them within seconds. Before the answer, not after it: Cloud Run
+  // takes the processor away once a request has answered (TASKS_RUN_BEFORE_REPLY). Bounded
+  // (deliverNow: a 3 s deadline, one WhatsApp message, a short provider timeout here): anything not
+  // sent then is handed back to the queue, whose next run sends it with its retries and fallback.
+  const immediateDelivery =
+    immediateDeliveryOption === undefined
+      ? unavailableReason('notifications', environmentTaskConfig()) === undefined
+        ? (ids: string[]) => deliverNow({ ...messagingClients(environmentTaskConfig().messaging, { timeoutMs: IMMEDIATE_PROVIDER_TIMEOUT_MS }), db, logger: app.log }, ids)
+        : undefined
+      : (immediateDeliveryOption ?? undefined)
+  // The list of what a request queues is opened just before its handler (once the body has been
+  // read) and kept on the request. The routes that queue messages for an action (a confirmation, a
+  // cancellation, a file decision…) call request.sendQueuedMessages() right before answering: an
+  // explicit step, not a hook after reply.send, which raced the routes' own answer (Fastify:
+  // "Reply was already sent"). Where it is not called, the queue's run sends as before.
+  app.addHook('preHandler', (request, _reply, done) => {
+    const queued: string[] = []
+    queuedRequests.set(request, queued)
+    queuedThisRequest.run(queued, done)
+  })
+  app.decorateRequest('sendQueuedMessages', async function (this: FastifyRequest) {
+    const queued = queuedRequests.get(this)
+    if (!immediateDelivery || !queued || queued.length === 0) return
+    const ids = queued.splice(0, IMMEDIATE_DELIVERY_MAX)
+    await immediateDelivery(ids).catch((err: unknown) =>
+      this.log.warn({ error: err instanceof Error ? err.message : String(err), count: ids.length }, 'immediate notification sending failed; the queue will send them'),
+    )
+  })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
   // carries them (ASVS L3 V3).

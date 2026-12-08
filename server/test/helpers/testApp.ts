@@ -133,6 +133,7 @@ export function buildTestApp({
   smsEnabled = true,
   paymentsMode = 'live',
   logStream,
+  immediateDelivery = null,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -151,6 +152,8 @@ export function buildTestApp({
   paymentsMode?: 'live' | 'test'
   /** Captures the request log instead of printing it. */
   logStream?: { write(line: string): void }
+  /** Sending what a request queued, before it answers; off unless a test asks. */
+  immediateDelivery?: ((ids: string[]) => Promise<unknown>) | null
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -170,6 +173,7 @@ export function buildTestApp({
     smsEnabled,
     paymentsMode,
     logStream,
+    immediateDelivery,
   })
   return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }
@@ -182,6 +186,8 @@ export function buildTestApp({
  */
 export function buildTestAppWithoutPayments() {
   const app = buildApp({
+    // Never real messages from a test, whatever the machine's .env says.
+    immediateDelivery: null,
     db: testDb(),
     otpProvider: new RecordingOtpProvider(),
     paymentGateway: null,
