@@ -1,4 +1,5 @@
-// Every primary key in the schema is a Postgres `uuid`. A value of any other shape cannot name a row,
+// Every primary key in the schema is a Postgres `uuid`, except business_categories' small integer,
+// whose routes name it `categoryNumber` and check it themselves (routes/adminCategories.ts). A value of any other shape cannot name a row,
 // and handing it to a query makes Postgres raise 22P02 (invalid_text_representation), which used
 // to surface as a 500. Checking the shape at the edge turns that into the answer the caller would
 // get for an id that does not exist.
