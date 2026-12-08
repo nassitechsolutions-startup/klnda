@@ -352,13 +352,30 @@ describe('AdminSettingsPage', () => {
       expect(screen.queryByRole('button', { name: 'Retirer Celestine Abena' })).not.toBeInTheDocument()
     })
 
-    it('removes an admin and says the access is revoked immediately', async () => {
+    // Asked on 2026-12-08: one click on the bin must not be enough.
+    it('asks for confirmation, and cancelling removes nobody', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockApi(defaultHandlers({ '/api/admin/admins/a2': () => new Response(null, { status: 204 }) }))
+      vi.stubGlobal('fetch', fetchMock)
+      renderPage()
+      await openTeam(user)
+
+      await user.click(screen.getByRole('button', { name: 'Retirer Marthe Eyenga' }))
+
+      expect(screen.getByRole('dialog', { name: "Retirer Marthe Eyenga de l'équipe ?" })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Annuler' }))
+      expect(fetchMock.mock.calls.some((call) => (call[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(false)
+      expect(screen.getByText('Marthe Eyenga')).toBeInTheDocument()
+    })
+
+    it('removes an admin once confirmed, and says the access is revoked immediately', async () => {
       const user = userEvent.setup()
       vi.stubGlobal('fetch', mockApi(defaultHandlers({ '/api/admin/admins/a2': () => new Response(null, { status: 204 }) })))
       renderPage()
       await openTeam(user)
 
       await user.click(screen.getByRole('button', { name: 'Retirer Marthe Eyenga' }))
+      await user.click(screen.getByRole('button', { name: "Retirer l'admin" }))
 
       expect(await screen.findByText('Admin retiré.')).toBeInTheDocument()
       expect(screen.getByText(/révoqué immédiatement/)).toBeInTheDocument()

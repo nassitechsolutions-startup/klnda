@@ -800,6 +800,7 @@
         "submit": "Create the admin account",
         "creating": "Creating…",
         "remove": "Remove {{name}}",
+        "confirmRemove": { "title": "Remove {{name}} from the team?", "body": "Their back-office access ({{email}}) ends at once and their sessions are closed. This action is recorded in the journal.", "cancel": "Cancel", "confirm": "Remove the admin" },
         "lastLogin": "Last sign-in:",
         "neverLoggedIn": "never signed in",
         "codeHint": "Required for every admin account creation. Known to superadmins only.",
