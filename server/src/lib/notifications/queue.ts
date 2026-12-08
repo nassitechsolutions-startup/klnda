@@ -107,7 +107,7 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
       // Due now, and queued while answering a request: sent before that request answers
       // (worker.ts deliverNow), instead of waiting for the next run of the queue.
       const dueNow = !request.scheduledFor || request.scheduledFor.getTime() <= Date.now()
-      if (dueNow && !QUEUE_ONLY_TEMPLATES.has(request.templateKey)) queuedThisRequest.getStore()?.push(id)
+      if (dueNow) queuedThisRequest.getStore()?.push(id)
     }
   }
 
@@ -148,17 +148,9 @@ export const CLAIM_LEASE_MINUTES = 30
 /**
  * The notifications queued while the current request is being answered, due now. Set by the app
  * for each request (app.ts) and read when it answers: they are sent then (worker.ts deliverNow),
- * not 15 minutes later by the next run of the queue. Empty outside a request.
+ * not up to 30 minutes later by the next run of the queue. Empty outside a request.
  */
 export const queuedThisRequest = new AsyncLocalStorage<string[]>()
-
-/**
- * Never sent while the request answers, only by the queue. The password-reset e-mail is queued for
- * an address that has an account and not for one that does not: sending it before answering would
- * make the first answer slower, and the delay would tell which addresses have an account (ASVS V6:
- * equal timing). It keeps arriving within fifteen minutes.
- */
-export const QUEUE_ONLY_TEMPLATES: ReadonlySet<string> = new Set(['password_reset'])
 
 /**
  * Claims the given notifications, if they are still waiting and nobody else holds them, so a run of

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { deliverNow, drainQueue, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
+import { deliverNow, drainQueue, expiredBeforeSending, smsBody, type WorkerDeps } from '../../../src/lib/notifications/worker.js'
 import type { DueNotification } from '../../../src/lib/notifications/queue.js'
 import { MessagingError } from '../../../src/lib/providers/types.js'
 
@@ -91,6 +91,44 @@ function buildDeps(
 function writesTo(recorded: Recorded, fragment: string) {
   return recorded.queries.filter((q) => q.text.includes(fragment))
 }
+
+// A reset link valid thirty minutes, its immediate send failed, retried by the queue up to thirty
+// minutes later: it must not be mailed once dead.
+describe('a message carrying an expiry (sendBefore)', () => {
+  const resetEmail = (sendBefore: string) =>
+    aNotification({
+      channel: 'email',
+      template_key: 'password_reset',
+      to_address: 'a@x.cm',
+      payload: { resetUrl: 'https://klnda.cm/mot-de-passe-oublie?token=t', ttlMinutes: 30, sendBefore },
+    })
+
+  it('is not sent once expired, and fails instead', async () => {
+    const { deps, recorded } = buildDeps([resetEmail(new Date(Date.now() - 1000).toISOString())])
+
+    const result = await drainQueue(deps)
+
+    expect(recorded.zinduaSends).toHaveLength(0)
+    expect(result).toMatchObject({ sent: 0, failed: 1 })
+    expect(writesTo(recorded, "status = 'failed'")[0]?.params).toContain('expired before it could be sent')
+  })
+
+  it('is sent while still valid, without the expiry among the template variables', async () => {
+    const { deps, recorded } = buildDeps([resetEmail(new Date(Date.now() + 60_000).toISOString())])
+
+    await drainQueue(deps)
+
+    expect(recorded.zinduaSends).toHaveLength(1)
+    expect((recorded.zinduaSends[0] as { variables: Record<string, string> }).variables).not.toHaveProperty('sendBefore')
+  })
+
+  it('reads only a well-formed instant as an expiry', () => {
+    expect(expiredBeforeSending({})).toBe(false)
+    expect(expiredBeforeSending({ sendBefore: 'not a date' })).toBe(false)
+    expect(expiredBeforeSending({ sendBefore: 12 })).toBe(false)
+    expect(expiredBeforeSending({ sendBefore: '2026-12-08T10:00:00Z' }, Date.parse('2026-12-08T10:00:01Z'))).toBe(true)
+  })
+})
 
 describe('drainQueue — delivery', () => {
   it('sends a WhatsApp notification through its template and records the provider reference', async () => {

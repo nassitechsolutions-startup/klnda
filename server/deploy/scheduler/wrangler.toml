@@ -6,9 +6,9 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 
 [triggers]
-# Every fifteen minutes, five past the quarter (the hour itself was unreachable on the free
+# Every thirty minutes, at five and thirty-five past (the hour itself was unreachable on the free
 # database). Which tasks run at each tick: src/lib/scheduled/cadence.ts.
-crons = ["5,20,35,50 * * * *"]
+crons = ["5,35 * * * *"]
 
 [vars]
 API_URL = "https://klnda-api-569823467157.europe-west3.run.app"

@@ -9,6 +9,7 @@ import { ABSENT_USER_PASSWORD_HASH, hashPassword, temporaryPasswordUsable, verif
 import { MessagingError, type Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, requireSessionUser as requireSessionUserShared, revokeAllSessionsForUser, revokeSession, type SessionUser } from '../lib/sessions.js'
+import { answerAfterFloor } from '../lib/equalTiming.js'
 import { generateToken, sameDigest, sha256Hex } from '../lib/tokens.js'
 import {
   changePasswordBodySchema,
@@ -38,14 +39,25 @@ const OTP_MAX_ATTEMPTS = 5
 // OTP cooldown above rather than inventing an unrelated figure.
 const RESET_TOKEN_TTL_MINUTES = 30
 const RESET_RESEND_LOCK_SECONDS = 60
+/**
+ * How long POST /forgot-password always takes after its throttle check, account or not (ASVS V6,
+ * equal timing). Longer than the known-address path at its worst while the database is awake: a
+ * few indexed queries, then one e-mail whose provider call is cut at 2.5 s (app.ts
+ * IMMEDIATE_PROVIDER_TIMEOUT_MS) and its markSent. So the send has finished, or its claim has been
+ * handed back, before the answer leaves; after the answer Cloud Run takes the processor away.
+ */
+export const RESET_ANSWER_MS = 4000
 
 interface AuthRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   otpProvider: OtpProvider
+  /** RESET_ANSWER_MS; shorter only in tests, which would otherwise wait it out on every call. */
+  resetAnswerMs?: number
 }
 
 export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptions) {
   const { db, otpProvider } = opts
+  const resetAnswerMs = opts.resetAnswerMs ?? RESET_ANSWER_MS
 
   function requestMeta(request: FastifyRequest) {
     return { userAgent: request.headers['user-agent'], ip: request.ip }
@@ -290,6 +302,10 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const throttleRules = resetThrottleRules(request.ip)
     if (await isThrottled(db, throttleRules)) throw Errors.loginRateLimited()
     await recordFailure(db, throttleRules)
+    // The fixed answer time counts from here, after the first queries: a database waking from
+    // sleep spends its wake-up time on them, the same for every address, and that time no longer
+    // eats into the margin that hides the known-address path's extra work.
+    const startedAt = Date.now()
 
     const userResult = await db.query<{ id: string; email: string; locale: Locale }>(
       'SELECT id, email, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
@@ -319,13 +335,15 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           [user.id, sha256Hex(token), request.ip],
         )
         const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
-        // Queued, not sent here. Sending in the request made the known-address path slower than
-        // the unknown one, and a provider failure (a 402 from an unfunded account, seen in
-        // production) a 500 where an unknown address got a 200: two ways to tell which addresses
-        // have an account. Sending after the response instead fixed that but was lost on Cloud Run,
-        // which takes the CPU away once the response is sent. The queue row is written before the
-        // response like everything else here, the scheduler sends it within fifteen minutes, and a
-        // failure stays in the queue's log against the row, never the address.
+        // Queued, then sent before the answer (below), inside a fixed answer time. Sending it
+        // directly once made the known-address path slower than the unknown one, and a provider
+        // failure (a 402 from an unfunded account, seen in production) a 500 where an unknown
+        // address got a 200: two ways to tell which addresses have an account. Sending after the
+        // response was lost on Cloud Run, which takes the CPU away once the response is sent; and
+        // leaving it to the scheduler (every thirty minutes) could deliver a link valid thirty
+        // minutes already expired. Now: the queue row is written first, the immediate sending never
+        // fails the request (a failure stays queued, logged against the row, never the address),
+        // and every answer takes RESET_ANSWER_MS whatever happened.
         //
         // The reset link is a credential: the queue clears this template's payload once the message
         // is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
@@ -335,11 +353,21 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           recipientUserId: user.id,
           addresses: { email: user.email },
           locale: user.locale ?? 'fr',
-          payload: { resetUrl, ttlMinutes: RESET_TOKEN_TTL_MINUTES },
+          payload: {
+            resetUrl,
+            ttlMinutes: RESET_TOKEN_TTL_MINUTES,
+            // Not sent once the link it carries is dead (worker.ts SEND_BEFORE_KEY).
+            sendBefore: new Date(Date.now() + RESET_TOKEN_TTL_MINUTES * 60_000).toISOString(),
+          },
         })
         devResetUrl = resetUrl
       }
     }
+
+    // Every path that answers 200 comes here and leaves at the same moment: unknown address, known
+    // address in cooldown, and known address whose e-mail was just sent. The throttle's 429 above
+    // depends on the address and IP asked about, not on whether an account exists.
+    await answerAfterFloor(startedAt, resetAnswerMs, request.sendQueuedMessages())
 
     // devResetUrl never ships in production — see lib/email.ts and server.ts's startup guard.
     reply.send({ resendAfterSeconds: RESET_RESEND_LOCK_SECONDS, ...(env.isProduction ? {} : { devResetUrl }) })

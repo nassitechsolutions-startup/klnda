@@ -340,6 +340,79 @@ describe('POST /api/auth/logout', () => {
   })
 })
 
+// ASVS V6, equal timing. The e-mail is sent before the answer (left to the scheduler, every thirty
+// minutes, a link valid thirty minutes could arrive expired), so the answer time is fixed: a known
+// address must not answer slower than an unknown one, whatever the provider does.
+describe('POST /api/auth/forgot-password timing', () => {
+  // Wide enough that a loaded CI machine's queries fit inside it, as they must in production.
+  const FLOOR_MS = 1500
+  // Generous for a CI machine, yet below what a slow provider (3 s here) would add.
+  const SLACK_MS = 800
+
+  async function timed(app: Awaited<ReturnType<typeof buildTestApp>>['app'], email: string) {
+    const started = Date.now()
+    const response = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', payload: { email } })
+    return { response, ms: Date.now() - started }
+  }
+
+  async function appWith(immediateDelivery: (ids: string[]) => Promise<unknown>) {
+    const built = buildTestApp({ resetAnswerMs: FLOOR_MS, immediateDelivery })
+    const email = uniqueEmail()
+    await built.app.inject({ method: 'POST', url: '/api/auth/signup', payload: { ...VALID_SIGNUP, email } })
+    return { ...built, email }
+  }
+
+  it('sends the e-mail of a known address before answering, in the same time as an unknown address', async () => {
+    const delivered: string[][] = []
+    const { app, email } = await appWith(async (ids) => {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      delivered.push(ids)
+    })
+
+    const known = await timed(app, email)
+    const unknown = await timed(app, uniqueEmail())
+
+    expect(known.response.statusCode).toBe(200)
+    expect(unknown.response.statusCode).toBe(200)
+    expect(delivered).toHaveLength(1)
+    for (const { ms } of [known, unknown]) {
+      expect(ms).toBeGreaterThanOrEqual(FLOOR_MS - 5)
+      expect(ms).toBeLessThan(FLOOR_MS + SLACK_MS)
+    }
+    // The e-mail's 150 ms does not show: both answer at the floor.
+    expect(Math.abs(known.ms - unknown.ms)).toBeLessThan(150)
+  })
+
+  // A slow provider would otherwise hold the known address's answer back.
+  it('answers at the same time when the provider is slow', async () => {
+    const { app, email } = await appWith(() => new Promise((resolve) => setTimeout(resolve, 3000)))
+
+    const known = await timed(app, email)
+
+    expect(known.response.statusCode).toBe(200)
+    expect(known.ms).toBeLessThan(FLOOR_MS + SLACK_MS)
+  })
+
+  // The production defect: a refusing provider turned the known address's answer into a 500.
+  it('answers 200 at the same time when the provider fails, and the e-mail stays queued', async () => {
+    const { app, email } = await appWith(async () => {
+      throw new Error('402 from the provider')
+    })
+
+    const known = await timed(app, email)
+
+    expect(known.response.statusCode).toBe(200)
+    expect(known.ms).toBeGreaterThanOrEqual(FLOOR_MS - 5)
+    expect(known.ms).toBeLessThan(FLOOR_MS + SLACK_MS)
+    const row = await testDb().query(
+      `SELECT n.status FROM notifications n JOIN users u ON u.id = n.recipient_user_id
+        WHERE u.email = $1 AND n.template_key = 'password_reset'`,
+      [email],
+    )
+    expect(row.rows[0]?.status).toBe('queued')
+  })
+})
+
 describe('POST /api/auth/forgot-password (spec §6.4)', () => {
   it('returns the same response shape for an unknown email as for a known one (anti-enumeration)', async () => {
     const { app } = buildTestApp()
@@ -350,8 +423,8 @@ describe('POST /api/auth/forgot-password (spec §6.4)', () => {
 
   // The defect, seen in production: with the e-mail provider refusing (402, unfunded account), a
   // known address answered 500 and an unknown one 200, which told anyone which addresses have an
-  // account. The e-mail is now queued: the provider is not called during the request at all, so
-  // nothing it does can change the answer.
+  // account. The e-mail is queued first and sent without its outcome reaching the answer (see the
+  // timing tests below for a provider that fails or is slow).
   it('answers a known address like an unknown one, and only queues the e-mail', async () => {
     const { app, resetEmails } = buildTestApp()
     const email = uniqueEmail()

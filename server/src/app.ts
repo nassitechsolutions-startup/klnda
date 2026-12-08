@@ -60,6 +60,8 @@ export interface BuildAppOptions {
    * runs send everything.
    */
   immediateDelivery?: ((ids: string[]) => Promise<unknown>) | null
+  /** The fixed answer time of POST /api/auth/forgot-password (routes/auth.ts RESET_ANSWER_MS). Tests only. */
+  resetAnswerMs?: number
   otpProvider: OtpProvider
   /** Defaults to the public R2 bucket when configured, data URLs otherwise (lib/imageStore.ts). */
   imageStore?: ImageStore
@@ -195,6 +197,7 @@ const IMMEDIATE_PROVIDER_TIMEOUT_MS = 2500
 export function buildApp({
   logStream,
   immediateDelivery: immediateDeliveryOption,
+  resetAnswerMs,
   db,
   otpProvider,
   imageStore = defaultImageStore(),
@@ -251,7 +254,7 @@ export function buildApp({
       : (scheduledTasksOption ?? undefined)
 
   // Messages a request queues (a confirmation, a cancellation, a proposed time…) are sent before it
-  // answers, not at the next run of the queue (every 15 minutes, so the free database can sleep):
+  // answers, not at the next run of the queue (every 30 minutes, so the free database can sleep):
   // the person they are for gets them within seconds. Before the answer, not after it: Cloud Run
   // takes the processor away once a request has answered (TASKS_RUN_BEFORE_REPLY). Bounded
   // (deliverNow: a 3 s deadline, one WhatsApp message, a short provider timeout here): anything not
@@ -366,7 +369,7 @@ export function buildApp({
     scope.register(publicSettingsRoutes, { prefix: '/api/settings', db, paymentsMode })
     scope.register(searchRoutes, { prefix: '/api/search', db })
     scope.register(publicContactRoutes, { prefix: '/api/contact-messages', db })
-    scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider })
+    scope.register(authRoutes, { prefix: '/api/auth', db, otpProvider, resetAnswerMs })
     scope.register(googleAuthRoutes, { prefix: '/api/auth', db, google: googleSignIn, appUrl: env.appUrl })
     scope.register(businessRoutes, { prefix: '/api/businesses', db })
     scope.register(meRoutes, { prefix: '/api/me', db })
