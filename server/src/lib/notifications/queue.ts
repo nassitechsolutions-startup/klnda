@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db.js'
+import { recordInApp } from './inApp.js'
 import {
   allowedChannels,
   DEFAULT_PREFERENCES,
@@ -63,6 +64,13 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
   const route = routeFor(request.templateKey)
   const preferences = await loadPreferences(db, request.recipientUserId)
   const channels = allowedChannels(route, preferences)
+
+  // The bell in the person's space: once per event, whatever channels the preferences leave, and
+  // only for news of now (a message scheduled ahead is not news yet).
+  const dueNow = !request.scheduledFor || request.scheduledFor.getTime() <= Date.now()
+  if (route.inApp && request.recipientUserId && dueNow) {
+    await recordInApp(db, { userId: request.recipientUserId, kind: request.templateKey, logicalKey: request.logicalKey, payload: request.payload })
+  }
 
   const queued: EnqueuedNotification[] = []
   for (const channel of channels) {

@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Icon, type IconName } from '@/components/Icon'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { Logo } from '@/components/Logo'
+import { NotificationBell } from '@/components/NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { cn } from '@/lib/utils'
 
@@ -124,6 +125,7 @@ export function SpaceLayout({
               <Logo size={26} withWordmark={false} />
             </Link>
             <span className="min-w-0 flex-1 truncate font-display text-body font-semibold text-ink-strong">{current?.label ?? badge}</span>
+            <NotificationBell />
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger
                 data-tour={navTour}
@@ -186,6 +188,7 @@ export function SpaceLayout({
 
           {/* Computer bar */}
           <div className="hidden items-center justify-end gap-2.5 px-6 py-3 lg:flex">
+            <NotificationBell />
             <LanguageSwitch />
             <ThemeToggle />
             <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">

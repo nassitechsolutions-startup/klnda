@@ -9,6 +9,7 @@
  * admin who validated a dossier has made a decision that is already recorded; losing the e-mail is
  * bad, losing the validation is worse.
  */
+import { notifyAdmins } from './inApp.js'
 import type { Queryable } from '../../db.js'
 import { enqueue } from './queue.js'
 
@@ -83,6 +84,12 @@ export async function notifyKycSubmitted(db: Queryable, businessId: string, subm
     businessId,
     payload: { businessName: context.business_name, publicRef: context.public_ref },
   })
+  // The back-office: a file waits for review.
+  await notifyAdmins(db, {
+    kind: 'admin_kyc_submitted',
+    logicalKey: `biz:${businessId}:kyc_submitted:${submissionNo}`,
+    payload: { businessName: context.business_name, publicRef: context.public_ref },
+  }).catch((err: unknown) => logger?.warn({ error: err instanceof Error ? err.message : String(err) }, 'admin in-app notification not recorded'))
 }
 
 /** §15: validation — the trial has started and the page can be published (§10.2). */

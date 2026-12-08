@@ -123,10 +123,14 @@ describe('NOTIFICATION_MATRIX', () => {
 
   // `notif_channel` has no in-app value: those badges are derived live from the data they count,
   // so a queued row would be a second source of truth that could disagree.
-  it('marks in-app only on business appointment news, and never as a channel', () => {
-    const inApp = (Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]).filter((key) => routeFor(key).inApp)
+  // Every event shows under the bell of the person concerned, except what is a secret, reaches
+  // someone who cannot sign in yet, or is queued ahead for a time that has not come.
+  it('marks in-app every event but codes, reset links, invitations and reminders, never as a channel', () => {
+    const keys = Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]
+    const notInApp = keys.filter((key) => !routeFor(key).inApp)
+    const inApp = keys.filter((key) => routeFor(key).inApp)
 
-    expect(inApp).toEqual(['appt_requested_business', 'appt_cancelled_business', 'appt_reschedule_requested'])
+    expect(notInApp.sort()).toEqual(['admin_invite', 'appt_reminder_24h', 'appt_reminder_h2', 'password_reset', 'phone_otp'])
     for (const key of inApp) {
       expect(routeFor(key).channels).not.toContain('in_app')
     }
