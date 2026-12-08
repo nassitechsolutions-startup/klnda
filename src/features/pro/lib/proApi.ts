@@ -345,6 +345,10 @@ export interface ProBookingLink {
    * tag cannot carry the session cookie. The same string serves the preview and the download.
    */
   qrPngDataUrl: string
+  /** The same URL as a QR grid (level H), one '0'/'1' string per row: the branded card draws it. */
+  qrModules?: string[]
+  /** The business name printed on the card. */
+  businessName?: string
   /** Server-composed share message, already localised (§15 keeps copy out of the client). */
   whatsappText: string
 }

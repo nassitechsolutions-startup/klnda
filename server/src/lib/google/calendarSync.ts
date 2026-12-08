@@ -233,14 +233,18 @@ export class CalendarSync {
     // never syncs the same appointment twice. A row whose run died simply becomes due again.
     // (SKIP LOCKED alone would not do it: outside a transaction its lock ends with the SELECT.)
     const due = await db.query<{ appointment_id: string; business_id: string; attempts: number }>(
-      `UPDATE calendar_outbox SET next_attempt_at = now() + make_interval(mins => $2)
-        WHERE appointment_id IN (
-          SELECT appointment_id FROM calendar_outbox
-           WHERE next_attempt_at <= now()
-           ORDER BY next_attempt_at
-           LIMIT $1
-           FOR UPDATE SKIP LOCKED)
-        RETURNING appointment_id, business_id, attempts`,
+      // The batch is chosen once (materialised CTE): a subquery may be run again by the planner,
+      // each run skipping what the last locked, and claim more than `limit` (lib/notifications/queue.ts).
+      `WITH due AS MATERIALIZED (
+         SELECT appointment_id FROM calendar_outbox
+          WHERE next_attempt_at <= now()
+          ORDER BY next_attempt_at
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED)
+       UPDATE calendar_outbox o SET next_attempt_at = now() + make_interval(mins => $2)
+         FROM due
+        WHERE o.appointment_id = due.appointment_id
+        RETURNING o.appointment_id, o.business_id, o.attempts`,
       [limit, LEASE_MINUTES],
     )
     let done = 0

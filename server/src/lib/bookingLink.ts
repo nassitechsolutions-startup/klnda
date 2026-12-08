@@ -52,3 +52,24 @@ export async function bookingQrDataUrl(url: string): Promise<string> {
     color: { dark: '#000000ff', light: '#ffffffff' },
   })
 }
+
+/**
+ * The booking URL as a QR grid, for the branded card the espace pro draws (a logo in the middle,
+ * the business name, the brand colours).
+ *
+ * Encoded here, like the plain PNG above (§9.2: a real QR generated server-side); only the drawing
+ * is the browser's, so it can use the site's own fonts. Level H recovers about 30% of the symbol:
+ * the logo laid over the centre hides well under that, and a folded flyer still scans.
+ *
+ * One string per row, '1' for a dark module, without the quiet zone (the card draws its own).
+ */
+export function bookingQrModules(url: string): string[] {
+  const { modules } = QRCode.create(url, { errorCorrectionLevel: 'H' })
+  const rows: string[] = []
+  for (let row = 0; row < modules.size; row++) {
+    let line = ''
+    for (let col = 0; col < modules.size; col++) line += modules.get(row, col) ? '1' : '0'
+    rows.push(line)
+  }
+  return rows
+}
