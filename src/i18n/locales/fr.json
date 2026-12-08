@@ -870,6 +870,7 @@
         "submit": "Créer le compte admin",
         "creating": "Création…",
         "remove": "Retirer {{name}}",
+        "confirmRemove": { "title": "Retirer {{name}} de l'équipe ?", "body": "Son accès au back-office ({{email}}) prend fin immédiatement et ses sessions sont fermées. Cette action est enregistrée dans le journal.", "cancel": "Annuler", "confirm": "Retirer l'admin" },
         "lastLogin": "Dernière connexion :",
         "neverLoggedIn": "jamais connecté",
         "codeHint": "Requis pour toute création de compte admin. Connu des superadmins uniquement.",
