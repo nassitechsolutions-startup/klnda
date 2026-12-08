@@ -102,6 +102,9 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
       [business.id],
     )
     await notifyKycSubmitted(db, business.id, submission.rows[0]?.submission_no ?? 1, request.log)
+    // The acknowledgement goes out now rather than at the next queue run. A repeat view queues
+    // nothing (the key is per submission), so this is a no-op then.
+    await request.sendQueuedMessages()
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(
