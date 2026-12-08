@@ -34,8 +34,11 @@ export function SearchPage() {
 
   const [categories, setCategories] = useState<BusinessCategory[]>([])
   const [query, setQuery] = useState(() => qParam ?? businessParam ?? '')
-  const [city, setCity] = useState(() => cityParam ?? 'Douala')
+  // The whole of Cameroon unless the visitor names a city (decision of 2026-12-08): klnda is not a
+  // Douala service, and a visitor in Yaoundé or Bafoussam must not land on an empty Douala list.
+  const [city, setCity] = useState(() => cityParam ?? '')
   const [widened, setWidened] = useState(false)
+  const wholeCountry = widened || city.trim() === ''
   const [category, setCategory] = useState('all')
   const [availability, setAvailability] = useState<AvailabilityFilter>('any')
   const [sort, setSort] = useState<SortKey>('prox')
@@ -95,9 +98,9 @@ export function SearchPage() {
         const page = await fetchSearch(
           {
             q: query,
-            // "Élargir à tout le Cameroun" (§11.1) drops the city filter rather than passing a
+            // No city, or "Élargir à tout le Cameroun" (§11.1): no city filter at all, rather than a
             // country name the server would look for in businesses.city.
-            city: widened ? undefined : city,
+            city: wholeCountry ? undefined : city.trim(),
             category,
             availability,
             sort,
@@ -123,7 +126,7 @@ export function SearchPage() {
         setLoadingMore(false)
       }
     },
-    [query, city, widened, category, availability, sort, locale],
+    [query, city, wholeCountry, category, availability, sort, locale],
   )
 
   // Debounced on the whole filter set, not just the text: changing a chip is one request too, and
@@ -156,7 +159,7 @@ export function SearchPage() {
     setWidened(false)
   }
 
-  const displayCity = widened ? t('search.wholeCameroon') : city
+  const displayCity = wholeCountry ? t('search.wholeCameroon') : city.trim()
 
   const activeChips: ActiveChip[] = []
   if (category !== 'all') {
@@ -177,7 +180,7 @@ export function SearchPage() {
   // Counted over the results actually on screen. The server paginates, so this is "areas among
   // what you can see", which is what the caption claims.
   const areaCount = new Set(results.map((b) => b.area)).size
-  const mapCaption = widened
+  const mapCaption = wholeCountry
     ? t('search.map.captionWide', { city: displayCity, count: total })
     : t('search.map.captionArea', { city: displayCity, count: areaCount })
 
@@ -188,7 +191,7 @@ export function SearchPage() {
     <div className="flex min-h-screen flex-col bg-surface-page">
       <SearchHeader
         query={query}
-        city={displayCity}
+        city={widened ? '' : city}
         loading={searching}
         onQueryChange={setQuery}
         onCityChange={handleCityChange}
@@ -254,7 +257,7 @@ export function SearchPage() {
           )}
 
           {searching && <ResultsSkeleton />}
-          {isEmpty && <EmptyState onClearFilters={handleClearFilters} onWiden={handleWiden} />}
+          {isEmpty && <EmptyState onClearFilters={handleClearFilters} onWiden={wholeCountry ? undefined : handleWiden} />}
           {isResults && (
             <>
               {results.map((business) => (
