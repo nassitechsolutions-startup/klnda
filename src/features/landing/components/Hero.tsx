@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { CountUp } from '../../../components/CountUp'
-import { Icon, type IconName } from '../../../components/Icon'
+import { Icon } from '../../../components/Icon'
 import { Button } from '../../../components/ui/button'
 import { useReveal } from '../../../hooks/useReveal'
 import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
 import { FluidHeroBackground } from '@/components/FluidHeroBackground'
+import { HeroCarousel, type HeroSlide } from './HeroCarousel'
 
-export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; image: string; label: string }[]; heroStats: HeroStat[] }) {
+export function Hero({ heroSlides, heroStats }: { heroSlides: HeroSlide[]; heroStats: HeroStat[] }) {
   const { t } = useTranslation()
   const words = t('landing.words', { returnObjects: true }) as string[]
   const textReveal = useReveal<HTMLDivElement>()
@@ -122,30 +123,7 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: { icon: string; im
         >
           <div className="tilt-layer relative" style={{ transform: tilt.transform }}>
             <div className="relative h-[340px] overflow-hidden rounded-xl border border-border-subtle bg-surface-sunken shadow-xl sm:h-[420px] lg:h-[460px]">
-              <img src={heroSlides[0]?.image} alt="" className="absolute inset-0 size-full object-cover" />
-              {heroSlides.map((slide, i) => (
-                <div
-                  key={slide.label}
-                  className="carousel-slide absolute inset-0 opacity-0"
-                  style={i > 0 ? { animationDelay: `${i * 4}s` } : undefined}
-                >
-                  <img
-                    src={slide.image}
-                    alt=""
-                    className="block size-full object-cover"
-                    style={i === 0 ? { animation: 'ken-burns 26s ease-in-out infinite alternate' } : undefined}
-                  />
-                  <span
-                    className="carousel-label absolute bottom-3.5 left-3.5 inline-flex items-center gap-2 rounded-pill border border-border-subtle bg-surface-page/80 px-3.5 py-1.5 font-sans text-body-sm font-semibold text-ink-strong backdrop-blur-md"
-                    style={{ animationDelay: `${i * 4}s` }}
-                  >
-                    <span className="grid place-items-center text-rose-500">
-                      <Icon name={slide.icon as IconName} size={16} />
-                    </span>
-                    {slide.label}
-                  </span>
-                </div>
-              ))}
+              <HeroCarousel slides={heroSlides} />
             </div>
 
             <div

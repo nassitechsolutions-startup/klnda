@@ -227,3 +227,12 @@
 @utility bg-gradient-brand {
   background-image: var(--gradient-brand);
 }
+
+/* A scroll container that still scrolls (touch, wheel, keyboard) but shows no bar: for strips
+   with their own controls, such as components/Marquee.tsx. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
