@@ -246,7 +246,7 @@ describe('business notices (§15)', () => {
     const owner = await createBusinessOwnerSession(app)
     const categorySlug = `cat-${Date.now()}`
     await testDb().query(
-      `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Test', 'Test', 'scissors', 0, true)`,
+      `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Test ' || $1::text, 'Test', 'scissors', 0, true)`,
       [categorySlug],
     )
     const pdf = 'data:application/pdf;base64,JVBERi0xLjQKJcO0wrfDkgo='

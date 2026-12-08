@@ -3,7 +3,7 @@ import { normalizeCmPhone } from '../lib/cmPhone.js'
 import { z } from 'zod'
 import type { Queryable } from '../db.js'
 import { Errors } from '../lib/errors.js'
-import { IMAGE_LIMITS, validateUpload, type ImageKind, type ImageStore } from '../lib/imageStore.js'
+import { IMAGE_LIMITS, uploadErrorCode, validateUpload, type ImageKind, type ImageStore } from '../lib/imageStore.js'
 import { requirePro, requireWritable } from '../lib/proAuth.js'
 import { validateEmailField } from '../lib/validation.js'
 
@@ -110,7 +110,7 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
     reply.send(profileView(await readProfile(db, business.id)))
   })
 
-  for (const kind of ['logo', 'banner'] as ImageKind[]) {
+  for (const kind of ['logo', 'banner'] as const satisfies readonly ImageKind[]) {
     fastify.post(`/profile/${kind}`, async (request: FastifyRequest, reply: FastifyReply) => {
       const { business } = await requirePro(db, request)
       requireWritable(business)
@@ -141,7 +141,7 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
         throw Errors.validation('file', uploadErrorCode(rejection))
       }
 
-      const stored = await imageStore.put({ kind, businessId: business.id, contentType, bytes })
+      const stored = await imageStore.put({ kind, ownerId: business.id, contentType, bytes })
 
       // The previous image is read in the same statement that replaces it, so two uploads racing
       // each delete the image they actually replaced and never the one that won.
@@ -177,15 +177,3 @@ function isFileTooLarge(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && (err as { code: unknown }).code === 'FST_REQ_FILE_TOO_LARGE'
 }
 
-function uploadErrorCode(rejection: 'type' | 'size' | 'contentMismatch' | 'empty'): string {
-  switch (rejection) {
-    case 'type':
-      return 'FILE_TYPE_UNSUPPORTED'
-    case 'size':
-      return 'FILE_TOO_LARGE'
-    case 'contentMismatch':
-      return 'FILE_CONTENT_MISMATCH'
-    case 'empty':
-      return 'FILE_EMPTY'
-  }
-}

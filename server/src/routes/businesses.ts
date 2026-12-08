@@ -3,6 +3,7 @@ import type { Queryable } from '../db.js'
 import { computeAvailabilityDays, isBookable, loadActiveService, loadVisibleBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
 import { isValidDateKey, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
+import { publiclyVisibleSql } from '../lib/visibility.js'
 
 const DEFAULT_AVAILABILITY_DAYS = 7
 const MAX_AVAILABILITY_DAYS = 31
@@ -22,12 +23,28 @@ export async function businessRoutes(fastify: FastifyInstance, opts: BusinessRou
 
   // Public and unauthenticated — the onboarding wizard's category picker and the search filters
   // both need the real catalog rather than a hardcoded copy of it (klnda-spec.md §9.0).
+  //
+  // The landing page's category cards read it too: the photo an admin set, and how many businesses
+  // a visitor would find there (lib/visibility.ts, the search's own rule), never an invented figure.
   fastify.get('/categories', async (_request: FastifyRequest, reply: FastifyReply) => {
-    const result = await db.query<{ id: number; slug: string; name_fr: string; name_en: string; icon: string }>(
-      'SELECT id, slug, name_fr, name_en, icon FROM business_categories WHERE is_active = true ORDER BY position',
+    const result = await db.query<{ id: number; slug: string; name_fr: string; name_en: string; icon: string; image_url: string | null; visible_count: string }>(
+      `SELECT c.id, c.slug, c.name_fr, c.name_en, c.icon, c.image_url,
+              (SELECT count(*) FROM businesses b LEFT JOIN subscriptions sub ON sub.business_id = b.id
+                WHERE b.category_id = c.id AND ${publiclyVisibleSql('b', 'sub')}) AS visible_count
+         FROM business_categories c
+        WHERE c.is_active = true
+        ORDER BY c.position, c.id`,
     )
     reply.send({
-      categories: result.rows.map((c) => ({ id: c.id, slug: c.slug, nameFr: c.name_fr, nameEn: c.name_en, icon: c.icon })),
+      categories: result.rows.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        nameFr: c.name_fr,
+        nameEn: c.name_en,
+        icon: c.icon,
+        imageUrl: c.image_url,
+        businessCount: Number(c.visible_count),
+      })),
     })
   })
 

@@ -1,31 +1,44 @@
 import { useTranslation } from 'react-i18next'
 import { CountUp } from '../../../components/CountUp'
-import { Icon, type IconName } from '../../../components/Icon'
+import { Icon } from '../../../components/Icon'
 import { Marquee } from '../../../components/Marquee'
-import type { Category } from '../data'
+import { categoryIcon, categoryLabel, type BusinessCategory } from '@/lib/categoriesApi'
+import { categoryFallbackImage } from '../data'
 
-function CategoryCard({ category }: { category: Category }) {
+function CategoryCard({ category, locale }: { category: BusinessCategory; locale: 'fr' | 'en' }) {
+  const { t } = useTranslation()
+  const label = categoryLabel(category, locale)
+  // The photo an admin set, else the page's own photo for that kind of category, else the icon.
+  const image = category.imageUrl ?? categoryFallbackImage(category.icon)
+  const count = category.businessCount ?? 0
+
   return (
     <a
-      href={`/recherche?categorie=${encodeURIComponent(category.label)}`}
+      href={`/recherche?categorie=${encodeURIComponent(category.slug)}`}
       className="group relative block h-72 w-56 shrink-0 overflow-hidden rounded-xl border-2 border-rose-200 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-rose-500 hover:shadow-[0_24px_48px_-12px_rgba(255,61,119,0.45)]"
     >
-      <div
-        className="absolute inset-0 bg-cover bg-center transition-transform duration-500 ease-out group-hover:scale-110"
-        style={{ backgroundImage: `url(${category.image})` }}
-      />
+      {image ? (
+        <div
+          className="absolute inset-0 bg-cover bg-center transition-transform duration-500 ease-out group-hover:scale-110"
+          style={{ backgroundImage: `url(${JSON.stringify(image)})` }}
+        />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center bg-gradient-brand text-white/70">
+          <Icon name={categoryIcon(category)} size={72} />
+        </div>
+      )}
       <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-black/10" />
 
       <span className="absolute right-4 top-4 grid size-11 place-items-center rounded-lg bg-white/90 text-rose-500 shadow-sm backdrop-blur-sm">
-        <Icon name={category.icon as IconName} size={22} />
+        <Icon name={categoryIcon(category)} size={22} />
       </span>
 
       <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-5">
-        <span className="block text-h4 font-semibold text-white">{category.label}</span>
-        {/* "0 lieux" reads as "nothing here": a category nobody offers yet just shows its name. */}
-        {category.countValue > 0 && (
+        <span className="block text-h4 font-semibold text-white">{label}</span>
+        {/* The real number a visitor would find. "0" reads as "nothing here", so it is left out. */}
+        {count > 0 && (
           <span className="block font-mono text-body-sm text-white/80">
-            <CountUp target={category.countValue} /> {category.countUnit}
+            <CountUp target={count} /> {t('landing.categories.businesses', { count })}
           </span>
         )}
       </span>
@@ -33,8 +46,12 @@ function CategoryCard({ category }: { category: Category }) {
   )
 }
 
-export function Categories({ categories }: { categories: Category[] }) {
-  const { t } = useTranslation()
+export function Categories({ categories }: { categories: BusinessCategory[] }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language === 'en' ? 'en' : 'fr'
+
+  // Nothing yet (loading, or the API unreachable): no heading over an empty strip.
+  if (categories.length === 0) return null
 
   return (
     <section className="py-14 sm:py-22">
@@ -50,7 +67,7 @@ export function Categories({ categories }: { categories: Category[] }) {
       <div className="mx-auto mt-8 max-w-(--container-max) px-6">
         <Marquee durationSeconds={32}>
           {categories.map((category) => (
-            <CategoryCard key={category.label} category={category} />
+            <CategoryCard key={category.id} category={category} locale={locale} />
           ))}
         </Marquee>
       </div>

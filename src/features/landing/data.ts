@@ -1,16 +1,8 @@
-// Seed content for the landing page, mirrors the demo dataset in the reference mockup
-// (docs/klnda-spec.md §20: "utilisez-les comme seed de développement"). Once the search
-// API exists (roadmap Phase 3), categories/businesses come from the backend instead.
+// Fixed content of the landing page. The category cards and the popular businesses come from the
+// API (LandingPage.tsx); what is here is copy and imagery.
 
 import { dashboardAgenda, dashboardKpis } from '@/data/dashboardDemo'
 
-export interface Category {
-  icon: string
-  label: string
-  countValue: number
-  countUnit: string
-  image: string
-}
 
 export interface Step {
   n: string
@@ -47,35 +39,33 @@ export const pexels = (id: number) =>
 const pexelsLarge = (id: number) =>
   `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=1000`
 
-// Distinct from every other image already used on the page (hero carousel, popular businesses)
-// — one dedicated photo per category, in the same order as the arrays below.
-const categoryImageIds = [367724, 1836983, 7755296, 4207234, 3822622, 6560266, 3738359, 5128220, 34297957, 3993398]
+/**
+ * A photo for a category card when the admin has not set one: by the category's icon, one
+ * dedicated photo per icon, distinct from the other images on the page. Null for an icon with no
+ * photo here: the card then shows its icon on the brand gradient.
+ */
+const fallbackImageIds: Partial<Record<string, number>> = {
+  scissors: 367724,
+  'venetian-mask': 1836983,
+  hand: 7755296,
+  sparkles: 4207234,
+  flower: 3822622,
+  waves: 6560266,
+  droplets: 3738359,
+  eye: 5128220,
+  stethoscope: 34297957,
+  'flask-conical': 3993398,
+}
 
-const categories: Record<Locale, Omit<Category, 'image'>[]> = {
-  fr: [
-    { icon: 'scissors', label: 'Coiffure', countValue: 214, countUnit: 'salons' },
-    { icon: 'venetian-mask', label: 'Barbier', countValue: 121, countUnit: 'salons' },
-    { icon: 'hand', label: 'Ongles', countValue: 96, countUnit: 'salons' },
-    { icon: 'sparkles', label: 'Institut de beauté', countValue: 138, countUnit: 'lieux' },
-    { icon: 'flower', label: 'Spa & bien-être', countValue: 62, countUnit: 'lieux' },
-    { icon: 'waves', label: 'Massage', countValue: 54, countUnit: 'lieux' },
-    { icon: 'droplets', label: 'Soins capillaires', countValue: 88, countUnit: 'salons' },
-    { icon: 'eye', label: 'Cils & sourcils', countValue: 73, countUnit: 'studios' },
-    { icon: 'stethoscope', label: 'Dermo-esthétique', countValue: 47, countUnit: 'cliniques' },
-    { icon: 'flask-conical', label: 'Cosmétique', countValue: 31, countUnit: 'boutiques' },
-  ],
-  en: [
-    { icon: 'scissors', label: 'Hair', countValue: 214, countUnit: 'salons' },
-    { icon: 'venetian-mask', label: 'Barber', countValue: 121, countUnit: 'shops' },
-    { icon: 'hand', label: 'Nails', countValue: 96, countUnit: 'salons' },
-    { icon: 'sparkles', label: 'Beauty studio', countValue: 138, countUnit: 'places' },
-    { icon: 'flower', label: 'Spa & wellness', countValue: 62, countUnit: 'places' },
-    { icon: 'waves', label: 'Massage', countValue: 54, countUnit: 'places' },
-    { icon: 'droplets', label: 'Hair treatments', countValue: 88, countUnit: 'salons' },
-    { icon: 'eye', label: 'Lashes & brows', countValue: 73, countUnit: 'studios' },
-    { icon: 'stethoscope', label: 'Skin & aesthetics', countValue: 47, countUnit: 'clinics' },
-    { icon: 'flask-conical', label: 'Cosmetics', countValue: 31, countUnit: 'shops' },
-  ],
+export function categoryFallbackImage(icon: string): string | null {
+  const id = fallbackImageIds[icon]
+  return id === undefined ? null : pexelsLarge(id)
+}
+
+/** The caption of each hero photo, in the order of the photos below. */
+const heroSlideLabels: Record<Locale, string[]> = {
+  fr: ['Coiffure', 'Barbier', 'Ongles', 'Institut de beauté', 'Spa & bien-être', 'Massage', 'Soins capillaires', 'Cils & sourcils', 'Dermo-esthétique', 'Cosmétique'],
+  en: ['Hair', 'Barber', 'Nails', 'Beauty studio', 'Spa & wellness', 'Massage', 'Hair treatments', 'Lashes & brows', 'Skin & aesthetics', 'Cosmetics'],
 }
 
 // Icon + image used per hero-carousel slide — not always the same icon as the matching
@@ -151,10 +141,8 @@ export const heroSlots = ['09:00', '10:30', '12:00', '14:00', '15:30', '17:00']
 export const heroSelectedSlotIndex = 3
 
 export function getLandingData(locale: Locale) {
-  const cats = categories[locale]
   return {
-    categories: cats.map((category, i) => ({ ...category, image: pexelsLarge(categoryImageIds[i]) })),
-    heroSlides: heroCarouselIconsAndImages.map((slide, i) => ({ ...slide, label: cats[i].label })),
+    heroSlides: heroCarouselIconsAndImages.map((slide, i) => ({ ...slide, label: heroSlideLabels[locale][i] ?? '' })),
     steps: steps[locale],
     proPoints: proPoints[locale],
     kpis: dashboardKpis[locale],

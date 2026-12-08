@@ -148,7 +148,9 @@
     "toastTitle": "Réservation confirmée",
     "categories": {
       "overline": "Catégories",
-      "title": "Ce que les gens réservent"
+      "title": "Ce que les gens réservent",
+      "businesses_one": "entreprise",
+      "businesses_other": "entreprises"
     },
     "how": {
       "title": "Trois étapes, deux minutes."
@@ -760,13 +762,62 @@
     "navSet": "Paramètres",
     "changePwd": "Changer mon mot de passe",
     "logout": "Déconnexion",
+    "categories": {
+      "newTitle": "Nouvelle catégorie",
+      "newHint": "Proposée aux entreprises à l'inscription et aux visiteurs dans la recherche.",
+      "nameFr": "Nom en français",
+      "nameEn": "Nom en anglais",
+      "icon": "Icône",
+      "add": "Ajouter la catégorie",
+      "hidden": "Masquée",
+      "hide": "Masquer",
+      "show": "Afficher",
+      "counts_one": "{{count}} entreprise ({{visible}} visible)",
+      "counts_other": "{{count}} entreprises ({{visible}} visibles)",
+      "moveUp": "Monter {{name}}",
+      "moveDown": "Descendre {{name}}",
+      "delete": "Supprimer {{name}}",
+      "inUseHint": "Des entreprises utilisent cette catégorie : masquez-la plutôt.",
+      "photo": "Photo de la carte",
+      "photoHint": "Affichée sur la page d'accueil. Sans photo, une image par défaut est utilisée.",
+      "addPhoto": "Ajouter une photo",
+      "changePhoto": "Changer la photo",
+      "removePhoto": "Retirer la photo",
+      "cropTitle": "Cadrer la photo de « {{name}} »",
+      "save": "Enregistrer",
+      "saved": {
+        "title": "Catégorie enregistrée",
+        "body": "Les changements sont visibles tout de suite."
+      },
+      "created": {
+        "title": "Catégorie ajoutée",
+        "body": "« {{name}} » est proposée aux entreprises."
+      },
+      "deleted": {
+        "title": "Catégorie supprimée",
+        "body": "« {{name}} » n'existe plus."
+      },
+      "confirmDelete": {
+        "title": "Supprimer « {{name}} » ?",
+        "body": "Elle disparaît de l'inscription, de la recherche et de la page d'accueil. Aucune entreprise ne l'utilise.",
+        "cancel": "Annuler",
+        "confirm": "Supprimer"
+      },
+      "errors": {
+        "title": "Action impossible",
+        "nameTaken": "Une catégorie porte déjà ce nom.",
+        "inUse": "Des entreprises utilisent cette catégorie : masquez-la plutôt.",
+        "lastCategory": "Il faut au moins une catégorie visible pour l'inscription des entreprises.",
+        "failed": "La modification n'a pas pu être enregistrée. Réessayez."
+      }
+    },
     "settings": {
       "title": "Paramètres",
       "save": "Enregistrer les paramètres",
       "saving": "Enregistrement…",
       "reset": "Annuler les modifications",
       "unsaved": "Modifications non enregistrées.",
-      "tabs": { "general": "Général", "team": "Équipe Admin", "messages": "Messages Contact" },
+      "tabs": { "general": "Général", "team": "Équipe Admin", "messages": "Messages Contact", "categories": "Catégories" },
       "pricing": {
         "title": "Tarifs",
         "hint": "Appliqué à la page publique et à l'espace pro",
@@ -1007,7 +1058,10 @@
         "cut_access": "a coupé l'accès de",
         "admin_create": "a créé le compte admin",
         "admin_remove": "a retiré le compte admin",
-        "admin_reinvite": "a renvoyé l'invitation de"
+        "admin_reinvite": "a renvoyé l'invitation de",
+        "category_create": "a créé la catégorie",
+        "category_update": "a modifié la catégorie",
+        "category_delete": "a supprimé la catégorie"
       },
       "suspendModal": {
         "title": "Suspendre le compte",

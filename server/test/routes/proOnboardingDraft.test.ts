@@ -15,7 +15,7 @@ function oversizedPdf(): string {
 async function insertCategory(): Promise<string> {
   const slug = `cat-${unique()}`
   await testDb().query(
-    `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Test', 'Test', 'scissors', 0, true)`,
+    `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ($1, 'Test ' || $1::text, 'Test', 'scissors', 0, true)`,
     [slug],
   )
   return slug

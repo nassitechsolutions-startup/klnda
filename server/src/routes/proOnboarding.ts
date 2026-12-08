@@ -230,7 +230,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     const uploads = await Promise.allSettled([
       kycDocumentStore.save({ businessId, kind: 'RCCM', mimeType: rccm.mimeType, bytes: rccm.bytes }),
       kycDocumentStore.save({ businessId, kind: 'NIU', mimeType: niu.mimeType, bytes: niu.bytes }),
-      logo ? imageStore.put({ kind: 'logo', businessId, contentType: logo.mimeType, bytes: logo.bytes }).then((stored) => stored.url) : null,
+      logo ? imageStore.put({ kind: 'logo', ownerId: businessId, contentType: logo.mimeType, bytes: logo.bytes }).then((stored) => stored.url) : null,
     ])
     const [rccmUpload, niuUpload, logoUpload] = uploads
     const storedDocuments = [rccmUpload, niuUpload].flatMap((upload) => (upload.status === 'fulfilled' ? [upload.value] : []))

@@ -14,6 +14,10 @@ export interface BusinessCategory {
   nameFr: string
   nameEn: string
   icon: string
+  /** The photo an admin set for the landing page's card; absent from an older API. */
+  imageUrl?: string | null
+  /** Businesses a visitor can find in it (the search's own rule); absent from an older API. */
+  businessCount?: number
 }
 
 export function getCategories() {

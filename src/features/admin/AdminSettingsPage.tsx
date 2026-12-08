@@ -15,12 +15,14 @@ import { SettingsTeamTab } from './components/SettingsTeamTab'
 import * as settingsApi from './lib/adminSettingsApi'
 import type { AdminAccount, AdminSettings, ContactMessage } from './lib/adminSettingsApi'
 import { SOCIAL_NETWORKS, type SocialNetwork } from '@/lib/settingsApi'
+import { SettingsCategoriesTab } from './components/SettingsCategoriesTab'
 
-/** The three tabs of §13.3, in the order that section lists them. */
+/** The three tabs of §13.3, in the order that section lists them, then the categories. */
 const TABS = [
   { key: 'general', icon: 'sliders-horizontal' as IconName },
   { key: 'team', icon: 'users' as IconName },
   { key: 'messages', icon: 'inbox' as IconName },
+  { key: 'categories', icon: 'layout-grid' as IconName },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -252,6 +254,8 @@ export function AdminSettingsPage() {
                 }}
               />
             )}
+
+            {tab === 'categories' && <SettingsCategoriesTab notify={showToast} />}
 
             {tab === 'messages' && (
               <SettingsMessagesTab

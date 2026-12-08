@@ -21,6 +21,7 @@ import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/pr
 import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
+import { adminCategoryRoutes } from './routes/adminCategories.js'
 import { adminAccountRoutes } from './routes/adminAccounts.js'
 import { adminRoutes } from './routes/admin.js'
 import { adminBusinessRoutes } from './routes/adminBusinesses.js'
@@ -389,6 +390,7 @@ export function buildApp({
     scope.register(adminBusinessRoutes, { prefix: '/api/admin/businesses', db, kycDocumentStore })
     scope.register(adminSubscriptionRoutes, { prefix: '/api/admin/subscriptions', db })
     scope.register(adminAccountRoutes, { prefix: '/api/admin/accounts', db })
+    scope.register(adminCategoryRoutes, { prefix: '/api/admin/categories', db, imageStore })
     // Registered only with a secret: an unconfigured deployment exposes no such route at all.
     if (scheduledTasks) scope.register(scheduledTaskRoutes, { prefix: '/internal/tasks', ...scheduledTasks })
   })

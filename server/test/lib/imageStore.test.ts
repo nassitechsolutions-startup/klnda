@@ -79,7 +79,7 @@ describe('DataUrlImageStore', () => {
   it('returns a data URL usable directly as an img src', async () => {
     const stored = await new DataUrlImageStore().put({
       kind: 'logo',
-      businessId: 'b1',
+      ownerId: 'b1',
       contentType: 'image/png',
       bytes: PNG_MAGIC,
     })
@@ -90,7 +90,7 @@ describe('DataUrlImageStore', () => {
   // Callers store whatever string comes back and never look inside it, which is what lets the
   // S3/R2 implementation replace this one without touching a route.
   it('exposes nothing but a url', async () => {
-    const stored = await new DataUrlImageStore().put({ kind: 'banner', businessId: 'b1', contentType: 'image/jpeg', bytes: JPEG_MAGIC })
+    const stored = await new DataUrlImageStore().put({ kind: 'banner', ownerId: 'b1', contentType: 'image/jpeg', bytes: JPEG_MAGIC })
 
     expect(Object.keys(stored)).toEqual(['url'])
   })
@@ -103,7 +103,7 @@ describe('ObjectImageStore', () => {
     const bucket = new MemoryObjectStore()
     const store = new ObjectImageStore(bucket, 'https://media.klnda.test/')
 
-    const stored = await store.put({ kind: 'logo', businessId: BUSINESS_ID, contentType: 'image/png', bytes: png() })
+    const stored = await store.put({ kind: 'logo', ownerId: BUSINESS_ID, contentType: 'image/png', bytes: png() })
 
     expect(stored.url).toMatch(new RegExp(`^https://media\\.klnda\\.test/businesses/${BUSINESS_ID}/logo-[0-9a-f-]{36}\\.png$`))
     const object = bucket.objects.get(stored.url.slice('https://media.klnda.test/'.length))
@@ -114,7 +114,7 @@ describe('ObjectImageStore', () => {
 
   it('refuses a type the upload checks should already have stopped', async () => {
     const store = new ObjectImageStore(new MemoryObjectStore(), 'https://media.klnda.test')
-    await expect(store.put({ kind: 'logo', businessId: BUSINESS_ID, contentType: 'image/svg+xml', bytes: png() })).rejects.toThrow(/cannot store/)
+    await expect(store.put({ kind: 'logo', ownerId: BUSINESS_ID, contentType: 'image/svg+xml', bytes: png() })).rejects.toThrow(/cannot store/)
   })
 
   // A data URL saved before object storage, or an address on someone else's host, is not this
@@ -122,7 +122,7 @@ describe('ObjectImageStore', () => {
   it('deletes only images it wrote', async () => {
     const bucket = new MemoryObjectStore()
     const store = new ObjectImageStore(bucket, 'https://media.klnda.test')
-    const stored = await store.put({ kind: 'banner', businessId: BUSINESS_ID, contentType: 'image/jpeg', bytes: jpeg() })
+    const stored = await store.put({ kind: 'banner', ownerId: BUSINESS_ID, contentType: 'image/jpeg', bytes: jpeg() })
 
     await store.remove('data:image/png;base64,iVBORw0KGgo=')
     await store.remove('https://elsewhere.test/businesses/x/logo.png')

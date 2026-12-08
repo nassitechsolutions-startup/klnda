@@ -75,6 +75,12 @@ export const Errors = {
   /** An invitation went to this admin less than a minute ago (REINVITE_COOLDOWN_SECONDS). */
   adminInviteTooSoon: () => new ApiError(429, 'ADMIN_INVITE_TOO_SOON'),
   paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
+  /** Two categories must not read the same to a visitor (migration 0025's unique index). */
+  categoryNameTaken: () => new ApiError(409, 'CATEGORY_NAME_TAKEN', { field: 'nameFr' }),
+  /** A category some business belongs to cannot be deleted, only hidden. */
+  categoryInUse: () => new ApiError(409, 'CATEGORY_IN_USE'),
+  /** The onboarding needs at least one category to offer. */
+  lastCategory: () => new ApiError(409, 'LAST_CATEGORY'),
   /**
    * The provider refused or could not be reached while starting a collection.
    *

@@ -148,7 +148,9 @@
     "toastTitle": "Booking confirmed",
     "categories": {
       "overline": "Categories",
-      "title": "What people book"
+      "title": "What people book",
+      "businesses_one": "business",
+      "businesses_other": "businesses"
     },
     "how": {
       "title": "Three steps, two minutes."
@@ -754,13 +756,62 @@
     "navSet": "Settings",
     "changePwd": "Change my password",
     "logout": "Log out",
+    "categories": {
+      "newTitle": "New category",
+      "newHint": "Offered to businesses at sign-up and to visitors in the search.",
+      "nameFr": "Name in French",
+      "nameEn": "Name in English",
+      "icon": "Icon",
+      "add": "Add the category",
+      "hidden": "Hidden",
+      "hide": "Hide",
+      "show": "Show",
+      "counts_one": "{{count}} business ({{visible}} visible)",
+      "counts_other": "{{count}} businesses ({{visible}} visible)",
+      "moveUp": "Move {{name}} up",
+      "moveDown": "Move {{name}} down",
+      "delete": "Delete {{name}}",
+      "inUseHint": "Businesses use this category: hide it instead.",
+      "photo": "Card photo",
+      "photoHint": "Shown on the home page. Without one, a default image is used.",
+      "addPhoto": "Add a photo",
+      "changePhoto": "Change the photo",
+      "removePhoto": "Remove the photo",
+      "cropTitle": "Frame the photo of \"{{name}}\"",
+      "save": "Save",
+      "saved": {
+        "title": "Category saved",
+        "body": "The changes are visible right away."
+      },
+      "created": {
+        "title": "Category added",
+        "body": "\"{{name}}\" is offered to businesses."
+      },
+      "deleted": {
+        "title": "Category deleted",
+        "body": "\"{{name}}\" no longer exists."
+      },
+      "confirmDelete": {
+        "title": "Delete \"{{name}}\"?",
+        "body": "It disappears from sign-up, search and the home page. No business uses it.",
+        "cancel": "Cancel",
+        "confirm": "Delete"
+      },
+      "errors": {
+        "title": "Not possible",
+        "nameTaken": "A category already has this name.",
+        "inUse": "Businesses use this category: hide it instead.",
+        "lastCategory": "At least one category must stay visible for business sign-up.",
+        "failed": "The change could not be saved. Try again."
+      }
+    },
     "settings": {
       "title": "Settings",
       "save": "Save settings",
       "saving": "Saving…",
       "reset": "Discard changes",
       "unsaved": "Unsaved changes.",
-      "tabs": { "general": "General", "team": "Admin team", "messages": "Contact messages" },
+      "tabs": { "general": "General", "team": "Admin team", "messages": "Contact messages", "categories": "Categories" },
       "pricing": {
         "title": "Pricing",
         "hint": "Applied to the public site and the business area",
@@ -1001,7 +1052,10 @@
         "cut_access": "cut access for",
         "admin_create": "created the admin account",
         "admin_remove": "removed the admin account",
-        "admin_reinvite": "resent the invitation to"
+        "admin_reinvite": "resent the invitation to",
+        "category_create": "created the category",
+        "category_update": "edited the category",
+        "category_delete": "deleted the category"
       },
       "suspendModal": {
         "title": "Suspend this account",
