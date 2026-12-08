@@ -28,6 +28,100 @@
     "contactSupport": "Contact support",
     "logoutFailed": "Logging out failed: check your connection, then try again."
   },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications yet.",
+    "markAllRead": "Mark all as read",
+    "open": "Notifications",
+    "unreadCount": "{{count}} unread",
+    "loadError": "Notifications could not be loaded.",
+    "kinds": {
+      "appt_requested_business": {
+        "title": "New request from {{clientName}}",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_requested_client": {
+        "title": "Request sent to {{businessName}}",
+        "body": "{{serviceName}} · {{slot}}. You will be told as soon as they answer."
+      },
+      "appt_confirmed_client": {
+        "title": "{{businessName}} confirmed your appointment",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_proposed_client": {
+        "title": "{{businessName}} suggests another time",
+        "body": "{{serviceName}} · {{proposedSlot}}. Accept or decline in My appointments."
+      },
+      "appt_declined_client": {
+        "title": "{{businessName}} could not accept your request",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_cancelled_business": {
+        "title": "{{clientName}} cancelled their appointment",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_reschedule_requested": {
+        "title": "{{clientName}} asks for another time",
+        "body": "{{serviceName}} · booked {{currentSlot}}"
+      },
+      "appt_cancelled_client": {
+        "title": "{{businessName}} cancelled your appointment",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "kyc_submitted": {
+        "title": "File sent",
+        "body": "Your file is being reviewed. Answer within 48 working hours."
+      },
+      "kyc_approved": {
+        "title": "Business verified",
+        "body": "Your page is visible and takes bookings. Your free trial starts."
+      },
+      "kyc_rejected": {
+        "title": "File not approved",
+        "body": "Reason: {{reason}}. Fix it and send your file again."
+      },
+      "biz_suspended": {
+        "title": "Business suspended",
+        "body": "Reason: {{reason}}."
+      },
+      "biz_banned": {
+        "title": "Business removed from the platform",
+        "body": "Contact support to learn more."
+      },
+      "gcal_sync_error": {
+        "title": "Google Calendar disconnected",
+        "body": "Reconnect your calendar from your profile."
+      },
+      "sub_trial_ending": {
+        "title": "Your trial ends soon",
+        "body": "Choose a plan to keep your page visible."
+      },
+      "sub_payment_failed": {
+        "title": "Payment failed",
+        "body": "Your subscription payment did not go through. Try again from My subscription."
+      },
+      "sub_past_due_reminder": {
+        "title": "Subscription unpaid",
+        "body": "Pay your subscription to avoid the cut-off."
+      },
+      "sub_access_cut": {
+        "title": "Bookings paused",
+        "body": "Your page no longer takes bookings. Pay your subscription to reopen it."
+      },
+      "sub_receipt": {
+        "title": "Payment received",
+        "body": "Thank you! Your receipt is in My subscription."
+      },
+      "admin_kyc_submitted": {
+        "title": "New file to review",
+        "body": "{{businessName}} ({{publicRef}}) awaits verification."
+      },
+      "unknown": {
+        "title": "New notification",
+        "body": ""
+      }
+    }
+  },
   "imageCrop": {
     "help": "Drag the picture and zoom to frame it.",
     "zoom": "Zoom",

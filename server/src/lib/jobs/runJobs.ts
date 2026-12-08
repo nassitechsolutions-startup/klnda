@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db.js'
+import { IN_APP_RETENTION_DAYS } from '../notifications/inApp.js'
 import type { KycDocumentStore } from '../kycDocuments.js'
 import { cancelForAppointment, enqueue } from '../notifications/queue.js'
 import {
@@ -316,6 +317,13 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
   return { name: 'cutUnpaidSubscriptions', processed }
 }
 
+/** The bell keeps three months: past that, a notification is history nobody reads (ASVS V14). */
+export async function purgeOldInAppNotifications(db: Queryable, now = new Date()): Promise<JobResult> {
+  const cutoff = new Date(now.getTime() - IN_APP_RETENTION_DAYS * 86_400_000)
+  const result = await db.query('DELETE FROM in_app_notifications WHERE created_at < $1', [cutoff.toISOString()])
+  return { name: 'purgeOldInAppNotifications', processed: result.rowCount ?? 0 }
+}
+
 /**
  * Deletes onboarding drafts untouched for ONBOARDING_DRAFT_TTL_DAYS.
  *
@@ -553,6 +561,7 @@ export async function runScheduledJobs(db: Queryable, kycDocumentStore: KycDocum
     await expireCancelledSubscriptions(db, now),
     await liftExpiredSuspensions(db, now),
     await purgeStaleOnboardingDrafts(db, now),
+    await purgeOldInAppNotifications(db, now),
     // Expired documents before orphans: the first deletes rows and their files together, so the
     // sweep then only sees what genuinely has no row.
     await purgeExpiredKycDocuments(db, kycDocumentStore, now),

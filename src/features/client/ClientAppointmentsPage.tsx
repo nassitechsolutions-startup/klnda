@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { NotificationBell } from '@/components/NotificationBell'
 import { Logo } from '@/components/Logo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Avatar } from '@/components/ui/avatar'
@@ -146,10 +147,11 @@ export function ClientAppointmentsPage() {
         <div className="mx-auto flex h-16 max-w-(--container-max) items-center justify-between gap-4 px-6">
           <Logo size={24} />
           <div className="flex items-center gap-2.5">
+            <NotificationBell />
             <LanguageSwitch />
             <ThemeToggle />
             <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">
-              <Avatar name={session.user.fullName} size={30} />
+              <Avatar name={session.user.fullName} size={30} className="hidden sm:inline-flex" />
               <span className="hidden text-body-sm font-semibold text-ink-strong sm:inline">{session.user.fullName}</span>
               <button
                 type="button"

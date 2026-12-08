@@ -28,6 +28,100 @@
     "contactSupport": "Contacter le support",
     "logoutFailed": "La déconnexion n'a pas abouti : vérifiez votre connexion, puis réessayez."
   },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "Aucune notification pour le moment.",
+    "markAllRead": "Tout marquer comme lu",
+    "open": "Notifications",
+    "unreadCount": "{{count}} non lue(s)",
+    "loadError": "Les notifications n’ont pas pu être chargées.",
+    "kinds": {
+      "appt_requested_business": {
+        "title": "Nouvelle demande de {{clientName}}",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_requested_client": {
+        "title": "Demande envoyée à {{businessName}}",
+        "body": "{{serviceName}} · {{slot}}. Vous serez prévenu dès sa réponse."
+      },
+      "appt_confirmed_client": {
+        "title": "{{businessName}} a confirmé votre rendez-vous",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_proposed_client": {
+        "title": "{{businessName}} propose un autre créneau",
+        "body": "{{serviceName}} · {{proposedSlot}}. Acceptez ou refusez dans Mes rendez-vous."
+      },
+      "appt_declined_client": {
+        "title": "{{businessName}} n’a pas pu accepter votre demande",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_cancelled_business": {
+        "title": "{{clientName}} a annulé son rendez-vous",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "appt_reschedule_requested": {
+        "title": "{{clientName}} demande un autre créneau",
+        "body": "{{serviceName}} · prévu {{currentSlot}}"
+      },
+      "appt_cancelled_client": {
+        "title": "{{businessName}} a annulé votre rendez-vous",
+        "body": "{{serviceName}} · {{slot}}"
+      },
+      "kyc_submitted": {
+        "title": "Dossier envoyé",
+        "body": "Votre dossier est en cours d’examen. Réponse sous 48 heures ouvrées."
+      },
+      "kyc_approved": {
+        "title": "Entreprise vérifiée",
+        "body": "Votre fiche est visible et accepte les réservations. Votre essai gratuit commence."
+      },
+      "kyc_rejected": {
+        "title": "Dossier non validé",
+        "body": "Motif : {{reason}}. Corrigez puis renvoyez votre dossier."
+      },
+      "biz_suspended": {
+        "title": "Entreprise suspendue",
+        "body": "Motif : {{reason}}."
+      },
+      "biz_banned": {
+        "title": "Entreprise retirée de la plateforme",
+        "body": "Contactez le support pour en savoir plus."
+      },
+      "gcal_sync_error": {
+        "title": "Google Agenda déconnecté",
+        "body": "Reconnectez votre agenda depuis votre profil."
+      },
+      "sub_trial_ending": {
+        "title": "Votre essai se termine bientôt",
+        "body": "Choisissez une formule pour garder votre fiche visible."
+      },
+      "sub_payment_failed": {
+        "title": "Paiement non abouti",
+        "body": "Le paiement de votre abonnement n’a pas abouti. Réessayez depuis Mon abonnement."
+      },
+      "sub_past_due_reminder": {
+        "title": "Abonnement impayé",
+        "body": "Réglez votre abonnement pour éviter la coupure."
+      },
+      "sub_access_cut": {
+        "title": "Réservations suspendues",
+        "body": "Votre fiche n’accepte plus de réservations. Réglez votre abonnement pour la réactiver."
+      },
+      "sub_receipt": {
+        "title": "Paiement reçu",
+        "body": "Merci ! Votre reçu est disponible dans Mon abonnement."
+      },
+      "admin_kyc_submitted": {
+        "title": "Nouveau dossier à vérifier",
+        "body": "{{businessName}} ({{publicRef}}) attend la vérification."
+      },
+      "unknown": {
+        "title": "Nouvelle notification",
+        "body": ""
+      }
+    }
+  },
   "imageCrop": {
     "help": "Déplacez l'image avec le doigt et zoomez pour la cadrer.",
     "zoom": "Zoom",

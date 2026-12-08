@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyReques
 import type { Queryable } from '../db.js'
 import { bookingQrDataUrl, bookingQrModules, bookingUrl, whatsappShareText, type Locale } from '../lib/bookingLink.js'
 import { Errors } from '../lib/errors.js'
-import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
+import { notifyAdminsOfSubmission, notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requirePro } from '../lib/proAuth.js'
 import { effectiveKycStatusSql } from '../lib/suspension.js'
 import { canResubmit, isBusinessFacingStatus, showsReason, statusDateFor } from '../lib/verification.js'
@@ -102,6 +102,9 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
       [business.id],
     )
     await notifyKycSubmitted(db, business.id, submission.rows[0]?.submission_no ?? 1, request.log)
+    // The acknowledgement goes out now rather than at the next queue run. A repeat view queues
+    // nothing (the key is per submission), so this is a no-op then.
+    await request.sendQueuedMessages()
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(
@@ -174,6 +177,11 @@ export async function proVerificationRoutes(fastify: FastifyInstance, opts: ProV
       `UPDATE kyc_documents SET submission_no = submission_no + 1 WHERE business_id = $1 AND superseded_at IS NULL`,
       [business.id],
     )
+    const round = await db.query<{ submission_no: number }>(
+      'SELECT max(submission_no) AS submission_no FROM kyc_documents WHERE business_id = $1 AND superseded_at IS NULL',
+      [business.id],
+    )
+    await notifyAdminsOfSubmission(db, business.id, round.rows[0]?.submission_no ?? 1, request.log)
 
     const [row, documents] = await Promise.all([
       db.query<VerificationRow>(

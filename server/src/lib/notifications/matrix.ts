@@ -26,12 +26,13 @@ export interface TemplateRoute {
   /** True when a failed WhatsApp send must produce an SMS fallback. */
   smsFallback: boolean
   /**
-   * True when the message also shows as an in-app badge.
+   * True when the event also shows in the person's space, under the bell (lib/notifications/
+   * inApp.ts), beside the WhatsApp and e-mail messages. Not a channel of the queue: written once
+   * per event and person when the messages are queued.
    *
-   * Recorded for completeness against §15 but never enqueued: `notif_channel` has no in-app
-   * value, and those badges are derived live from the data they count — a pending-requests badge
-   * reads the appointments table. A queued row would be a second source of truth that could
-   * disagree with it.
+   * Off for what is not news to show there: a login code, a password-reset link or an admin
+   * invitation (secrets, and for someone not yet able to sign in), and the reminders, queued days
+   * ahead for a time that has not come yet.
    */
   inApp: boolean
 }
@@ -40,7 +41,10 @@ export interface TemplateRoute {
  * §15's routing rule for anything client-facing about an appointment: WhatsApp first, automatic
  * SMS fallback.
  */
-const WHATSAPP_FIRST: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp'], smsFallback: true, inApp: false }
+const WHATSAPP_FIRST: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp'], smsFallback: true, inApp: true }
+
+/** The same, for what must not show under the bell (a code, a reminder queued ahead). */
+const WHATSAPP_FIRST_NO_INAPP: Omit<TemplateRoute, 'recipient'> = { ...WHATSAPP_FIRST, inApp: false }
 
 /** Business-facing appointment news: WhatsApp + e-mail + in-app (§15 point 6 said SMS, see above). */
 const BUSINESS_WHATSAPP_EMAIL_INAPP: Omit<TemplateRoute, 'recipient'> = {
@@ -50,10 +54,13 @@ const BUSINESS_WHATSAPP_EMAIL_INAPP: Omit<TemplateRoute, 'recipient'> = {
 }
 
 /** Account, KYC and subscription subjects stay e-mail only (§15 point 6). */
-const EMAIL_ONLY: Omit<TemplateRoute, 'recipient'> = { channels: ['email'], smsFallback: false, inApp: false }
+const EMAIL_ONLY: Omit<TemplateRoute, 'recipient'> = { channels: ['email'], smsFallback: false, inApp: true }
+
+/** E-mail that carries a secret or reaches someone who cannot sign in yet: never under the bell. */
+const EMAIL_ONLY_NO_INAPP: Omit<TemplateRoute, 'recipient'> = { ...EMAIL_ONLY, inApp: false }
 
 /** Subscription warnings that need to arrive even if an inbox is ignored: WhatsApp + e-mail. */
-const WHATSAPP_AND_EMAIL: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp', 'email'], smsFallback: true, inApp: false }
+const WHATSAPP_AND_EMAIL: Omit<TemplateRoute, 'recipient'> = { channels: ['whatsapp', 'email'], smsFallback: true, inApp: true }
 
 export const NOTIFICATION_MATRIX = {
   // --- Appointments -----------------------------------------------------------------------------
@@ -65,16 +72,18 @@ export const NOTIFICATION_MATRIX = {
   appt_cancelled_business: { recipient: 'business', ...BUSINESS_WHATSAPP_EMAIL_INAPP },
   appt_cancelled_client: { recipient: 'client', ...WHATSAPP_FIRST },
   appt_reschedule_requested: { recipient: 'business', ...BUSINESS_WHATSAPP_EMAIL_INAPP },
-  appt_reminder_24h: { recipient: 'client', ...WHATSAPP_FIRST },
-  appt_reminder_h2: { recipient: 'client', ...WHATSAPP_FIRST },
+  appt_reminder_24h: { recipient: 'client', ...WHATSAPP_FIRST_NO_INAPP },
+  appt_reminder_h2: { recipient: 'client', ...WHATSAPP_FIRST_NO_INAPP },
 
   // --- Account ----------------------------------------------------------------------------------
-  phone_otp: { recipient: 'client', ...WHATSAPP_FIRST },
-  password_reset: { recipient: 'user', ...EMAIL_ONLY },
-  admin_invite: { recipient: 'admin', ...EMAIL_ONLY },
+  phone_otp: { recipient: 'client', ...WHATSAPP_FIRST_NO_INAPP },
+  password_reset: { recipient: 'user', ...EMAIL_ONLY_NO_INAPP },
+  admin_invite: { recipient: 'admin', ...EMAIL_ONLY_NO_INAPP },
 
   // --- Business file ----------------------------------------------------------------------------
-  kyc_submitted: { recipient: 'business', ...EMAIL_ONLY },
+  // The owner sees the confirmation screen; and this is re-sent (deduplicated) each time the
+  // verification page is opened, which would bring a bell entry back after its retention.
+  kyc_submitted: { recipient: 'business', ...EMAIL_ONLY_NO_INAPP },
   kyc_approved: { recipient: 'business', ...EMAIL_ONLY },
   kyc_rejected: { recipient: 'business', ...EMAIL_ONLY },
   biz_suspended: { recipient: 'business', ...EMAIL_ONLY },

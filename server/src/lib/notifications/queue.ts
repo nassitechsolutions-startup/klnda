@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Queryable } from '../../db.js'
+import { recordInApp } from './inApp.js'
 import {
   allowedChannels,
   DEFAULT_PREFERENCES,
@@ -24,6 +25,11 @@ export interface EnqueueRequest {
   payload?: Record<string, unknown>
   /** Defaults to now; set for the J-1 and H-2 reminders of §15. */
   scheduledFor?: Date
+  /**
+   * Extra fields for the bell only, never sent to a provider: the instant and the business's zone
+   * of a slot, so the site shows it in the reader's language rather than the one stored.
+   */
+  inAppExtra?: Record<string, unknown>
 }
 
 export interface EnqueuedNotification {
@@ -65,6 +71,7 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
   const preferences = await loadPreferences(db, request.recipientUserId)
   const channels = allowedChannels(route, preferences)
 
+
   const queued: EnqueuedNotification[] = []
   for (const channel of channels) {
     const address = request.addresses[channel]
@@ -104,6 +111,16 @@ export async function enqueue(db: Queryable, request: EnqueueRequest): Promise<E
     }
   }
 
+
+  // The bell in the person's space: once per event, whatever channels the preferences leave, and
+  // only for news of now (a message scheduled ahead is not news yet). After the messages and never
+  // in their way: a failure here is logged, and the WhatsApp and e-mail stay queued.
+  const dueNow = !request.scheduledFor || request.scheduledFor.getTime() <= Date.now()
+  if (route.inApp && request.recipientUserId && dueNow) {
+    await recordInApp(db, { userId: request.recipientUserId, kind: request.templateKey, logicalKey: request.logicalKey, payload: { ...request.payload, ...request.inAppExtra } }).catch(
+      (err: unknown) => console.error(JSON.stringify({ level: 'warn', msg: 'in-app notification not recorded', kind: request.templateKey, error: err instanceof Error ? err.message : String(err) })),
+    )
+  }
   return queued
 }
 

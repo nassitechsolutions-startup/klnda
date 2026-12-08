@@ -1,4 +1,6 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { listInApp, markInAppRead } from '../lib/notifications/inApp.js'
 import type { Queryable } from '../db.js'
 import { requireSessionUser } from '../lib/sessions.js'
 
@@ -65,6 +67,9 @@ const TAB_ORDER_DESC = new Set(['past', 'cancelled'])
 // A dedicated "who am I" read the frontend can call on load to know whether a session exists —
 // every /api/me/* resource that follows (appointments, and whatever a later version adds) is
 // scoped the same way, so this is the one place that state gets resolved.
+/** Some ids (at most a page), or none to mark everything read. */
+const markReadBodySchema = z.object({ ids: z.array(z.string().uuid()).max(100).optional() }).strict()
+
 export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) {
   const { db } = opts
 
@@ -102,6 +107,23 @@ export async function meRoutes(fastify: FastifyInstance, opts: MeRoutesOptions) 
       // (lib/adminAuth.ts), so the site sends them to the change page.
       mustChangePassword: user.mustChangePassword,
     })
+  })
+
+  /**
+   * GET /api/me/notifications — the bell: the latest notifications of the signed-in person and how
+   * many are unread. POST /api/me/notifications/read — marks the given ones (or all) read. Both
+   * scoped to the session's user in the query: an id of someone else's notification changes nothing.
+   */
+  fastify.get('/notifications', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    reply.send(await listInApp(db, user.id))
+  })
+
+  fastify.post('/notifications/read', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await requireSessionUser(db, request)
+    const body = markReadBodySchema.parse(request.body ?? {})
+    const marked = await markInAppRead(db, user.id, body.ids)
+    reply.send({ marked })
   })
 
   fastify.get('/appointments', async (request: FastifyRequest<{ Querystring: { tab?: string } }>, reply: FastifyReply) => {

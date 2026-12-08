@@ -7,7 +7,7 @@ import { normalizeCmPhone } from '../lib/cmPhone.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { ownerHasBusiness } from '../lib/businesses.js'
 import { Errors } from '../lib/errors.js'
-import { notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
+import { notifyAdminsOfSubmission, notifyKycSubmitted } from '../lib/notifications/businessNotices.js'
 import { requireSessionUser } from '../lib/sessions.js'
 import { onboardingDraftBodySchema, onboardingSubmitBodySchema, validateEmailField } from '../lib/validation.js'
 import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles.js'
@@ -314,6 +314,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     // somewhere the owner can find it again after closing the confirmation screen. First
     // submission, hence submission_no 1.
     await notifyKycSubmitted(db, businessId, 1, request.log)
+    await notifyAdminsOfSubmission(db, businessId, 1, request.log)
 
     // What this action queued goes out now, before the answer (worker.ts deliverNow).
 
