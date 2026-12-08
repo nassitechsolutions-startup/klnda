@@ -53,7 +53,7 @@ export interface GoogleCalendarConfig {
   tokenKeys: string
   /**
    * Public HTTPS address of POST /api/webhooks/google-calendar. Optional: without it, busy times are
-   * imported by the scheduled pass alone (every 15 minutes) instead of also on Google's push.
+   * imported by the scheduled pass alone (every 30 minutes) instead of also on Google's push.
    */
   webhookUrl?: string
 }

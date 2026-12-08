@@ -323,7 +323,7 @@ export class CalendarSync {
     )
   }
 
-  /** The scheduled pass (every 15 minutes, §8.5): import, and keep the channel alive, per business. */
+  /** The scheduled pass (every 30 minutes; §8.5 says 15, see lib/scheduled/cadence.ts): import, and keep the channel alive, per business. */
   async syncAll(): Promise<{ synced: number; failed: number }> {
     const ids = await this.deps.db.query<{ business_id: string }>(
       `SELECT business_id FROM calendar_integrations WHERE provider = 'google' AND status = 'on' AND calendar_id IS NOT NULL`,

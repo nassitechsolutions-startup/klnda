@@ -3,22 +3,22 @@ import { tasksDueAt } from '../../src/lib/scheduled/cadence.js'
 import { TASK_NAMES } from '../../src/lib/scheduled/tasks.js'
 
 describe('tasksDueAt', () => {
-  // Every quarter hour: the database sleeps between runs (cadence.ts).
+  // Every half hour: the database sleeps between runs (cadence.ts).
   it('drains the notification queue on every run', () => {
-    for (let minute = 5; minute < 60; minute += 15) {
+    for (let minute = 5; minute < 60; minute += 30) {
       expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))).toContain('notifications')
     }
   })
 
-  it('runs every task at five past each quarter, and only the queue at any other minute', () => {
-    for (const minute of [5, 20, 35, 50]) expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute))).sort()).toEqual([...TASK_NAMES].sort())
-    for (const minute of [0, 15, 21]) expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))).toEqual(['notifications'])
+  it('runs every task at five past each half hour, and only the queue at any other minute', () => {
+    for (const minute of [5, 35]) expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute))).sort()).toEqual([...TASK_NAMES].sort())
+    for (const minute of [0, 15, 20, 50, 21]) expect(tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))).toEqual(['notifications'])
   })
 
   // A counter is not a deadline: every task must come round at least once an hour.
   it('starts every task at least once an hour', () => {
     const seen = new Set<string>()
-    for (let minute = 5; minute < 60; minute += 15) for (const task of tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))) seen.add(task)
+    for (let minute = 5; minute < 60; minute += 30) for (const task of tasksDueAt(new Date(Date.UTC(2026, 11, 2, 10, minute)))) seen.add(task)
     expect([...seen].sort()).toEqual([...TASK_NAMES].sort())
   })
 })
