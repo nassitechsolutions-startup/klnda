@@ -522,6 +522,10 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
     // it. Queued after the status is written, and never allowed to fail the confirmation itself.
     await notifyAppointmentConfirmed(db, appointment.id, request.log)
 
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
+
     reply.send({ id: appointment.id, status: 'CONFIRME' })
   })
 
@@ -550,6 +554,10 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
       // §15/§7.4: the reason the business typed travels with the refusal. A silent decline is
       // exactly what that section exists to prevent.
       await notifyAppointmentDeclined(db, appointment.id, request.log)
+
+      // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+      await request.sendQueuedMessages()
 
       reply.send({ id: appointment.id, status: 'REFUSE' })
     },
@@ -607,6 +615,10 @@ export async function proRoutes(fastify: FastifyInstance, opts: ProRoutesOptions
       )
       // §15: the client is asked to accept the new slot, so the notice quotes it.
       await notifyAppointmentProposed(db, appointment.id, request.log)
+
+      // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+      await request.sendQueuedMessages()
 
       reply.send({ id: appointment.id, status: 'MODIFIE', startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })
     },

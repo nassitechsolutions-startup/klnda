@@ -198,6 +198,8 @@ export async function adminSubscriptionRoutes(fastify: FastifyInstance, opts: Ad
 
     // `queued: 0` means today's reminder already exists, which the admin screen can report as
     // "already sent" rather than as a failure.
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+    await request.sendQueuedMessages()
     reply.send({ id: sub.id, queued: queued.length })
   })
 
