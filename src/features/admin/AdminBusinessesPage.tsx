@@ -153,6 +153,20 @@ export function AdminBusinessesPage() {
   const [detailError, setDetailError] = useState(false)
 
   const [viewerDoc, setViewerDoc] = useState<AdminBusinessDocument | null>(null)
+
+  // The document links are signed for five minutes (server lib/kycDocuments.ts): a file opened a
+  // while after the page loaded would answer "expired". Each opening asks for fresh links first,
+  // and falls back to the one on screen if that request fails.
+  async function openDocument(doc: AdminBusinessDocument) {
+    const id = detail?.id
+    if (!id) return setViewerDoc(doc)
+    try {
+      const fresh = await adminBusinessesApi.getBusinessDetail(id)
+      setViewerDoc(fresh.documents.find((d) => d.kind === doc.kind) ?? doc)
+    } catch {
+      setViewerDoc(doc)
+    }
+  }
   const [modalKind, setModalKind] = useState<MotifModalKind | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
@@ -365,9 +379,9 @@ export function AdminBusinessesPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setViewerDoc(doc)}
+                        onClick={() => void openDocument(doc)}
                         aria-label={t('admin.businesses.documents.view')}
-                        className="grid size-8.5 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted hover:border-rose-500 hover:text-rose-500"
+                        className="grid size-10 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted hover:border-rose-500 hover:text-rose-500"
                       >
                         <Icon name="eye" size={16} />
                       </button>

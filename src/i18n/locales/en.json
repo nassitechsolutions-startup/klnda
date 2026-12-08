@@ -787,6 +787,8 @@
       "actions": { "validate": "Approve", "reject": "Reject", "suspend": "Suspend" },
       "viewer": {
         "hint": "Check that the name, number and date match the business record before deciding.",
+        "openDocument": "Open the document",
+        "pdfOnPhone": "PDFs do not show inside the page on a phone. Open the document: it shows in your phone’s reader.",
         "close": "Close",
         "zoomIn": "Zoom +",
         "zoomOut": "Zoom −"

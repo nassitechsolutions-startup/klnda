@@ -186,11 +186,62 @@ describe('AdminBusinessesPage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Voir le document' })[0]!)
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByTitle('RCCM')).toHaveAttribute('src', 'data:application/pdf;base64,cmNjbQ==')
+    expect(within(dialog).getByRole('link', { name: 'Ouvrir le document' })).toHaveAttribute('href', 'data:application/pdf;base64,cmNjbQ==')
     expect(within(dialog).getByText('100%')).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('button', { name: 'Zoom +' }))
     expect(within(dialog).getByText('120%')).toBeInTheDocument()
+  })
+
+  // Reported: on a phone the admin got an error for every document. Phones cannot show a PDF
+  // inside a page; it opens in a new tab instead, in the phone's own reader.
+  it('on a phone, offers to open a PDF instead of showing it in the page', async () => {
+    const user = userEvent.setup()
+    renderPage('/admin/entreprises/b1', { '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')) })
+
+    await screen.findByText('Chantal Mballa')
+    await user.click(screen.getAllByRole('button', { name: 'Voir le document' })[0]!)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByTitle('RCCM')).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/ne s’affichent pas dans la page sur un téléphone/)).toBeInTheDocument()
+    const open = within(dialog).getByRole('link', { name: 'Ouvrir le document' })
+    expect(open).toHaveAttribute('target', '_blank')
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('on a computer, shows the PDF in the page', async () => {
+    const user = userEvent.setup()
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({ ...original(query), matches: query.includes('min-width: 1024px') })) as typeof window.matchMedia
+    try {
+      renderPage('/admin/entreprises/b1', { '/api/admin/businesses/b1': () => jsonResponse(200, detailFor('ATTENTE')) })
+      await screen.findByText('Chantal Mballa')
+      await user.click(screen.getAllByRole('button', { name: 'Voir le document' })[0]!)
+
+      expect(within(await screen.findByRole('dialog')).getByTitle('RCCM')).toHaveAttribute('src', 'data:application/pdf;base64,cmNjbQ==')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
+  // The links are signed for five minutes: a document opened later must not be an expired link.
+  it('asks for a fresh link each time a document is opened', async () => {
+    const user = userEvent.setup()
+    let calls = 0
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () => {
+        calls += 1
+        const detail = detailFor('ATTENTE')
+        return jsonResponse(200, { ...detail, documents: detail.documents.map((d) => ({ ...d, fileUrl: `${d.fileUrl}#fresh-${calls}` })) })
+      },
+    })
+
+    await screen.findByText('Chantal Mballa')
+    await user.click(screen.getAllByRole('button', { name: 'Voir le document' })[0]!)
+
+    const open = within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ouvrir le document' })
+    expect(open.getAttribute('href')).toMatch(/#fresh-[2-9]$/)
   })
 
   it('validates a pending business and disables re-validation (spec §9.4/§10.2)', async () => {

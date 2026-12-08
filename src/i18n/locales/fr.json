@@ -793,6 +793,8 @@
       "actions": { "validate": "Valider", "reject": "Rejeter", "suspend": "Suspendre" },
       "viewer": {
         "hint": "Vérifiez que le nom, le numéro et la date correspondent à la fiche entreprise avant de décider.",
+        "openDocument": "Ouvrir le document",
+        "pdfOnPhone": "Les PDF ne s’affichent pas dans la page sur un téléphone. Ouvrez le document : il s’affiche dans le lecteur de votre téléphone.",
         "close": "Fermer",
         "zoomIn": "Zoom +",
         "zoomOut": "Zoom −"
