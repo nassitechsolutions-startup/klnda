@@ -66,7 +66,9 @@ export function SearchHeader({
             <input
               value={city}
               onChange={(e) => onCityChange(e.target.value)}
-              placeholder={t('search.wherePlaceholder')}
+              // Empty means the whole country, and says so.
+              placeholder={t('search.whereAll')}
+              aria-label={t('search.whereLabel')}
               className="min-w-0 flex-1 border-none bg-transparent py-3 text-body outline-none sm:py-3.5"
             />
           </span>

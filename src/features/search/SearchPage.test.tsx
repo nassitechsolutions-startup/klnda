@@ -179,10 +179,40 @@ describe('SearchPage', () => {
     expect(searchQueries.length - before).toBeLessThan(4)
   })
 
+  // Decision of 2026-12-08: the search covers the whole country unless the visitor names a city.
+  it('searches the whole of Cameroon by default', async () => {
+    stubApi(() => onePage([aBusiness()]))
+    renderSearchPage()
+
+    expect(await screen.findByText('Salon Éclat')).toBeInTheDocument()
+    expect(lastQuery().has('city')).toBe(false)
+    expect(screen.getByLabelText('Ville ou quartier')).toHaveValue('')
+    expect(screen.getByPlaceholderText('Tout le Cameroun')).toBeInTheDocument()
+  })
+
+  it('offers no widening when the search already covers the whole country', async () => {
+    stubApi(() => onePage([]))
+    renderSearchPage()
+
+    expect(await screen.findByText('Aucune entreprise ne correspond.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Élargir à tout le Cameroun' })).not.toBeInTheDocument()
+  })
+
+  it('filters on a city the visitor names', async () => {
+    const user = userEvent.setup()
+    stubApi(() => onePage([aBusiness()]))
+    renderSearchPage()
+    await screen.findByText('Salon Éclat')
+
+    await user.type(screen.getByLabelText('Ville ou quartier'), 'Yaoundé')
+
+    await waitFor(() => expect(lastQuery().get('city')).toBe('Yaoundé'))
+  })
+
   it('shows the empty state when the API returns nothing, and widening drops the city', async () => {
     const user = userEvent.setup()
     stubApi((info) => (info.search.includes('city=') ? onePage([]) : onePage([aBusiness()])))
-    renderSearchPage()
+    renderSearchPage('/recherche?city=Douala')
 
     expect(await screen.findByText('Aucune entreprise ne correspond.')).toBeInTheDocument()
 

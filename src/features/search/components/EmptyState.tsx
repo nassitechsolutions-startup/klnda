@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 
-export function EmptyState({ onClearFilters, onWiden }: { onClearFilters: () => void; onWiden: () => void }) {
+/** `onWiden` absent: the search already covers the whole country, so there is nothing to widen. */
+export function EmptyState({ onClearFilters, onWiden }: { onClearFilters: () => void; onWiden?: () => void }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col items-center gap-3.5 rounded-2xl border border-dashed border-border bg-surface-card px-7 py-12 text-center">
@@ -15,7 +16,7 @@ export function EmptyState({ onClearFilters, onWiden }: { onClearFilters: () => 
         <Button variant="outline" onClick={onClearFilters}>
           {t('search.empty.clearFilters')}
         </Button>
-        <Button onClick={onWiden}>{t('search.empty.widen')}</Button>
+        {onWiden && <Button onClick={onWiden}>{t('search.empty.widen')}</Button>}
       </div>
     </div>
   )

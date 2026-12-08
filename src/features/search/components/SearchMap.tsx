@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/utils'
 import { type SearchBusiness } from '../data'
-import { projectToMap } from '../lib/geo'
+import { boundsFor, projectToMap } from '../lib/geo'
 
 const ZOOM_SCALES = [1, 1.28, 1.6]
 
@@ -36,6 +36,9 @@ export function SearchMap({
 }) {
   const { t } = useTranslation()
   const scale = ZOOM_SCALES[zoomLevel]
+
+  // Framed on the results, wherever they are in the country (lib/geo.ts).
+  const bounds = boundsFor(businesses)
 
   return (
     <div
@@ -76,7 +79,7 @@ export function SearchMap({
         >
           {businesses.map((business) => {
             if (business.lat === null || business.lng === null) return null
-            const { xPercent, yPercent } = projectToMap(business.lat, business.lng)
+            const { xPercent, yPercent } = projectToMap(business.lat, business.lng, bounds)
             const active = hoveredId === business.id
             return (
               <div
