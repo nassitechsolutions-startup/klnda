@@ -4,13 +4,17 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { requireApiUrlForProduction } from './build/apiUrl.js'
+import { appVersionPlugin, buildId } from './build/appVersion.js'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   // A production build must know where the API is (build/apiUrl.ts).
   requireApiUrlForProduction(mode, process.env.VITE_API_URL ?? loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL)
+  // Which build this is: written into the code and into /version.json (build/appVersion.ts).
+  const build = buildId(process.env)
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appVersionPlugin(build)],
+    define: { 'import.meta.env.VITE_APP_BUILD': JSON.stringify(mode === 'production' ? build : 'dev') },
     build: {
       // Fonts are never inlined as data: URLs, whatever their size. The site's CSP (public/_headers)
       // allows fonts from 'self' only, and an inlined font is refused: the default 4 KB limit inlined

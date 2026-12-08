@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
 import { cn } from '@/lib/utils'
@@ -55,6 +56,20 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
   const [submitting, setSubmitting] = useState(false)
   /** The id of the admin whose invitation is being resent, if any. */
   const [reinviting, setReinviting] = useState<string | null>(null)
+  // Removing an admin ends their access at once: one click on a small bin must not be enough.
+  const [toRemove, setToRemove] = useState<AdminAccount | null>(null)
+  const [removing, setRemoving] = useState(false)
+
+  async function confirmRemove() {
+    if (!toRemove) return
+    setRemoving(true)
+    try {
+      await onRemove(toRemove)
+    } finally {
+      setRemoving(false)
+      setToRemove(null)
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -140,7 +155,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
               {admin.role !== 'superadmin' && (
                 <button
                   type="button"
-                  onClick={() => void onRemove(admin)}
+                  onClick={() => setToRemove(admin)}
                   aria-label={t('admin.settings.team.remove', { name: admin.fullName })}
                   className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-status-danger-fg hover:text-status-danger-fg"
                 >
@@ -236,6 +251,20 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
           </Button>
         </form>
       </section>
+      <Dialog open={toRemove !== null} onOpenChange={(open) => !open && !removing && setToRemove(null)}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>{t('admin.settings.team.confirmRemove.title', { name: toRemove?.fullName ?? '' })}</DialogTitle>
+          <DialogDescription>{t('admin.settings.team.confirmRemove.body', { email: toRemove?.email ?? '' })}</DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="outline" disabled={removing} onClick={() => setToRemove(null)}>
+              {t('admin.settings.team.confirmRemove.cancel')}
+            </Button>
+            <Button disabled={removing} onClick={() => void confirmRemove()}>
+              {t('admin.settings.team.confirmRemove.confirm')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
