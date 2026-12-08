@@ -132,6 +132,7 @@
     "bannerTitle": "Cadrer la bannière"
   },
   "landing": {
+    "demoExample": "aperçu (exemple)",
     "carousel": { "previous": "Précédent", "next": "Suivant", "slides": "Photos" },
     "badge": "Disponibilités en temps réel",
     "h1a": "Le RDV",
