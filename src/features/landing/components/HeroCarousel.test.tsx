@@ -39,16 +39,6 @@ describe('HeroCarousel', () => {
     expect(shownSlide()).toBe('1 / 3: Coiffure')
   })
 
-  it('jumps to the photo of the dot that was pressed', async () => {
-    await i18n.changeLanguage('fr')
-    const user = userEvent.setup()
-    render(<HeroCarousel slides={SLIDES} />)
-
-    await user.click(screen.getByRole('button', { name: 'Afficher la photo 2' }))
-    expect(shownSlide()).toBe('2 / 3: Onglerie')
-    expect(screen.getByRole('button', { name: 'Afficher la photo 2' })).toHaveAttribute('aria-current', 'true')
-  })
-
   it('follows a finger swipe, and ignores a vertical drag', async () => {
     await i18n.changeLanguage('fr')
     render(<HeroCarousel slides={SLIDES} />)
@@ -91,11 +81,39 @@ describe('HeroCarousel', () => {
     render(<HeroCarousel slides={SLIDES} />)
 
     act(() => vi.advanceTimersByTime(HERO_SLIDE_MS - 500))
-    fireEvent.click(screen.getByRole('button', { name: 'Afficher la photo 3' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Précédent' }))
     act(() => vi.advanceTimersByTime(1000))
     expect(shownSlide()).toBe('3 / 3: Spa')
     act(() => vi.advanceTimersByTime(HERO_SLIDE_MS))
     expect(shownSlide()).toBe('1 / 3: Coiffure')
+  })
+
+  // A phone fires an emulated mouseenter on tap and never the leave: that used to stop the photos
+  // for good after the first touch.
+  it('keeps advancing after a finger touched it', async () => {
+    await i18n.changeLanguage('fr')
+    vi.useFakeTimers()
+    render(<HeroCarousel slides={SLIDES} />)
+    const carousel = screen.getByRole('region', { name: 'Photos' })
+
+    fireEvent.pointerEnter(carousel, { pointerType: 'touch' })
+    fireEvent.mouseEnter(carousel)
+    act(() => vi.advanceTimersByTime(HERO_SLIDE_MS))
+    expect(shownSlide()).toBe('2 / 3: Onglerie')
+  })
+
+  it('pauses while a mouse is over it', async () => {
+    await i18n.changeLanguage('fr')
+    vi.useFakeTimers()
+    render(<HeroCarousel slides={SLIDES} />)
+    const carousel = screen.getByRole('region', { name: 'Photos' })
+
+    fireEvent.pointerEnter(carousel, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HERO_SLIDE_MS * 2))
+    expect(shownSlide()).toBe('1 / 3: Coiffure')
+    fireEvent.pointerLeave(carousel, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HERO_SLIDE_MS))
+    expect(shownSlide()).toBe('2 / 3: Onglerie')
   })
 
   it('shows no controls for a single photo', async () => {

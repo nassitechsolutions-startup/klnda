@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { slideIndex, SWIPE_THRESHOLD_PX, swipeDirection, wrapMarqueePosition } from './carousel'
+import { MARQUEE_RESUME_DELAY_MS, slideIndex, SWIPE_THRESHOLD_PX, swipeDirection, wrapMarqueePosition } from './carousel'
+
+// Asked for on 2026-12-08: once the finger is lifted, the strips drift on within a second.
+it('resumes the strips within a second of letting go', () => {
+  expect(MARQUEE_RESUME_DELAY_MS).toBeLessThan(1000)
+})
 
 describe('wrapMarqueePosition', () => {
   it('keeps a position inside the first copy unchanged', () => {

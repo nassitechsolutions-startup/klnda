@@ -1,8 +1,12 @@
 // Pure helpers behind the landing page's moving strips (components/Marquee.tsx) and hero photos
 // (features/landing/components/HeroCarousel.tsx), kept apart so they are tested without a DOM.
 
-/** How long a strip stays still after a visitor moves it, before it drifts on again. */
-export const MARQUEE_RESUME_DELAY_MS = 2500
+/**
+ * How long a strip stays still after a visitor lets go of it, before it drifts on again. Under a
+ * second, asked for on 2026-12-08: long enough not to snatch a card from under a finger
+ * that is about to touch again, short enough that the strip is plainly alive.
+ */
+export const MARQUEE_RESUME_DELAY_MS = 800
 
 /** Time each hero photo stays before the next, and the slower pace asked for by reduced motion. */
 export const HERO_SLIDE_MS = 4000
