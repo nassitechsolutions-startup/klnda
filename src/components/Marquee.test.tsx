@@ -16,9 +16,66 @@ function renderStrip() {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
+/** A ResizeObserver that reports at once, so the strip measures itself as a browser would. */
+function stubResizeObserver() {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      callback: () => void
+      constructor(callback: () => void) {
+        this.callback = callback
+      }
+      observe() {
+        this.callback()
+      }
+      disconnect() {}
+    },
+  )
+}
+
+/** Lays the strip out at the given widths, as jsdom does not; returns the undo. */
+function sized(widths: { track: number; viewport: number }) {
+  const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+  const clientWidth = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => widths.track })
+  Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => widths.viewport })
+  return () => {
+    if (offsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidth)
+    if (clientWidth) Object.defineProperty(Element.prototype, 'clientWidth', clientWidth)
+  }
+}
+
 describe('Marquee', () => {
+  // Seen on the landing page with a single business: the loop's copy sat next to the original.
+  it('shows items that fit the width once, still, without arrows', async () => {
+    await i18n.changeLanguage('fr')
+    stubResizeObserver()
+    const restore = sized({ track: 400, viewport: 1200 })
+    try {
+      renderStrip()
+      expect(document.querySelectorAll('a[href="/a"]')).toHaveLength(1)
+      expect(screen.queryByRole('button', { name: 'Suivant' })).not.toBeInTheDocument()
+    } finally {
+      restore()
+    }
+  })
+
+  it('loops items wider than the strip, with arrows', async () => {
+    await i18n.changeLanguage('fr')
+    stubResizeObserver()
+    const restore = sized({ track: 2000, viewport: 1200 })
+    try {
+      renderStrip()
+      expect(document.querySelectorAll('a[href="/a"]')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: 'Suivant' })).toBeInTheDocument()
+    } finally {
+      restore()
+    }
+  })
+
   // What a phone does: hold the strip, swipe, lift the finger. It must drift on within a second.
   it('stays still under a finger and drifts on within a second of letting go', async () => {
     await i18n.changeLanguage('fr')
