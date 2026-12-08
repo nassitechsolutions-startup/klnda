@@ -9,6 +9,7 @@ import { ABSENT_USER_PASSWORD_HASH, hashPassword, temporaryPasswordUsable, verif
 import { MessagingError, type Locale } from '../lib/providers/types.js'
 import { isUniqueViolation } from '../lib/pgErrors.js'
 import { createSession, requireSessionUser as requireSessionUserShared, revokeAllSessionsForUser, revokeSession, type SessionUser } from '../lib/sessions.js'
+import { answerAfterFloor } from '../lib/equalTiming.js'
 import { generateToken, sameDigest, sha256Hex } from '../lib/tokens.js'
 import {
   changePasswordBodySchema,
@@ -38,14 +39,23 @@ const OTP_MAX_ATTEMPTS = 5
 // OTP cooldown above rather than inventing an unrelated figure.
 const RESET_TOKEN_TTL_MINUTES = 30
 const RESET_RESEND_LOCK_SECONDS = 60
+/**
+ * How long POST /forgot-password always takes, account or not (ASVS V6, equal timing). Above the
+ * time the e-mail usually takes to send (the immediate sending stops starting messages after 3 s,
+ * worker.ts IMMEDIATE_DELIVERY), so the known-address path ends inside it.
+ */
+export const RESET_ANSWER_MS = 3000
 
 interface AuthRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   otpProvider: OtpProvider
+  /** RESET_ANSWER_MS; shorter only in tests, which would otherwise wait it out on every call. */
+  resetAnswerMs?: number
 }
 
 export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptions) {
   const { db, otpProvider } = opts
+  const resetAnswerMs = opts.resetAnswerMs ?? RESET_ANSWER_MS
 
   function requestMeta(request: FastifyRequest) {
     return { userAgent: request.headers['user-agent'], ip: request.ip }
@@ -281,6 +291,7 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
   })
 
   fastify.post('/forgot-password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const startedAt = Date.now()
     const body = forgotPasswordBodySchema.parse(request.body)
     const email = body.email.trim()
 
@@ -319,13 +330,15 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           [user.id, sha256Hex(token), request.ip],
         )
         const resetUrl = `${env.appUrl}/mot-de-passe-oublie?token=${token}`
-        // Queued, not sent here. Sending in the request made the known-address path slower than
-        // the unknown one, and a provider failure (a 402 from an unfunded account, seen in
-        // production) a 500 where an unknown address got a 200: two ways to tell which addresses
-        // have an account. Sending after the response instead fixed that but was lost on Cloud Run,
-        // which takes the CPU away once the response is sent. The queue row is written before the
-        // response like everything else here, the scheduler sends it within fifteen minutes, and a
-        // failure stays in the queue's log against the row, never the address.
+        // Queued, then sent before the answer (below), inside a fixed answer time. Sending it
+        // directly once made the known-address path slower than the unknown one, and a provider
+        // failure (a 402 from an unfunded account, seen in production) a 500 where an unknown
+        // address got a 200: two ways to tell which addresses have an account. Sending after the
+        // response was lost on Cloud Run, which takes the CPU away once the response is sent; and
+        // leaving it to the scheduler (every thirty minutes) could deliver a link valid thirty
+        // minutes already expired. Now: the queue row is written first, the immediate sending never
+        // fails the request (a failure stays queued, logged against the row, never the address),
+        // and every answer takes RESET_ANSWER_MS whatever happened.
         //
         // The reset link is a credential: the queue clears this template's payload once the message
         // is sent or has failed (SENSITIVE_PAYLOAD_TEMPLATES).
@@ -340,6 +353,11 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
         devResetUrl = resetUrl
       }
     }
+
+    // Every path that answers 200 comes here and leaves at the same moment: unknown address, known
+    // address in cooldown, and known address whose e-mail was just sent. The throttle's 429 above
+    // depends on the address and IP asked about, not on whether an account exists.
+    await answerAfterFloor(startedAt, resetAnswerMs, request.sendQueuedMessages())
 
     // devResetUrl never ships in production — see lib/email.ts and server.ts's startup guard.
     reply.send({ resendAfterSeconds: RESET_RESEND_LOCK_SECONDS, ...(env.isProduction ? {} : { devResetUrl }) })

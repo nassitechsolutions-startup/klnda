@@ -134,6 +134,7 @@ export function buildTestApp({
   paymentsMode = 'live',
   logStream,
   immediateDelivery = null,
+  resetAnswerMs = 0,
 }: {
   trustedProxyHops?: number
   originAuthSecret?: string | null
@@ -154,6 +155,8 @@ export function buildTestApp({
   logStream?: { write(line: string): void }
   /** Sending what a request queued, before it answers; off unless a test asks. */
   immediateDelivery?: ((ids: string[]) => Promise<unknown>) | null
+  /** The forgot-password route's fixed answer time; none unless a test measures it. */
+  resetAnswerMs?: number
 } = {}) {
   const otpProvider = new RecordingOtpProvider()
   const paymentGateway = new RecordingPaymentGateway()
@@ -174,6 +177,7 @@ export function buildTestApp({
     paymentsMode,
     logStream,
     immediateDelivery,
+    resetAnswerMs,
   })
   return { app, otpProvider, resetEmails: queuedResetEmails(), paymentGateway, publicBucket, kycBucket }
 }
@@ -188,6 +192,7 @@ export function buildTestAppWithoutPayments() {
   const app = buildApp({
     // Never real messages from a test, whatever the machine's .env says.
     immediateDelivery: null,
+    resetAnswerMs: 0,
     db: testDb(),
     otpProvider: new RecordingOtpProvider(),
     paymentGateway: null,

@@ -49,15 +49,16 @@ describe('messages a request queues', () => {
     expect(order).toEqual(['sent', 'answered', 'response received'])
   })
 
-  // ASVS V6, equal timing: sending the reset e-mail before answering would make a known address
-  // answer slower than an unknown one.
-  it('except the password-reset e-mail, which only the queue sends', async () => {
+  // Including the password-reset e-mail: its link lives thirty minutes, as long as the scheduler's
+  // cadence, so left to the queue it could arrive expired. Its route keeps the timing equal instead
+  // (auth.ts RESET_ANSWER_MS; test/routes/forgotPasswordTiming.test.ts).
+  it('including the password-reset e-mail', async () => {
     const delivered: string[][] = []
     const { app } = await appQueuing('password_reset', delivered)
 
     await app.inject({ method: 'POST', url: '/__test/queue' })
 
-    expect(delivered).toHaveLength(0)
+    expect(delivered).toHaveLength(1)
   })
 
   it('does not fail the request when the immediate sending fails: the message stays queued', async () => {
