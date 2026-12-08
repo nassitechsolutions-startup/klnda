@@ -13,6 +13,23 @@ const ROW: SettingsRow = {
   platform_status: 'normal',
   maintenance_message: 'Brouillon que personne ne doit lire.',
   maintenance_eta: "aujourd'hui 22:00",
+  social_facebook: 'https://www.facebook.com/klnda',
+  social_instagram: null,
+  social_tiktok: null,
+  social_linkedin: null,
+  social_youtube: null,
+  social_x: null,
+  social_whatsapp: 'https://wa.me/237690000000',
+}
+
+const SOCIALS = {
+  facebook: 'https://www.facebook.com/klnda',
+  instagram: null,
+  tiktok: null,
+  linkedin: null,
+  youtube: null,
+  x: null,
+  whatsapp: 'https://wa.me/237690000000',
 }
 
 describe('publicSettingsFrom', () => {
@@ -80,6 +97,20 @@ describe('adminSettingsFrom', () => {
       platformStatus: 'normal',
       maintenanceMessage: 'Brouillon que personne ne doit lire.',
       maintenanceEta: "aujourd'hui 22:00",
+      socials: SOCIALS,
+    })
+  })
+})
+
+describe('social links', () => {
+  // The footer shows only the networks that are set.
+  it('publishes every network, null where none is set', () => {
+    expect(publicSettingsFrom(ROW).socials).toEqual(SOCIALS)
+  })
+
+  it('records a changed link in the diff', () => {
+    expect(settingsDiff(ROW, { ...ROW, social_instagram: 'https://instagram.com/klnda' })).toEqual({
+      social_instagram: { from: null, to: 'https://instagram.com/klnda' },
     })
   })
 })

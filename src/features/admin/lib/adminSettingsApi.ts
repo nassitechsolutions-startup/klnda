@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { SocialLinks } from '@/lib/settingsApi'
 
 export type TrialUnit = 'days' | 'weeks' | 'months'
 export type PlatformStatus = 'normal' | 'maintenance'
@@ -25,6 +26,8 @@ export interface AdminSettings {
   platformStatus: PlatformStatus
   maintenanceMessage: string | null
   maintenanceEta: string | null
+  /** The footer's links (server lib/socialLinks.ts checks each one). */
+  socials: SocialLinks
 }
 
 export function getSettings() {

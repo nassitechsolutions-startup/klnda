@@ -1,21 +1,29 @@
+import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Logo } from '@/components/Logo'
+import { SOCIAL_NETWORKS } from '@/lib/settingsApi'
+import { SOCIAL_ICONS } from '@/lib/socialIcons'
+import { PublicSettingsContext } from '@/providers/PublicSettingsContext'
 
 interface FooterColumn {
   title: string
   items: { label: string; href: string }[]
 }
 
-const socials = [
-  { icon: 'instagram', href: 'https://instagram.com/klnda' },
-  { icon: 'facebook', href: 'https://facebook.com/klnda' },
-  { icon: 'linkedin', href: 'https://linkedin.com/company/klnda' },
-] as const
 
 export function Footer() {
   const { t } = useTranslation()
   const columns = t('footer.columns', { returnObjects: true }) as FooterColumn[]
+  // Read without the hook's guard: the footer also renders on pages tested without the provider,
+  // and no links is the right footer then. Only the networks set in the back-office are shown.
+  const links = useContext(PublicSettingsContext)?.settings?.socials
+  const socials = SOCIAL_NETWORKS.flatMap((network) => {
+    const href = links?.[network]
+    // The API only stores https:// links on the network's own domain; checked again here so a
+    // compromised or older API can never put another scheme into an href.
+    return href && href.startsWith('https://') ? [{ network, href }] : []
+  })
 
   return (
     <footer>
@@ -23,20 +31,22 @@ export function Footer() {
         <div>
           <Logo size={26} />
           <p className="mt-3.5 max-w-[30ch] text-body-sm text-ink-muted">{t('footer.tagline')}</p>
-          <div className="mt-4.5 flex gap-2.5">
-            {socials.map((social) => (
-              <a
-                key={social.icon}
-                href={social.href}
-                target="_blank"
-                rel="noreferrer"
-                className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
-                aria-label={social.icon}
-              >
-                <Icon name={social.icon} size={16} />
-              </a>
-            ))}
-          </div>
+          {socials.length > 0 && (
+            <div className="mt-4.5 flex flex-wrap gap-2.5">
+              {socials.map((social) => (
+                <a
+                  key={social.network}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="grid size-9 place-items-center rounded-md border border-border-subtle text-ink-muted transition-colors hover:border-rose-500 hover:text-rose-500"
+                  aria-label={t('footer.socialLabel', { network: t(`footer.networks.${social.network}`) })}
+                >
+                  <Icon name={SOCIAL_ICONS[social.network]} size={16} />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
 
         {columns.map((column) => (

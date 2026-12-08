@@ -4,6 +4,8 @@ import { IconInput } from '@/components/IconInput'
 import { Textarea } from '@/components/ui/textarea'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
+import { SOCIAL_ICONS } from '@/lib/socialIcons'
+import { hasHttpsScheme, SOCIAL_NETWORKS, type SocialNetwork } from '@/lib/settingsApi'
 import type { AdminSettings, PlatformStatus, TrialUnit } from '../lib/adminSettingsApi'
 import { comparePricing, parseAmountInput } from '../lib/pricingPreview'
 
@@ -21,13 +23,15 @@ const CONTACT_FIELDS: { key: keyof Pick<AdminSettings, 'contactPhone' | 'contact
 interface SettingsGeneralTabProps {
   draft: AdminSettings
   onChange: (patch: Partial<AdminSettings>) => void
+  /** The network whose link the server refused at the last save (its domain, or a redirect). */
+  refusedSocial?: SocialNetwork | null
 }
 
 /**
  * Back-office › Paramètres › Général (klnda-spec.md §13.3): prices, trial, public contact details
  * and the platform status with its maintenance copy.
  */
-export function SettingsGeneralTab({ draft, onChange }: SettingsGeneralTabProps) {
+export function SettingsGeneralTab({ draft, onChange, refusedSocial = null }: SettingsGeneralTabProps) {
   const { t } = useTranslation()
   const comparison = comparePricing(draft.priceMonthlyXaf, draft.priceYearlyXaf)
   const maintenance = draft.platformStatus === 'maintenance'
@@ -147,6 +151,39 @@ export function SettingsGeneralTab({ draft, onChange }: SettingsGeneralTabProps)
               />
             </label>
           ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+        <h2 className="font-mono text-overline font-medium uppercase text-rose-500">{t('admin.settings.socials.title')}</h2>
+        <p className="mt-1 font-mono text-caption text-ink-muted">{t('admin.settings.socials.hint')}</p>
+
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+          {SOCIAL_NETWORKS.map((network) => {
+            const value = draft.socials?.[network] ?? ''
+            // A courtesy only: the API checks the scheme and the network's domain.
+            const invalid = value.trim() !== '' && !hasHttpsScheme(value)
+            const refused = refusedSocial === network
+            return (
+              <label key={network} className="flex flex-col gap-1.5">
+                <span className="text-caption font-medium text-ink-muted">{t(`footer.networks.${network}`)}</span>
+                <IconInput
+                  icon={SOCIAL_ICONS[network]}
+                  type="url"
+                  inputMode="url"
+                  placeholder={t(`admin.settings.socials.placeholders.${network}`)}
+                  aria-label={t(`footer.networks.${network}`)}
+                  aria-invalid={invalid || refused || undefined}
+                  value={value}
+                  onChange={(event) => onChange({ socials: { ...draft.socials, [network]: event.target.value } })}
+                />
+                {invalid && <span className="text-caption text-red-700">{t('admin.settings.socials.invalid')}</span>}
+                {!invalid && refused && (
+                  <span className="text-caption text-red-700">{t('admin.settings.socials.refused', { network: t(`footer.networks.${network}`) })}</span>
+                )}
+              </label>
+            )
+          })}
         </div>
       </section>
 

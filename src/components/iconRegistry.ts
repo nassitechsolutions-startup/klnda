@@ -1,4 +1,4 @@
-import { Facebook, Instagram, Linkedin } from './brandIcons'
+import { Facebook, Instagram, Linkedin, Tiktok, Whatsapp, XLogo, Youtube } from './brandIcons'
 import {
   AlertCircle,
   AlertTriangle,
@@ -107,6 +107,10 @@ import {
   type LucideProps,
 } from 'lucide-react'
 
+// klnda design system: Lucide, stroke 1.75, outline only (see the design system readme's
+// "ICONOGRAPHY" section). Icons are looked up by kebab-case name, matching the reference
+// mockup's `data-lucide="..."` convention, since seed data (categories, steps) carries icon
+// names as strings.
 const registry = {
   'alert-circle': AlertCircle,
   'alert-triangle': AlertTriangle,
@@ -139,6 +143,10 @@ const registry = {
   eye: Eye,
   'eye-off': EyeOff,
   facebook: Facebook,
+  tiktok: Tiktok,
+  whatsapp: Whatsapp,
+  'x-logo': XLogo,
+  youtube: Youtube,
   'file-badge-2': FileBadge2,
   'file-check-2': FileCheck2,
   'file-plus-2': FilePlus2,

@@ -14,6 +14,7 @@ import { SettingsMessagesTab, type MessageFilter } from './components/SettingsMe
 import { SettingsTeamTab } from './components/SettingsTeamTab'
 import * as settingsApi from './lib/adminSettingsApi'
 import type { AdminAccount, AdminSettings, ContactMessage } from './lib/adminSettingsApi'
+import { SOCIAL_NETWORKS, type SocialNetwork } from '@/lib/settingsApi'
 
 /** The three tabs of §13.3, in the order that section lists them. */
 const TABS = [
@@ -25,7 +26,14 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key']
 
 function isDirty(a: AdminSettings, b: AdminSettings): boolean {
-  return (Object.keys(a) as (keyof AdminSettings)[]).some((key) => a[key] !== b[key])
+  return (Object.keys(a) as (keyof AdminSettings)[]).some((key) =>
+    key === 'socials' ? !sameSocialLinks(a.socials, b.socials) : a[key] !== b[key],
+  )
+}
+
+/** An emptied field ('') and a link never set (null) are the same thing to the server. */
+function sameSocialLinks(a: AdminSettings['socials'] | undefined, b: AdminSettings['socials'] | undefined): boolean {
+  return SOCIAL_NETWORKS.every((network) => (a?.[network] ?? '') === (b?.[network] ?? ''))
 }
 
 /**
@@ -52,6 +60,8 @@ export function AdminSettingsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
+  // The network whose link the server refused at the last save, marked on its field.
+  const [refusedSocial, setRefusedSocial] = useState<SocialNetwork | null>(null)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
 
   const [admins, setAdmins] = useState<AdminAccount[]>([])
@@ -113,7 +123,10 @@ export function AdminSettingsPage() {
       setSaved(result)
       setDraft(result)
       showToast('check', t('admin.settings.toasts.saved.title'), t('admin.settings.toasts.saved.body'))
-    } catch {
+    } catch (err) {
+      // A refused social link names its network: the form marks that field.
+      const network = err instanceof ApiRequestError && err.code === 'INVALID_SOCIAL_LINK' ? err.field?.replace(/^socials./, '') : undefined
+      setRefusedSocial(network && (SOCIAL_NETWORKS as readonly string[]).includes(network) ? (network as SocialNetwork) : null)
       showToast('alert-circle', t('admin.settings.toasts.saveFailed.title'), t('admin.settings.toasts.saveFailed.body'))
     } finally {
       setSaving(false)
@@ -166,7 +179,14 @@ export function AdminSettingsPage() {
           <>
             {tab === 'general' && (
               <>
-                <SettingsGeneralTab draft={draft} onChange={(patch) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev))} />
+                <SettingsGeneralTab
+                  draft={draft}
+                  refusedSocial={refusedSocial}
+                  onChange={(patch) => {
+                    if (patch.socials) setRefusedSocial(null)
+                    setDraft((prev) => (prev ? { ...prev, ...patch } : prev))
+                  }}
+                />
 
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   <Button onClick={handleSave} disabled={saving || !dirty}>
