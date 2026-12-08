@@ -212,10 +212,18 @@ export function BookingPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
+      {/* The business's own banner and logo, as uploaded in its profile: this is the page its link
+          and its QR open, so it should look like the business, not like klnda. Without a banner,
+          the brand background stands in. */}
+      {business.bannerUrl && (
+        <div className="relative bg-surface-sunken">
+          <img src={business.bannerUrl} alt="" className="mx-auto block aspect-[16/5] max-h-80 w-full max-w-240 object-cover lg:rounded-b-2xl" />
+        </div>
+      )}
       <div className="relative overflow-hidden border-b border-border-subtle">
-        <FluidHeroBackground />
+        {!business.bannerUrl && <FluidHeroBackground />}
         <div className="relative mx-auto flex max-w-240 items-center gap-3.5 px-4 py-6 sm:gap-5 sm:px-6 sm:py-10">
-          <Avatar name={business.name} size={52} />
+          <Avatar name={business.name} src={business.logoUrl ?? undefined} size={64} className="shrink-0 rounded-full ring-4 ring-surface-page" />
           <div className="min-w-0">
             <h1 className="font-display text-h2 break-words text-ink-strong sm:text-h1">{business.name}</h1>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-muted">

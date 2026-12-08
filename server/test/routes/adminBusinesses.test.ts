@@ -193,3 +193,22 @@ describe('POST /api/admin/businesses/:id/suspend', () => {
     expect(business?.suspended_until).toBeNull()
   })
 })
+
+// Reported: the back-office showed initials, never the images the business had uploaded.
+describe('business images in the back-office', () => {
+  it('returns the logo and the banner in the queue and in the file', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const { businessId } = await createTestBusiness()
+    const logo = 'https://media.klnda.test/b/logo.jpg'
+    const banner = 'https://media.klnda.test/b/banner.jpg'
+    await testDb().query('UPDATE businesses SET logo_url = $2, banner_url = $3 WHERE id = $1', [businessId, logo, banner])
+
+    const list = await app.inject({ method: 'GET', url: '/api/admin/businesses', headers: { cookie } })
+    const detail = await app.inject({ method: 'GET', url: `/api/admin/businesses/${businessId}`, headers: { cookie } })
+
+    const row = (list.json() as { businesses: { id: string; logoUrl: string | null }[] }).businesses.find((b) => b.id === businessId)
+    expect(row?.logoUrl).toBe(logo)
+    expect(detail.json()).toMatchObject({ logoUrl: logo, bannerUrl: banner })
+  })
+})

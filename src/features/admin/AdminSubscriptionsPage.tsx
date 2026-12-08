@@ -131,7 +131,7 @@ function SubscriptionListView({
               >
                 {/* The name keeps a full row on a phone; the status and actions go underneath. */}
                 <button type="button" onClick={() => onOpen(s)} className="flex min-w-0 flex-1 basis-full items-center gap-3 text-left sm:basis-0">
-                  <Avatar name={s.businessName} size={38} />
+                  <Avatar name={s.businessName} src={s.businessLogoUrl ?? undefined} size={38} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-body-sm font-semibold text-ink-strong">{s.businessName}</div>
                     <div className="truncate font-mono text-caption text-ink-muted">{t(`admin.subscriptions.planLabels.${s.plan}`)}</div>
@@ -335,7 +335,7 @@ export function AdminSubscriptionsPage() {
             <div className="flex flex-col gap-4">
               <div className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
                 <div className="flex flex-wrap items-center gap-3.5">
-                  <Avatar name={detail.businessName} size={48} />
+                  <Avatar name={detail.businessName} src={detail.businessLogoUrl ?? undefined} size={48} />
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-h4 font-semibold text-ink-strong">{detail.businessName}</div>
                     <div className="text-caption text-ink-muted">

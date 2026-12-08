@@ -402,7 +402,7 @@ describe('ProProfilePage', () => {
       await screen.findByText('https://klnda.cm/salon-eclat')
 
       const download = screen.getByRole('link', { name: 'Télécharger le QR' })
-      expect(download).toHaveAttribute('download', 'klnda-qr.png')
+      expect(download).toHaveAttribute('download', 'klnda-qr-salon-eclat.png')
       expect(download).toHaveAttribute('href', QR_DATA_URL)
     })
 

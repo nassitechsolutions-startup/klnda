@@ -99,7 +99,7 @@ function BusinessListView({
                 onClick={() => onOpen(b)}
                 className="flex w-full items-center gap-3 border-b border-border-subtle px-4 py-3.5 text-left last:border-b-0 hover:bg-surface-sunken"
               >
-                <Avatar name={b.legalName} size={38} />
+                <Avatar name={b.legalName} src={b.logoUrl ?? undefined} size={38} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-body-sm font-semibold text-ink-strong">{b.legalName}</div>
                   <div className="truncate font-mono text-caption text-ink-muted">
@@ -153,6 +153,20 @@ export function AdminBusinessesPage() {
   const [detailError, setDetailError] = useState(false)
 
   const [viewerDoc, setViewerDoc] = useState<AdminBusinessDocument | null>(null)
+
+  // The document links are signed for five minutes (server lib/kycDocuments.ts): a file opened a
+  // while after the page loaded would answer "expired". Each opening asks for fresh links first,
+  // and falls back to the one on screen if that request fails.
+  async function openDocument(doc: AdminBusinessDocument) {
+    const id = detail?.id
+    if (!id) return setViewerDoc(doc)
+    try {
+      const fresh = await adminBusinessesApi.getBusinessDetail(id)
+      setViewerDoc(fresh.documents.find((d) => d.kind === doc.kind) ?? doc)
+    } catch {
+      setViewerDoc(doc)
+    }
+  }
   const [modalKind, setModalKind] = useState<MotifModalKind | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
@@ -287,9 +301,13 @@ export function AdminBusinessesPage() {
             <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.businesses.loadError')}</div>
           ) : (
             <div className="flex flex-col gap-4">
-              <div className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+              <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+                {/* The banner as the clients see it, so the review covers the images too. */}
+                {detail.bannerUrl && (
+                  <img src={detail.bannerUrl} alt="" className="-mx-5 -mt-5 mb-4 aspect-[16/5] w-[calc(100%+2.5rem)] max-w-none object-cover" />
+                )}
                 <div className="flex flex-wrap items-center gap-3.5">
-                  <Avatar name={detail.legalName} size={48} />
+                  <Avatar name={detail.legalName} src={detail.logoUrl ?? undefined} size={48} />
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-h4 font-semibold text-ink-strong">{detail.legalName}</div>
                     <div className="text-caption text-ink-muted">
@@ -361,9 +379,9 @@ export function AdminBusinessesPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setViewerDoc(doc)}
+                        onClick={() => void openDocument(doc)}
                         aria-label={t('admin.businesses.documents.view')}
-                        className="grid size-8.5 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted hover:border-rose-500 hover:text-rose-500"
+                        className="grid size-10 shrink-0 place-items-center rounded-md border border-border-subtle text-ink-muted hover:border-rose-500 hover:text-rose-500"
                       >
                         <Icon name="eye" size={16} />
                       </button>
