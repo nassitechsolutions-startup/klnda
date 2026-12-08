@@ -18,7 +18,7 @@ describe('messages a request queues', () => {
     })
     // The route first: an app that has answered a request (the session below) takes no new route.
     let client = { id: '', email: '' }
-    app.post('/__test/queue', async (_request, reply) => {
+    app.post('/__test/queue', async (request) => {
       await enqueue(testDb(), {
         templateKey,
         logicalKey: `test:${templateKey}:${Date.now()}:${Math.random()}`,
@@ -26,8 +26,10 @@ describe('messages a request queues', () => {
         addresses: { whatsapp: '+237699000001', email: client.email },
         locale: 'fr',
       })
-      reply.send({ ok: true })
+      // As the routes that queue messages do: send them, then answer.
+      await request.sendQueuedMessages()
       order.push('answered')
+      return { ok: true }
     })
     client = await createVerifiedClientSession(app)
     return { app, order }
@@ -43,9 +45,8 @@ describe('messages a request queues', () => {
     expect(response.statusCode).toBe(200)
     expect(delivered).toHaveLength(1)
     expect(delivered[0]?.length).toBeGreaterThan(0)
-    // Sent while the answer was held: an onResponse hook (after the answer, when Cloud Run takes
-    // the processor away) would record 'sent' after 'response received'.
-    expect(order.indexOf('sent')).toBeLessThan(order.indexOf('response received'))
+    // Sent before the answer: after it, Cloud Run takes the processor away.
+    expect(order).toEqual(['sent', 'answered', 'response received'])
   })
 
   // ASVS V6, equal timing: sending the reset e-mail before answering would make a known address
@@ -62,9 +63,10 @@ describe('messages a request queues', () => {
   it('does not fail the request when the immediate sending fails: the message stays queued', async () => {
     const { app } = buildTestApp({ immediateDelivery: vi.fn(async () => Promise.reject(new Error('provider down'))) })
     let client = { id: '', email: '' }
-    app.post('/__test/queue', async (_request, reply) => {
+    app.post('/__test/queue', async (request) => {
       await enqueue(testDb(), { templateKey: 'appt_confirmed_client', logicalKey: `test:fail:${Date.now()}`, recipientUserId: client.id, addresses: { whatsapp: '+237699000001', email: client.email }, locale: 'fr' })
-      reply.send({ ok: true })
+      await request.sendQueuedMessages()
+      return { ok: true }
     })
     client = await createVerifiedClientSession(app)
 

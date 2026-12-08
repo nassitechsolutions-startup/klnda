@@ -179,7 +179,14 @@ const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 /** How many queued messages one request sends before answering; the rest wait for the queue. */
 const IMMEDIATE_DELIVERY_MAX = 6
 
-/** The messages each request queued, read when it answers (see the hooks below). */
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Sends what this request queued, now, within deliverNow's limits; the rest stays queued. */
+    sendQueuedMessages(): Promise<void>
+  }
+}
+
+/** The messages each request queued (see the preHandler hook below). */
 const queuedRequests = new WeakMap<object, string[]>()
 
 /** A provider call made while a request waits: short, the queue retries with the normal timeout. */
@@ -255,26 +262,24 @@ export function buildApp({
         ? (ids: string[]) => deliverNow({ ...messagingClients(environmentTaskConfig().messaging, { timeoutMs: IMMEDIATE_PROVIDER_TIMEOUT_MS }), db, logger: app.log }, ids)
         : undefined
       : (immediateDeliveryOption ?? undefined)
-  if (immediateDelivery) {
-    // Opened just before the handler, once the body has been read: a context opened earlier
-    // (onRequest) does not survive the body being read from the socket, and the handler saw none.
-    // The same list is kept on the request, so reading it back does not depend on that context.
-    app.addHook('preHandler', (request, _reply, done) => {
-      const queued: string[] = []
-      queuedRequests.set(request, queued)
-      queuedThisRequest.run(queued, done)
-    })
-    app.addHook('onSend', async (request, _reply, payload) => {
-      const queued = queuedRequests.get(request)
-      if (queued && queued.length > 0) {
-        const ids = queued.splice(0, IMMEDIATE_DELIVERY_MAX)
-        await immediateDelivery(ids).catch((err: unknown) =>
-          request.log.warn({ error: err instanceof Error ? err.message : String(err), count: ids.length }, 'immediate notification sending failed; the queue will send them'),
-        )
-      }
-      return payload
-    })
-  }
+  // The list of what a request queues is opened just before its handler (once the body has been
+  // read) and kept on the request. The routes that queue messages for an action (a confirmation, a
+  // cancellation, a file decision…) call request.sendQueuedMessages() right before answering: an
+  // explicit step, not a hook after reply.send, which raced the routes' own answer (Fastify:
+  // "Reply was already sent"). Where it is not called, the queue's run sends as before.
+  app.addHook('preHandler', (request, _reply, done) => {
+    const queued: string[] = []
+    queuedRequests.set(request, queued)
+    queuedThisRequest.run(queued, done)
+  })
+  app.decorateRequest('sendQueuedMessages', async function (this: FastifyRequest) {
+    const queued = queuedRequests.get(this)
+    if (!immediateDelivery || !queued || queued.length === 0) return
+    const ids = queued.splice(0, IMMEDIATE_DELIVERY_MAX)
+    await immediateDelivery(ids).catch((err: unknown) =>
+      this.log.warn({ error: err instanceof Error ? err.message : String(err), count: ids.length }, 'immediate notification sending failed; the queue will send them'),
+    )
+  })
 
   // Security headers before anything that can answer a request, so even a 404 or a thrown error
   // carries them (ASVS L3 V3).

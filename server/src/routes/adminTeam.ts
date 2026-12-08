@@ -153,6 +153,10 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
       payload: { fullName: row.full_name, temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
     })
 
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
+
     reply.code(201).send({ admin: adminAccountView(row) })
   })
 
@@ -258,6 +262,10 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
         locale: row.locale,
         payload: { fullName: row.full_name, temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
       })
+
+      // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+      await request.sendQueuedMessages()
 
       reply.send({ admin: adminAccountView(row) })
     },

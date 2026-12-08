@@ -221,6 +221,10 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     // §15: the owner is told the trial has started and the page can be published (§10.2).
     await notifyKycApproved(db, business.id, request.log)
 
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
+
     reply.send({ id: business.id, kycStatus: 'VALIDE' })
   })
 
@@ -252,6 +256,10 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
       [business.id],
     )
     await notifyKycRejected(db, business.id, body.reason.trim(), submission.rows[0]?.submission_no ?? 1, request.log)
+
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
 
     reply.send({ id: business.id, kycStatus: 'REJETE' })
   })
@@ -287,6 +295,10 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     // §15: reason and duration both, which §9.4 requires. A null `suspendedUntil` is
     // "jusqu'à révision" and the template renders that differently from a dated suspension.
     await notifyBusinessSuspended(db, business.id, body.reason.trim(), suspendedUntil, request.log)
+
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
 
     reply.send({ id: business.id, kycStatus: 'SUSPENDU' })
   })
@@ -363,6 +375,10 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     for (const appointment of cancelled.rows) {
       await notifyAppointmentCancelledByBusiness(db, appointment.id, 'Entreprise bannie', request.log)
     }
+
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
 
     reply.send({ id: business.id, kycStatus: 'BANNI' })
   })

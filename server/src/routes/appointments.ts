@@ -115,6 +115,10 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     // make; the client gets an acknowledgement so the wait is explained rather than worrying.
     await notifyAppointmentRequested(db, appointmentId, request.log)
 
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
+
     reply.code(201).send({
       id: appointmentId,
       publicRef,
@@ -153,6 +157,10 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     // §15: the business learns its slot is free again. Queued before the reminders are cancelled
     // below so the two cannot interleave into "reminder sent for a cancelled appointment".
     await notifyAppointmentCancelledByClient(db, appointment.id, request.log)
+
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
 
     reply.send({ id: appointment.id, status: 'ANNULE' })
   })
@@ -198,6 +206,10 @@ export async function appointmentRoutes(fastify: FastifyInstance, opts: Appointm
     // §15: this endpoint changes no status, so the notice is the entire point of it — without it
     // the request is recorded and nobody ever hears about it.
     await notifyAppointmentRescheduleRequested(db, appointment.id, request.log)
+
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
 
     reply.send({ id: appointment.id, status: appointment.status })
   })

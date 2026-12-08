@@ -315,6 +315,10 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     // submission, hence submission_no 1.
     await notifyKycSubmitted(db, businessId, 1, request.log)
 
+    // What this action queued goes out now, before the answer (worker.ts deliverNow).
+
+    await request.sendQueuedMessages()
+
     reply.code(201).send({ id: businessId, slug, publicRef })
   })
 }
