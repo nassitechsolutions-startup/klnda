@@ -105,7 +105,7 @@ export async function createTestBusiness(opts: BusinessFixtureOptions = {}) {
   const id = unique()
 
   const categoryResult = await db.query<{ id: number }>(
-    `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test', 'Test', 'scissors') RETURNING id`,
+    `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test ' || $1::text, 'Test', 'scissors') RETURNING id`,
     [`cat-${id}`],
   )
   const categoryId = categoryResult.rows[0]?.id

@@ -20,7 +20,8 @@ export interface StoredImage {
 }
 
 export interface ImageStore {
-  put(params: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage>
+  /** `ownerId`: the business the logo or banner belongs to, or the category the photo illustrates. */
+  put(params: { kind: ImageKind; ownerId: string; contentType: string; bytes: Buffer }): Promise<StoredImage>
   /**
    * Deletes an image this store wrote, once nothing points at it any more. A URL from elsewhere
    * — a data URL saved before object storage existed, another store's — is left alone.
@@ -28,7 +29,7 @@ export interface ImageStore {
   remove(url: string): Promise<void>
 }
 
-export type ImageKind = 'logo' | 'banner'
+export type ImageKind = 'logo' | 'banner' | 'category'
 
 /**
  * Limits from the mockup's own copy, repeated server-side because the client's checks are a
@@ -37,6 +38,8 @@ export type ImageKind = 'logo' | 'banner'
 export const IMAGE_LIMITS: Record<ImageKind, { maxBytes: number }> = {
   logo: { maxBytes: 2 * 1024 * 1024 },
   banner: { maxBytes: 4 * 1024 * 1024 },
+  // A category card's photo, set by an admin; the site crops and compresses it first, like a banner.
+  category: { maxBytes: 4 * 1024 * 1024 },
 }
 
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const
@@ -87,7 +90,7 @@ export function validateUpload(params: { kind: ImageKind; contentType: string; b
  * never reaches this store.
  */
 export class DataUrlImageStore implements ImageStore {
-  async put(params: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
+  async put(params: { kind: ImageKind; ownerId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
     return { url: `data:${params.contentType};base64,${params.bytes.toString('base64')}` }
   }
 
@@ -114,11 +117,11 @@ export class ObjectImageStore implements ImageStore {
     this.baseUrl = publicBaseUrl.replace(/\/+$/, '')
   }
 
-  async put({ kind, businessId, contentType, bytes }: { kind: ImageKind; businessId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
+  async put({ kind, ownerId, contentType, bytes }: { kind: ImageKind; ownerId: string; contentType: string; bytes: Buffer }): Promise<StoredImage> {
     const extension = (EXTENSION_BY_TYPE as Readonly<Record<string, string>>)[contentType]
     if (!extension) throw new Error(`ObjectImageStore cannot store ${contentType}: validate the upload first`)
 
-    const key = `businesses/${businessId}/${kind}-${randomUUID()}.${extension}`
+    const key = kind === 'category' ? `categories/${ownerId}/photo-${randomUUID()}.${extension}` : `businesses/${ownerId}/${kind}-${randomUUID()}.${extension}`
     await this.store.put({ key, body: bytes, contentType, cacheControl: 'public, max-age=31536000, immutable' })
     return { url: `${this.baseUrl}/${key}` }
   }
@@ -127,5 +130,19 @@ export class ObjectImageStore implements ImageStore {
     const prefix = `${this.baseUrl}/`
     if (!url.startsWith(prefix)) return
     await this.store.delete(url.slice(prefix.length))
+  }
+}
+
+/** The API's error code for an upload validateUpload refused. */
+export function uploadErrorCode(rejection: 'type' | 'size' | 'contentMismatch' | 'empty'): string {
+  switch (rejection) {
+    case 'type':
+      return 'FILE_TYPE_UNSUPPORTED'
+    case 'size':
+      return 'FILE_TOO_LARGE'
+    case 'contentMismatch':
+      return 'FILE_CONTENT_MISMATCH'
+    case 'empty':
+      return 'FILE_EMPTY'
   }
 }

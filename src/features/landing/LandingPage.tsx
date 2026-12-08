@@ -13,13 +13,31 @@ import { type SearchBusiness } from '../search/data'
 import { fetchSearch } from '../search/lib/searchApi'
 import { formatNextSlot } from '../search/lib/slots'
 import { getLandingData } from './data'
+import { getCategories, type BusinessCategory } from '@/lib/categoriesApi'
 
 export function LandingPage() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language === 'en' ? 'en' : 'fr'
-  const { categories, heroSlides, heroStats, steps, proPoints, kpis, agenda, trust } = getLandingData(locale)
+  const { heroSlides, heroStats, steps, proPoints, kpis, agenda, trust } = getLandingData(locale)
   const today = useMemo(() => new Date(), [])
   const [popular, setPopular] = useState<SearchBusiness[]>([])
+  // The catalog the admin manages, with each one's photo and real count. A failure hides the
+  // section rather than the page.
+  const [categories, setCategories] = useState<BusinessCategory[]>([])
+
+  useEffect(() => {
+    let active = true
+    getCategories({ counts: true })
+      .then((result) => {
+        if (active) setCategories(result.categories)
+      })
+      .catch(() => {
+        if (active) setCategories([])
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   // The carousel used to show ten fictional businesses with invented slots. It now shows the first
   // page of GET /api/search with no filter, so every card is a real, bookable business subject to

@@ -27,6 +27,9 @@ const LOG_ICONS: Record<string, IconName> = {
   admin_create: 'user-plus',
   admin_remove: 'user-x',
   admin_reinvite: 'mail',
+  category_create: 'plus',
+  category_update: 'pencil',
+  category_delete: 'trash-2',
 }
 
 export function AdminModerationPage() {

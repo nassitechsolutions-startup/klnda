@@ -80,10 +80,14 @@ describe('App', () => {
     expect(screen.getByPlaceholderText('Douala, Bonapriso…')).toBeInTheDocument()
   })
 
-  it('renders all 10 categories', () => {
+  // The cards used to be a hardcoded list with invented counts ("214 salons"); they are the
+  // catalog the admin manages, linked to the search by slug.
+  it('shows the categories of the catalog, linked to their search', async () => {
     renderApp()
-    expect(screen.getByRole('link', { name: /Coiffure.*214 salons/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Cosmétique.*31 boutiques/ })).toBeInTheDocument()
+    // A popular business in that category is a link carrying its name too.
+    const links = await screen.findAllByRole('link', { name: /Coiffure & tresses/ })
+    expect(links.some((link) => link.getAttribute('href') === '/recherche?categorie=coiffure-tresses')).toBe(true)
+    expect(screen.queryByText(/214 salons/)).not.toBeInTheDocument()
   })
 
   it('dismisses the cookie banner on accept and remembers the choice', async () => {

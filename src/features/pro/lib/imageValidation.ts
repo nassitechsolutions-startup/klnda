@@ -144,3 +144,13 @@ export function revokeObjectUrl(url: string): void {
     // Nothing to release, or the API is unavailable — same situation as createObjectUrl above.
   }
 }
+
+/** A category card's photo on the landing page (224 × 288 shown, 7:9), set by an admin. */
+export const CATEGORY_RULES: ImageRules = {
+  maxBytes: 4 * 1024 * 1024,
+  minWidth: 700,
+  minHeight: 900,
+  aspectRatio: 7 / 9,
+  aspectTolerance: 0.05,
+}
+export const CATEGORY_CROP = { aspect: 7 / 9, output: { width: 700, height: 900 }, maxBytes: 1_500_000 }

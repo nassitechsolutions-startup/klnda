@@ -14,10 +14,15 @@ export interface BusinessCategory {
   nameFr: string
   nameEn: string
   icon: string
+  /** The photo an admin set for the landing page's card; absent from an older API. */
+  imageUrl?: string | null
+  /** Businesses a visitor can find in it (the search's own rule); absent from an older API. */
+  businessCount?: number
 }
 
-export function getCategories() {
-  return apiFetch<{ categories: BusinessCategory[] }>('/api/businesses/categories')
+/** With `counts`, each category carries how many businesses a visitor can find (the landing page). */
+export function getCategories(options: { counts?: boolean } = {}) {
+  return apiFetch<{ categories: BusinessCategory[] }>(options.counts ? '/api/businesses/categories?counts=1' : '/api/businesses/categories')
 }
 
 /** The label for the active locale — the row carries both, the caller picks one. */

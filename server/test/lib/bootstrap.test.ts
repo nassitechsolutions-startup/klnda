@@ -132,6 +132,18 @@ describe('bootstrapPlatform', () => {
     expect((await db.query<{ n: string }>(`SELECT name_fr AS n FROM business_categories WHERE slug = 'ongles'`)).rows[0]!.n).toBe('Renamed')
   })
 
+  // Categories are managed in the back-office: a re-run (a superadmin code reset) must not undo it.
+  it('does not bring back a category an admin deleted', async () => {
+    const db = await asFreshDatabase()
+    await bootstrapPlatform(db, input())
+    await db.query(`DELETE FROM business_categories c WHERE slug = 'sante-dentaire' AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.category_id = c.id)`)
+    const before = (await db.query('SELECT 1 FROM business_categories WHERE slug = $1', ['sante-dentaire'])).rowCount
+
+    await bootstrapPlatform(db, input(), { resetSuperadminCode: true })
+
+    expect((await db.query('SELECT 1 FROM business_categories WHERE slug = $1', ['sante-dentaire'])).rowCount).toBe(before)
+  })
+
   it('writes nothing when the input is invalid', async () => {
     const db = await asFreshDatabase()
     await expect(bootstrapPlatform(db, input({ contactPhone: 'nope' }))).rejects.toThrow()

@@ -66,15 +66,21 @@ export async function bootstrapPlatform(db: Queryable, rawInput: BootstrapInput,
   await db.query(BOOTSTRAP_LOCK_SQL)
   const result: BootstrapResult = { categories: 0 }
 
-  for (const category of CATEGORIES) {
-    // DO NOTHING rather than the seed's DO UPDATE: an admin may have renamed a category since.
-    const inserted = await db.query(
-      `INSERT INTO business_categories (slug, name_fr, name_en, icon, position)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (slug) DO NOTHING`,
-      [category.slug, category.nameFr, category.nameEn, category.icon, category.position],
-    )
-    result.categories += inserted.rowCount ?? 0
+  // Only into an empty catalog. Once there is one, the back-office owns it (routes/adminCategories.ts):
+  // a re-run, such as resetting a lost superadmin code, must not bring back a category an admin
+  // deleted, nor stop on a name an admin gave to another one.
+  const catalog = await db.query('SELECT 1 FROM business_categories LIMIT 1')
+  if (catalog.rows.length === 0) {
+    for (const category of CATEGORIES) {
+      // No conflict target: a slug or a name already taken is skipped, whichever it is.
+      const inserted = await db.query(
+        `INSERT INTO business_categories (slug, name_fr, name_en, icon, position)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING`,
+        [category.slug, category.nameFr, category.nameEn, category.icon, category.position],
+      )
+      result.categories += inserted.rowCount ?? 0
+    }
   }
 
   // A code is generated only when it is stored: never one that matches nothing.

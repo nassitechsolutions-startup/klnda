@@ -44,7 +44,7 @@ async function createIndexableBusinesses(count: number, city: string): Promise<s
   const run = `bulk-${Date.now()}-${Math.floor(Math.random() * 100000)}`
 
   const category = await db.query<{ id: number }>(
-    `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test', 'Test', 'scissors') RETURNING id`,
+    `INSERT INTO business_categories (slug, name_fr, name_en, icon) VALUES ($1, 'Test ' || $1::text, 'Test', 'scissors') RETURNING id`,
     [`cat-${run}`],
   )
   // One owner per business, as the product allows (migration 0016), still in one statement.
