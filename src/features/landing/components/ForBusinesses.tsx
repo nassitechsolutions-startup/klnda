@@ -56,7 +56,7 @@ export function ForBusinesses({
             className={`${cardReveal.className} overflow-hidden rounded-xl border border-white/10 bg-white/4 shadow-2xl backdrop-blur-sm`}
           >
             <div className="flex items-center justify-between border-b border-white/8 px-4.5 py-3.5">
-              <span className="font-mono text-caption text-white/60">klnda · dashboard</span>
+              <span className="font-mono text-caption text-white/60">klnda · {t('landing.demoExample')}</span>
               <span className="flex gap-1.5">
                 <span className="size-2 rounded-pill bg-white/20" />
                 <span className="size-2 rounded-pill bg-white/20" />

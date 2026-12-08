@@ -73,7 +73,7 @@ export function BusinessHero({
           className={`${cardReveal.className} overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-xl`}
         >
           <div className="flex items-center justify-between border-b border-border-subtle px-4.5 py-3.5">
-            <span className="font-mono text-caption text-ink-muted">klnda · pro</span>
+            <span className="font-mono text-caption text-ink-muted">klnda · pro · {t('landing.demoExample')}</span>
             <span className="font-mono text-overline text-rose-500">{t('businesses.today')}</span>
           </div>
           <div className="grid grid-cols-3 gap-2.5 p-4.5">

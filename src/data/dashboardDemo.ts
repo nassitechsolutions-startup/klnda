@@ -1,3 +1,5 @@
+// An illustration of the espace pro, labelled as an example wherever it is shown (its figures are
+// not results anyone measured).
 // Shared "pro dashboard" demo content — used by both the landing page's ForBusinesses teaser
 // and the full /entreprises marketing page (same seed values in the reference mockups,
 // klnda-spec.md §20).

@@ -132,6 +132,7 @@
     "bannerTitle": "Frame the banner"
   },
   "landing": {
+    "demoExample": "preview (example)",
     "carousel": { "previous": "Previous", "next": "Next", "slides": "Photos" },
     "badge": "Live availability",
     "h1a": "Your",

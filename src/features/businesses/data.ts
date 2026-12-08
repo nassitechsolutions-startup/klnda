@@ -11,16 +11,17 @@ export interface Argument {
 
 type Locale = 'fr' | 'en'
 
+// True of the product, not invented results (decision of 2026-12-08; see landing/data.ts).
 const heroStats: Record<Locale, HeroStat[]> = {
   fr: [
-    { target: 680, suffix: '+', label: 'entreprises' },
-    { target: 31, prefix: '−', suffix: '%', label: 'no-shows' },
-    { target: 82, suffix: '%', label: 'remplissage' },
+    { value: '24 h/24', label: 'prise de RDV en ligne' },
+    { value: 'WhatsApp', label: 'confirmations et rappels' },
+    { value: 'Mobile Money', label: "paiement de l'abonnement" },
   ],
   en: [
-    { target: 680, suffix: '+', label: 'businesses' },
-    { target: 31, prefix: '−', suffix: '%', label: 'no-shows' },
-    { target: 82, suffix: '%', label: 'fill rate' },
+    { value: '24/7', label: 'online booking' },
+    { value: 'WhatsApp', label: 'confirmations and reminders' },
+    { value: 'Mobile Money', label: 'subscription payment' },
   ],
 }
 

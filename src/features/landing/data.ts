@@ -123,16 +123,20 @@ const trust: Record<Locale, TrustPoint[]> = {
   ],
 }
 
+// Only claims that are true of the product itself (decision of 2026-12-08). Figures about the
+// platform's size or its results ("680+ businesses", "31% fewer no-shows") were placeholders from
+// the mockup, and a visitor or a business could check them against the search in a minute. Real
+// counts can come back once they are worth showing, read from the API, never typed here.
 const heroStats: Record<Locale, HeroStat[]> = {
   fr: [
-    { target: 680, suffix: '+', label: 'entreprises' },
-    { target: 31, suffix: '%', label: 'no-shows en moins' },
     { value: '2 min', label: 'pour réserver' },
+    { value: '24 h/24', label: 'réservation en ligne' },
+    { value: '0 F', label: 'de frais pour les clients' },
   ],
   en: [
-    { target: 680, suffix: '+', label: 'businesses' },
-    { target: 31, suffix: '%', label: 'fewer no-shows' },
     { value: '2 min', label: 'to book' },
+    { value: '24/7', label: 'online booking' },
+    { value: '0 F', label: 'booking fee for clients' },
   ],
 }
 
