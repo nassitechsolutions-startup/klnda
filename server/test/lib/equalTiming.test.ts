@@ -30,6 +30,15 @@ describe('answerAfterFloor', () => {
     expect(await settleTime(answerAfterFloor(Date.now(), 3000, work))).toBe(3000)
   })
 
+  // A rejection after the floor answered would otherwise be unhandled and take the process down.
+  it('swallows a rejection of the work, at or after the floor', async () => {
+    const late = new Promise((_, reject) => setTimeout(() => reject(new Error('provider down')), 5000))
+    expect(await settleTime(answerAfterFloor(Date.now(), 3000, late))).toBe(3000)
+    await vi.advanceTimersByTimeAsync(3000)
+    const early = Promise.reject(new Error('provider down'))
+    expect(await settleTime(answerAfterFloor(Date.now(), 3000, early))).toBe(3000)
+  })
+
   // Time already spent before the call counts toward the floor.
   it('counts from the start of the request, not from the call', async () => {
     const startedAt = Date.now() - 1000

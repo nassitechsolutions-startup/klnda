@@ -70,12 +70,32 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * Returns the provider reference when there is one, so the row records what the provider called
  * this send and a support question can be answered later.
  */
+/**
+ * A payload key, never sent to the provider, after which the message is pointless: an ISO instant.
+ * The password-reset e-mail carries its link's expiry. A send that failed at once is retried by the
+ * next run of the queue, up to thirty minutes later, and a link that is dead on arrival only
+ * confuses its reader: the row fails instead, and the person asks for a new link.
+ */
+export const SEND_BEFORE_KEY = 'sendBefore'
+
+export function expiredBeforeSending(payload: Record<string, unknown>, now = Date.now()): boolean {
+  const sendBefore = payload[SEND_BEFORE_KEY]
+  if (typeof sendBefore !== 'string') return false
+  const limit = Date.parse(sendBefore)
+  return Number.isFinite(limit) && limit <= now
+}
+
 async function deliver(deps: WorkerDeps, notification: DueNotification): Promise<string | null> {
   const locale = notification.locale === 'en' ? 'en' : 'fr'
   const payload = notification.payload ?? {}
+  if (expiredBeforeSending(payload)) throw new Error('expired before it could be sent')
   // Every value a template interpolates arrives as a string: the provider's substitution is
   // textual, and a number left as a number has been observed to render as an empty placeholder.
-  const variables = Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)]))
+  const variables = Object.fromEntries(
+    Object.entries(payload)
+      .filter(([key]) => key !== SEND_BEFORE_KEY)
+      .map(([key, value]) => [key, String(value)]),
+  )
 
   switch (notification.channel) {
     case 'whatsapp': {

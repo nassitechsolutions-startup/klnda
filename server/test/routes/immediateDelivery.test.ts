@@ -51,7 +51,7 @@ describe('messages a request queues', () => {
 
   // Including the password-reset e-mail: its link lives thirty minutes, as long as the scheduler's
   // cadence, so left to the queue it could arrive expired. Its route keeps the timing equal instead
-  // (auth.ts RESET_ANSWER_MS; test/routes/forgotPasswordTiming.test.ts).
+  // (auth.ts RESET_ANSWER_MS; the timing tests in test/routes/auth.test.ts).
   it('including the password-reset e-mail', async () => {
     const delivered: string[][] = []
     const { app } = await appQueuing('password_reset', delivered)

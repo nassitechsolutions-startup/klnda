@@ -4,8 +4,8 @@ import type { TaskName } from './tasks.js'
  * Which tasks an external cron that fires every thirty minutes starts at a given time (UTC).
  *
  * One cron, not one per task: Cloudflare's free plan allows five per account. The cadences:
- *   - all four tasks, every thirty minutes. Spec §7.8 and §8.5 say every fifteen; this is a
- *     deliberate departure (below), not an oversight.
+ *   - all four tasks, every thirty minutes (spec §7.8 and §8.5, amended on 2026-12-08 from
+ *     fifteen; the reasons below).
  *
  * The queue (reminders, invitations, password-reset links) was drained every minute for a while. On
  * Neon's free plan that kept the database awake around the clock, since it only sleeps after five
@@ -22,8 +22,8 @@ import type { TaskName } from './tasks.js'
  * more than 35 s, night after night (2026-12-06 19:00 to 2026-12-07 00:00 UTC), while the runs at
  * :15, :30 and :45 connected in about a second. Off the hour, every run lands in a quiet minute.
  *
- * The Better Stack heartbeat of the jobs expects a beat every thirty minutes (period 1800 s) to
- * match: a longer cadence than the heartbeat's period plus grace reads as jobs that stopped.
+ * The Better Stack heartbeat of the jobs expects a beat every thirty minutes (period 1800 s, grace
+ * 900 s) to match, configured outside this repository: deploy/scheduler/README.md.
  */
 export const OFFSET_MINUTES = 5
 export const INTERVAL_MINUTES = 30

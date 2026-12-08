@@ -10,8 +10,9 @@
  *   npm run jobs
  *
  * Every job is idempotent, so overlapping or late runs are safe. §7.8 asks for a quarter-hourly
- * cadence, which also serves the reminders of §15 and the daily checks of §10.2 and §10.5 well
- * enough: a fifteen-minute granularity on a J-1 reminder is invisible to the recipient.
+ * cadence; it runs every thirty minutes (lib/scheduled/cadence.ts), which still serves the
+ * reminders of §15 and the daily checks of §10.2 and §10.5: a J-1 reminder half an hour late is
+ * invisible to the recipient, and an H-2 one leaves at least an hour and a half ahead.
  *
  * Nothing here sends a message. The jobs queue, and the worker drains the queue.
  *

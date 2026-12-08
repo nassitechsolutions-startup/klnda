@@ -1,5 +1,5 @@
 /**
- * One-off runner for the Google Calendar sync (spec §8.5), meant to run every 15 minutes:
+ * One-off runner for the Google Calendar sync (spec §8.5), meant to run every 30 minutes (lib/scheduled/cadence.ts):
  *
  *   npm run calendar
  *

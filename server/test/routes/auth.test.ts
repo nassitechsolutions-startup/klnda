@@ -344,9 +344,10 @@ describe('POST /api/auth/logout', () => {
 // minutes, a link valid thirty minutes could arrive expired), so the answer time is fixed: a known
 // address must not answer slower than an unknown one, whatever the provider does.
 describe('POST /api/auth/forgot-password timing', () => {
-  const FLOOR_MS = 600
-  // Generous for a CI machine, yet far below what a sending provider would add.
-  const SLACK_MS = 350
+  // Wide enough that a loaded CI machine's queries fit inside it, as they must in production.
+  const FLOOR_MS = 1500
+  // Generous for a CI machine, yet below what a slow provider (3 s here) would add.
+  const SLACK_MS = 800
 
   async function timed(app: Awaited<ReturnType<typeof buildTestApp>>['app'], email: string) {
     const started = Date.now()
@@ -378,6 +379,8 @@ describe('POST /api/auth/forgot-password timing', () => {
       expect(ms).toBeGreaterThanOrEqual(FLOOR_MS - 5)
       expect(ms).toBeLessThan(FLOOR_MS + SLACK_MS)
     }
+    // The e-mail's 150 ms does not show: both answer at the floor.
+    expect(Math.abs(known.ms - unknown.ms)).toBeLessThan(150)
   })
 
   // A slow provider would otherwise hold the known address's answer back.

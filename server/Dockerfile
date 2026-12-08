@@ -6,10 +6,10 @@
 #   node --enable-source-maps scripts/migrate.js   apply pending migrations, before a deploy
 #   node --enable-source-maps scripts/bootstrap.js prepare a fresh production database, ONCE, from the
 #                                                  operator's machine (see the script; it refuses to run on a platform)
-#   node --enable-source-maps scripts/jobs.js      scheduled work, every 15 minutes
+#   node --enable-source-maps scripts/jobs.js      scheduled work, every 30 minutes
 #   node --enable-source-maps scripts/worker.js    drain the notification queue
 #   node --enable-source-maps scripts/reconcile.js reconcile pending Mobile Money payments
-#   node --enable-source-maps scripts/calendar.js  Google Calendar sync both ways, every 15 minutes
+#   node --enable-source-maps scripts/calendar.js  Google Calendar sync both ways, every 30 minutes
 #                                                  (exits 0 doing nothing when the sync is not configured)
 #
 # None of the one-off processes needs COOKIE_SECRET: give it to the API service only.

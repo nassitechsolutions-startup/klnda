@@ -797,7 +797,7 @@ L'entreprise peut marquer « Absence client » **seulement sur un RDV passé** (
 
 ### 7.8 Passage automatique à TERMINE
 
-Tâche planifiée (toutes les 15 min) : `CONFIRME` avec `ends_at < now() - 15 min` et pas de `no_show_at` → `TERMINE`, `completed_at = ends_at`.
+Tâche planifiée (toutes les 30 min, décision du 2026-12-08 pour ménager le forfait gratuit de la base) : `CONFIRME` avec `ends_at < now() - 15 min` et pas de `no_show_at` → `TERMINE`, `completed_at = ends_at`.
 
 ---
 
@@ -845,7 +845,7 @@ Connexion OAuth 2.0 à un compte Google, **une entreprise ↔ un agenda**. **Pé
 
 Les deux sens :
 1. **klnda → Google** : tout rendez-vous qui passe en `CONFIRME` crée un événement (titre = service + nom du client, durée = `duration_minutes`, lieu = adresse de l'entreprise) ; `google_event_id` est stocké sur le rendez-vous. `ANNULE`, `REFUSE` et les replanifications mettent l'événement à jour ou le suppriment.
-2. **Google → klnda** : les événements « occupé » de l'agenda lié **bloquent les créneaux** au même titre qu'un rendez-vous (§12.3), tampon compris. Rafraîchissement par webhook `watch`, plus un rattrapage complet toutes les 15 minutes.
+2. **Google → klnda** : les événements « occupé » de l'agenda lié **bloquent les créneaux** au même titre qu'un rendez-vous (§12.3), tampon compris. Rafraîchissement par webhook `watch`, plus un rattrapage complet toutes les 30 minutes.
 
 Échec de rafraîchissement du jeton → `status = error`, `last_error`, e-mail à l'entreprise. **Aucune conséquence sur la disponibilité publique.**
 
@@ -854,8 +854,8 @@ Déconnexion : les événements déjà poussés **restent dans l'agenda Google**
 Mise en œuvre :
 - **Autorisations minimales** : `calendar.calendarlist.readonly` (lister les agendas pour en choisir un) et `calendar.events.owned` (événements des seuls agendas **possédés** par le compte). Un consentement où une autorisation est décochée, ou sans jeton de rafraîchissement, est refusé. Seul un agenda que Google liste comme possédé peut être choisi ; rien n'est présélectionné.
 - **Jetons chiffrés au repos** (AES-256-GCM, trousseau `TOKEN_ENCRYPTION_KEYS` rotatif, valeur liée à sa ligne et à son champ), jamais renvoyés par l'API ; révoqués chez Google à la déconnexion.
-- **klnda → Google** : chaque changement de statut écrit une ligne dans `calendar_outbox` dans la même requête ; le processus `npm run calendar` (toutes les 15 min) aligne l'événement sur le statut **courant** du rendez-vous (`CONFIRME`, `TERMINE`, `NO_SHOW` → l'événement existe ; sinon il est supprimé). La prise et la confirmation de rendez-vous n'appellent jamais Google, et l'écriture dans la file ne peut pas les faire échouer. Reprises espacées (1 min, 5 min, 30 min, 2 h, puis 6 h).
-- **Google → klnda** : événements « occupé » de l'agenda lié sur 120 jours (les événements « disponible », annulés ou créés par klnda sont ignorés ; un événement « toute la journée » occupe la journée dans le fuseau de l'entreprise), remplacés d'un seul tenant à chaque passage de 15 min et sur notification `watch` (si `GOOGLE_CALENDAR_WEBHOOK_URL` est configurée), authentifiée par le jeton du canal comparé en empreinte à temps constant.
+- **klnda → Google** : chaque changement de statut écrit une ligne dans `calendar_outbox` dans la même requête ; le processus `npm run calendar` (toutes les 30 min) aligne l'événement sur le statut **courant** du rendez-vous (`CONFIRME`, `TERMINE`, `NO_SHOW` → l'événement existe ; sinon il est supprimé). La prise et la confirmation de rendez-vous n'appellent jamais Google, et l'écriture dans la file ne peut pas les faire échouer. Reprises espacées (1 min, 5 min, 30 min, 2 h, puis 6 h).
+- **Google → klnda** : événements « occupé » de l'agenda lié sur 120 jours (les événements « disponible », annulés ou créés par klnda sont ignorés ; un événement « toute la journée » occupe la journée dans le fuseau de l'entreprise), remplacés d'un seul tenant à chaque passage de 30 min et sur notification `watch` (si `GOOGLE_CALENDAR_WEBHOOK_URL` est configurée), authentifiée par le jeton du canal comparé en empreinte à temps constant.
 - **Erreur** : un rafraîchissement refusé passe l'intégration en `error`, envoie **un seul** e-mail `gcal_sync_error`, et les blocs importés cessent de compter ; une panne passagère est simplement reprise.
 
 ---

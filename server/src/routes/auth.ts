@@ -40,11 +40,13 @@ const OTP_MAX_ATTEMPTS = 5
 const RESET_TOKEN_TTL_MINUTES = 30
 const RESET_RESEND_LOCK_SECONDS = 60
 /**
- * How long POST /forgot-password always takes, account or not (ASVS V6, equal timing). Above the
- * time the e-mail usually takes to send (the immediate sending stops starting messages after 3 s,
- * worker.ts IMMEDIATE_DELIVERY), so the known-address path ends inside it.
+ * How long POST /forgot-password always takes after its throttle check, account or not (ASVS V6,
+ * equal timing). Longer than the known-address path at its worst while the database is awake: a
+ * few indexed queries, then one e-mail whose provider call is cut at 2.5 s (app.ts
+ * IMMEDIATE_PROVIDER_TIMEOUT_MS) and its markSent. So the send has finished, or its claim has been
+ * handed back, before the answer leaves; after the answer Cloud Run takes the processor away.
  */
-export const RESET_ANSWER_MS = 3000
+export const RESET_ANSWER_MS = 4000
 
 interface AuthRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -291,7 +293,6 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
   })
 
   fastify.post('/forgot-password', async (request: FastifyRequest, reply: FastifyReply) => {
-    const startedAt = Date.now()
     const body = forgotPasswordBodySchema.parse(request.body)
     const email = body.email.trim()
 
@@ -301,6 +302,10 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
     const throttleRules = resetThrottleRules(request.ip)
     if (await isThrottled(db, throttleRules)) throw Errors.loginRateLimited()
     await recordFailure(db, throttleRules)
+    // The fixed answer time counts from here, after the first queries: a database waking from
+    // sleep spends its wake-up time on them, the same for every address, and that time no longer
+    // eats into the margin that hides the known-address path's extra work.
+    const startedAt = Date.now()
 
     const userResult = await db.query<{ id: string; email: string; locale: Locale }>(
       'SELECT id, email, locale FROM users WHERE email = $1 AND deleted_at IS NULL',
@@ -348,7 +353,12 @@ export async function authRoutes(fastify: FastifyInstance, opts: AuthRoutesOptio
           recipientUserId: user.id,
           addresses: { email: user.email },
           locale: user.locale ?? 'fr',
-          payload: { resetUrl, ttlMinutes: RESET_TOKEN_TTL_MINUTES },
+          payload: {
+            resetUrl,
+            ttlMinutes: RESET_TOKEN_TTL_MINUTES,
+            // Not sent once the link it carries is dead (worker.ts SEND_BEFORE_KEY).
+            sendBefore: new Date(Date.now() + RESET_TOKEN_TTL_MINUTES * 60_000).toISOString(),
+          },
         })
         devResetUrl = resetUrl
       }
