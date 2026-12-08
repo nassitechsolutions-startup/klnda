@@ -20,13 +20,13 @@ import { validateEmail } from '@/lib/email'
 import { cn } from '@/lib/utils'
 import { DocumentUploadCard } from './components/DocumentUploadCard'
 import { OnboardingStepper } from './components/OnboardingStepper'
-import { getCategories, type BusinessCategory } from '@/lib/categoriesApi'
+import { getCategories, type BusinessCategory, isValidCategoryOther, OTHER_CATEGORY_SLUG } from '@/lib/categoriesApi'
 import { BUSINESS_CITIES } from './lib/categories'
 import { fileToDataUrl, submitOnboarding } from './lib/onboardingApi'
 import { formatFileSize, isValidBusinessPhone, validateDocumentFile, validateRequired } from './lib/validation'
 
 type Step = 1 | 2 | 3
-type FieldName = 'name' | 'category' | 'phone' | 'address' | 'area' | 'city' | 'email'
+type FieldName = 'name' | 'category' | 'categoryOther' | 'phone' | 'address' | 'area' | 'city' | 'email'
 
 /** Text on a document stays readable at 2200 px; well under the 5 MB limit once a JPEG. */
 const DOCUMENT_PHOTO = { maxEdge: 2200, maxBytes: 1_500_000 }
@@ -45,6 +45,9 @@ export function OnboardingPage() {
 
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
+  // With "Autre", the owner names their kind of business (shown to visitors instead of "Autre").
+  const [categoryOther, setCategoryOther] = useState('')
+  const isOther = category === OTHER_CATEGORY_SLUG
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
   const [area, setArea] = useState('')
@@ -99,6 +102,7 @@ export function OnboardingPage() {
     const errors: Partial<Record<FieldName, string>> = {}
     if (validateRequired(name)) errors.name = t('onboarding.errors.name')
     if (validateRequired(category)) errors.category = t('onboarding.errors.category')
+    else if (isOther && !isValidCategoryOther(categoryOther)) errors.categoryOther = t('onboarding.errors.categoryOther')
     if (validateRequired(phone)) errors.phone = t('onboarding.errors.phone')
     else if (!isValidBusinessPhone(phone)) errors.phone = t('onboarding.errors.phoneInvalid')
     if (validateRequired(address)) errors.address = t('onboarding.errors.address')
@@ -107,7 +111,7 @@ export function OnboardingPage() {
     const emailError = validateEmail(email)
     if (emailError) errors.email = t(emailError === 'required' ? 'onboarding.errors.email' : 'onboarding.errors.emailInvalid')
     return errors
-  }, [name, category, phone, address, area, city, email, t])
+  }, [name, category, isOther, categoryOther, phone, address, area, city, email, t])
 
   function showError(field: FieldName) {
     return touched[field] ? fieldErrors[field] : undefined
@@ -171,6 +175,7 @@ export function OnboardingPage() {
       return { message: t('onboarding.errors.submitNumber', { doc: kind.toUpperCase() }), step: 2 }
     }
     if (err.field === 'phone') return { message: t('onboarding.errors.phoneInvalid'), step: 1 }
+    if (err.field === 'categoryOther') return { message: t('onboarding.errors.categoryOther'), step: 1 }
     if (err.field) return { message: t('onboarding.errors.submitInvalid'), step: 1 }
     return { message: t('onboarding.errors.submitGeneric'), step: 3 }
   }
@@ -179,7 +184,7 @@ export function OnboardingPage() {
     setServerError(undefined)
     if (step === 1) {
       if (Object.keys(fieldErrors).length > 0) {
-        setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
+        setTouched({ name: true, category: true, categoryOther: true, phone: true, address: true, area: true, city: true, email: true })
         scrollToFirstError()
         return
       }
@@ -216,6 +221,7 @@ export function OnboardingPage() {
       await submitOnboarding({
         name: name.trim(),
         categorySlug: category,
+        categoryOther: isOther ? categoryOther.replace(/s+/g, ' ').trim() : '',
         phone,
         address: address.trim(),
         area: area.trim(),
@@ -236,7 +242,7 @@ export function OnboardingPage() {
       setServerError(message)
       if (fixAt !== 3) {
         setStep(fixAt)
-        if (fixAt === 1) setTouched({ name: true, category: true, phone: true, address: true, area: true, city: true, email: true })
+        if (fixAt === 1) setTouched({ name: true, category: true, categoryOther: true, phone: true, address: true, area: true, city: true, email: true })
       }
       scrollToFirstError()
     } finally {
@@ -258,7 +264,10 @@ export function OnboardingPage() {
   const categoryName = categories.find((c) => c.slug === category)
   const recap: { label: string; value: string }[] = [
     { label: t('onboarding.fields.name'), value: name },
-    { label: t('onboarding.fields.category'), value: categoryName ? (i18n.language === 'en' ? categoryName.nameEn : categoryName.nameFr) : category },
+    {
+      label: t('onboarding.fields.category'),
+      value: isOther ? categoryOther.trim() : categoryName ? (i18n.language === 'en' ? categoryName.nameEn : categoryName.nameFr) : category,
+    },
     { label: t('onboarding.fields.phone'), value: phone },
     { label: t('onboarding.fields.address'), value: address },
     { label: t('onboarding.fields.area'), value: area },
@@ -383,6 +392,21 @@ export function OnboardingPage() {
                     ))}
                   </IconSelect>
                 </Field>
+
+                {isOther && (
+                  <Field label={t('onboarding.fields.categoryOther')} htmlFor="business-category-other" error={showError('categoryOther')}>
+                    <IconInput
+                      id="business-category-other"
+                      icon="tag"
+                      value={categoryOther}
+                      maxLength={60}
+                      placeholder={t('onboarding.fields.categoryOtherPlaceholder')}
+                      onChange={(e) => setCategoryOther(e.target.value)}
+                      onBlur={() => markTouched('categoryOther')}
+                      error={Boolean(showError('categoryOther'))}
+                    />
+                  </Field>
+                )}
 
                 <Field label={t('onboarding.fields.phone')} htmlFor="business-phone" error={showError('phone')}>
                   <IconInput

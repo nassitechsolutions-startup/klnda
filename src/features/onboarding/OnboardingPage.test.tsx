@@ -30,6 +30,7 @@ const CATEGORIES = {
   categories: [
     { id: 1, slug: 'coiffure-tresses', nameFr: 'Coiffure & tresses', nameEn: 'Hair & braids', icon: 'scissors' },
     { id: 2, slug: 'beaute-soins', nameFr: 'Beauté & soins', nameEn: 'Beauty & skincare', icon: 'sparkles' },
+    { id: 7, slug: 'autre', nameFr: 'Autre', nameEn: 'Other', icon: 'layout-grid' },
   ],
 }
 
@@ -105,6 +106,25 @@ describe('OnboardingPage', () => {
 
     expect(await screen.findByText('Indiquez le nom de votre entreprise.')).toBeInTheDocument()
     expect(screen.getByText('Choisissez une catégorie.')).toBeInTheDocument()
+  })
+
+  // Decision of 2026-12-08: with "Autre", the owner names their kind of business.
+  it('asks for the kind of business only when "Autre" is chosen, and requires it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('option', { name: 'Autre' })
+    expect(screen.queryByLabelText("Votre type d'activité")).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Catégorie'), 'autre')
+    const other = screen.getByLabelText("Votre type d'activité")
+    await user.type(other, 'x')
+    await user.click(screen.getByRole('button', { name: 'Continuer' }))
+
+    expect(await screen.findByText("Indiquez votre type d'activité (2 caractères au moins).")).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Vos justificatifs.' })).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Catégorie'), 'coiffure-tresses')
+    expect(screen.queryByLabelText("Votre type d'activité")).not.toBeInTheDocument()
   })
 
   it(

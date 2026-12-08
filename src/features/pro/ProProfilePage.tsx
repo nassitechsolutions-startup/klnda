@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import { IconInput } from '@/components/IconInput'
 import { IconSelect } from '@/components/IconSelect'
 import { Button } from '@/components/ui/button'
-import { getCategories, type BusinessCategory } from '@/lib/categoriesApi'
+import { getCategories, type BusinessCategory, isValidCategoryOther, OTHER_CATEGORY_SLUG } from '@/lib/categoriesApi'
 import { validateRequired } from '@/features/onboarding/lib/validation'
 import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
@@ -38,6 +38,7 @@ function toInput(profile: ProProfile): ProProfileInput {
   return {
     name: profile.name,
     categorySlug: profile.categorySlug,
+    categoryOther: profile.categoryOther ?? '',
     address: profile.address,
     area: profile.area,
     phone: profile.phone,
@@ -150,6 +151,7 @@ export function ProProfilePage() {
     }
     const emailError = validateEmail(input.email)
     if (emailError) found.email = t(`pro.profile.errors.email.${emailError}`)
+    if (input.categorySlug === OTHER_CATEGORY_SLUG && !isValidCategoryOther(input.categoryOther)) found.categoryOther = t('onboarding.errors.categoryOther')
     return found
   }
 
@@ -276,7 +278,7 @@ export function ProProfilePage() {
                       {!editing ? (
                         <span className="flex items-center gap-2.5 text-body text-ink-strong">
                           <Icon name={field.icon} size={16} className="shrink-0 text-ink-subtle" aria-hidden="true" />
-                          {field.key === 'categorySlug' ? categoryLabel(value) : value}
+                          {field.key === 'categorySlug' ? (shown.categorySlug === OTHER_CATEGORY_SLUG && shown.categoryOther ? shown.categoryOther : categoryLabel(value)) : value}
                         </span>
                       ) : field.key === 'categorySlug' ? (
                         <IconSelect
@@ -306,6 +308,25 @@ export function ProProfilePage() {
                         <p className="mt-1.5 text-caption text-status-danger-fg" role="alert">
                           {error}
                         </p>
+                      )}
+                      {/* With "Autre", the kind of business, shown to visitors in its place. */}
+                      {editing && field.key === 'categorySlug' && value === OTHER_CATEGORY_SLUG && (
+                        <div className="mt-2.5">
+                          <IconInput
+                            icon="tag"
+                            error={Boolean(errors.categoryOther)}
+                            aria-label={t('onboarding.fields.categoryOther')}
+                            placeholder={t('onboarding.fields.categoryOtherPlaceholder')}
+                            maxLength={60}
+                            value={shown.categoryOther}
+                            onChange={(event) => setDraft((prev) => (prev ? { ...prev, categoryOther: event.target.value } : prev))}
+                          />
+                          {errors.categoryOther && (
+                            <p className="mt-1.5 text-caption text-status-danger-fg" role="alert">
+                              {errors.categoryOther}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </dd>
                   </div>

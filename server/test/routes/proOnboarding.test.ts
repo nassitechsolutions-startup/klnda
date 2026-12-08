@@ -111,6 +111,54 @@ describe('POST /api/pro/onboarding/submit', () => {
     expect(kycBucket!.objects.size).toBe(filesBefore)
   })
 
+  // Decision of 2026-12-08: a business choosing "Autre" names its own kind of business.
+  describe('the "Autre" category', () => {
+    async function otherCategory() {
+      await testDb().query(
+        `INSERT INTO business_categories (slug, name_fr, name_en, icon, position, is_active) VALUES ('autre', 'Autre', 'Other', 'layout-grid', 99, true)
+         ON CONFLICT DO NOTHING`,
+      )
+      await testDb().query("UPDATE business_categories SET is_active = true WHERE slug = 'autre'")
+    }
+
+    it('requires the kind of business, and refuses one too short', async () => {
+      const { app } = buildTestApp()
+      const { cookie } = await createBusinessOwnerSession(app)
+      await otherCategory()
+
+      for (const categoryOther of ['', ' ', 'x']) {
+        const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie }, payload: validPayload({ categorySlug: 'autre', categoryOther }) })
+        expect(response.statusCode, JSON.stringify(categoryOther)).toBe(400)
+        expect(response.json().error).toMatchObject({ code: 'REQUIRED', field: 'categoryOther' })
+      }
+    })
+
+    it('stores the kind of business, shown to visitors in place of "Autre"', async () => {
+      const { app } = buildTestApp()
+      const { cookie } = await createBusinessOwnerSession(app)
+      await otherCategory()
+
+      const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie }, payload: validPayload({ categorySlug: 'autre', categoryOther: '  Salon   de tatouage ' }) })
+
+      expect(response.statusCode).toBe(201)
+      const stored = await testDb().query<{ category_other: string }>('SELECT category_other FROM businesses WHERE id = $1', [response.json().id])
+      expect(stored.rows[0]?.category_other).toBe('Salon de tatouage')
+    })
+
+    // A stale text from a category changed back must never show.
+    it('drops the text with any other category', async () => {
+      const { app } = buildTestApp()
+      const { cookie } = await createBusinessOwnerSession(app)
+      const categorySlug = await insertCategory()
+
+      const response = await app.inject({ method: 'POST', url: '/api/pro/onboarding/submit', headers: { cookie }, payload: validPayload({ categorySlug, categoryOther: 'Tatouage' }) })
+
+      expect(response.statusCode).toBe(201)
+      const stored = await testDb().query<{ category_other: string | null }>('SELECT category_other FROM businesses WHERE id = $1', [response.json().id])
+      expect(stored.rows[0]?.category_other).toBeNull()
+    })
+  })
+
   it('creates a pending business with documents and default weekly hours (spec §9.0/§8.3)', async () => {
     const { app } = buildTestApp()
     const { cookie } = await createBusinessOwnerSession(app)

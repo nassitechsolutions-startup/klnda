@@ -103,7 +103,7 @@ function BusinessListView({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-body-sm font-semibold text-ink-strong">{b.legalName}</div>
                   <div className="truncate font-mono text-caption text-ink-muted">
-                    {b.publicRef} · {i18n.language === 'fr' ? b.category.nameFr : b.category.nameEn} · {b.city}
+                    {b.publicRef} · {categoryShown(b.category, i18n.language)} · {b.city}
                   </div>
                 </div>
                 <span className="hidden text-caption text-ink-muted sm:block">{formatDate(b.registeredAt, i18n.language)}</span>
@@ -261,7 +261,7 @@ export function AdminBusinessesPage() {
   const fields: { icon: IconName; label: string; value: string }[] = detail
     ? [
         { icon: 'store', label: t('admin.businesses.detail.legalName'), value: detail.legalName },
-        { icon: 'tag', label: t('admin.businesses.detail.category'), value: i18n.language === 'fr' ? detail.category.nameFr : detail.category.nameEn },
+        { icon: 'tag', label: t('admin.businesses.detail.category'), value: categoryShown(detail.category, i18n.language) },
         { icon: 'map-pin', label: t('admin.businesses.detail.address'), value: `${detail.address} · ${detail.city}` },
         { icon: 'user', label: t('admin.businesses.detail.owner'), value: detail.ownerFullName },
         { icon: 'phone', label: t('admin.businesses.detail.phone'), value: detail.phone },
@@ -311,7 +311,7 @@ export function AdminBusinessesPage() {
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-h4 font-semibold text-ink-strong">{detail.legalName}</div>
                     <div className="text-caption text-ink-muted">
-                      {i18n.language === 'fr' ? detail.category.nameFr : detail.category.nameEn} · {detail.city}
+                      {categoryShown(detail.category, i18n.language)} · {detail.city}
                     </div>
                   </div>
                   <span className={cn('rounded-pill px-3 py-1 text-caption font-semibold', kycStatusClassName(detail.kycStatus))}>
@@ -410,4 +410,10 @@ export function AdminBusinessesPage() {
       )}
     </AdminLayout>
   )
+}
+
+/** "Autre — Salon de tatouage": the category, and the owner's own words when they chose "Autre". */
+function categoryShown(category: { nameFr: string; nameEn: string; other?: string | null }, language: string): string {
+  const name = language === 'fr' ? category.nameFr : category.nameEn
+  return category.other ? `${name} — ${category.other}` : name
 }

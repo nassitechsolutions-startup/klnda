@@ -289,6 +289,8 @@ export function deleteClosure(id: string) {
 export interface ProProfile {
   name: string
   categorySlug: string
+  /** With the "Autre" category, the kind of business the owner named; null otherwise. */
+  categoryOther?: string | null
   address: string
   area: string
   city: string
@@ -303,6 +305,8 @@ export interface ProProfile {
 export interface ProProfileInput {
   name: string
   categorySlug: string
+  /** Required with the "Autre" category, ignored by the API otherwise. */
+  categoryOther: string
   address: string
   area: string
   phone: string

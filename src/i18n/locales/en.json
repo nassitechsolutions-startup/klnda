@@ -592,6 +592,8 @@
       "logoReplace": "Replace the logo",
       "name": "Business name",
       "category": "Category",
+      "categoryOther": "Your type of business",
+      "categoryOtherPlaceholder": "E.g. tattoo studio, dry cleaner…",
       "phone": "Phone",
       "address": "Address",
       "area": "Area",
@@ -639,6 +641,7 @@
     "errors": {
       "name": "Enter your business name.",
       "category": "Choose a category.",
+      "categoryOther": "Name your type of business (at least 2 characters).",
       "phone": "Enter a phone number.",
       "address": "Enter your address.",
       "area": "Enter your area.",

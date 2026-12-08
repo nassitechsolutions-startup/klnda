@@ -9,7 +9,8 @@ export interface AdminBusinessListItem {
   city: string
   kycStatus: KycStatus
   registeredAt: string
-  category: { nameFr: string; nameEn: string }
+  /** `other`: with the "Autre" category, the kind of business the owner named. */
+  category: { nameFr: string; nameEn: string; other?: string | null }
   /** Shares its RCCM or NIU with a banned or suspended business. */
   registryAlert: boolean
   /** The images the business uploaded (public URLs), null until it does. */
