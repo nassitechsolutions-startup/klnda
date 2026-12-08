@@ -132,6 +132,7 @@
     "bannerTitle": "Cadrer la bannière"
   },
   "landing": {
+    "carousel": { "previous": "Précédent", "next": "Suivant", "goTo": "Afficher la photo {{n}}", "slides": "Photos" },
     "badge": "Disponibilités en temps réel",
     "h1a": "Le RDV",
     "h1b": "sans passer un appel.",

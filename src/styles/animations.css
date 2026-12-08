@@ -46,7 +46,8 @@
   100% { transform: translateY(-10.6em); }
 }
 
-/* Hero image carousel: first image stays underneath, the rest cross-fade on top of it. */
+/* Image cross-fade of the sign-in visual (AuthVisualPanel): first image stays underneath, the
+   rest cross-fade on top of it. The landing hero has its own swipeable carousel (HeroCarousel). */
 @keyframes carousel-fade {
   0% { opacity: 0; }
   1.6%, 8.6% { opacity: 1; }
