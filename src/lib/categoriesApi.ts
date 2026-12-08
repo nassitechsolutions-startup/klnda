@@ -20,8 +20,9 @@ export interface BusinessCategory {
   businessCount?: number
 }
 
-export function getCategories() {
-  return apiFetch<{ categories: BusinessCategory[] }>('/api/businesses/categories')
+/** With `counts`, each category carries how many businesses a visitor can find (the landing page). */
+export function getCategories(options: { counts?: boolean } = {}) {
+  return apiFetch<{ categories: BusinessCategory[] }>(options.counts ? '/api/businesses/categories?counts=1' : '/api/businesses/categories')
 }
 
 /** The label for the active locale — the row carries both, the caller picks one. */

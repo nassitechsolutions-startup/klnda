@@ -43,6 +43,7 @@ describe('SettingsCategoriesTab', () => {
     render(<SettingsCategoriesTab notify={vi.fn()} />)
 
     expect(await screen.findByText('4 entreprises (2 visibles)', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('0 entreprise (0 visible)', { exact: false })).toBeInTheDocument()
   })
 
   it('adds a category with its names and icon', async () => {

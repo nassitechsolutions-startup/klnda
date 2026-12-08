@@ -23,7 +23,7 @@ async function create(app: App, cookie: string, nameFr = `Catégorie ${unique()}
 }
 
 async function publicCategories(app: App) {
-  const response = await app.inject({ method: 'GET', url: '/api/businesses/categories' })
+  const response = await app.inject({ method: 'GET', url: '/api/businesses/categories?counts=1' })
   return response.json().categories as { id: number; slug: string; nameFr: string; imageUrl: string | null; businessCount: number }[]
 }
 
@@ -90,6 +90,23 @@ describe('admin categories: create and edit', () => {
     expect(second.slug).toBe(`${first.slug}-2`)
   })
 
+  // ?categorie=all is the search's "every category": a category must never get that slug.
+  it('never gives a category the reserved slug all', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app)
+    const created = await create(app, admin.cookie, 'All')
+    expect(created.statusCode).toBe(201)
+    expect(created.json().slug).toBe('all-2')
+  })
+
+  it('refuses an edit that changes nothing', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app)
+    const created = (await create(app, admin.cookie)).json()
+    const response = await app.inject({ method: 'PATCH', url: `/api/admin/categories/${created.id}`, headers: { cookie: admin.cookie }, payload: {} })
+    expect(response.statusCode).toBe(400)
+  })
+
   it.each([
     ['an icon outside the list', { icon: 'skull' }],
     ['an empty name', { nameFr: '   ' }],
@@ -138,6 +155,20 @@ describe('admin categories: create and edit', () => {
     expect(remove.json().error.code).toBe('LAST_CATEGORY')
   })
 
+  // Two categories created at the same instant can share a position: moving must still work.
+  it('moves a category past one that shares its position', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app)
+    const a = (await create(app, admin.cookie)).json()
+    const b = (await create(app, admin.cookie)).json()
+    await testDb().query('UPDATE business_categories SET position = $1 WHERE id = $2', [a.position, b.id])
+
+    const moved = await app.inject({ method: 'POST', url: `/api/admin/categories/${b.id}/move`, headers: { cookie: admin.cookie }, payload: { direction: 'up' } })
+
+    const ids = (moved.json().categories as { id: number }[]).map((c) => c.id)
+    expect(ids.indexOf(b.id)).toBe(ids.indexOf(a.id) - 1)
+  })
+
   it('moves a category up and down, swapping with its neighbour', async () => {
     const { app } = buildTestApp()
     const admin = await createAdminSession(app)
@@ -148,6 +179,8 @@ describe('admin categories: create and edit', () => {
 
     const ids = (moved.json().categories as { id: number }[]).map((c) => c.id)
     expect(ids.indexOf(b.id)).toBeLessThan(ids.indexOf(a.id))
+    const journal = await testDb().query("SELECT metadata FROM moderation_log WHERE actor_user_id = $1 AND action = 'category_update'", [admin.id])
+    expect(journal.rows[0]?.metadata).toMatchObject({ categoryId: b.id, fields: ['position'], direction: 'up' })
     // Moving the first one further up changes nothing and fails nothing.
     const first = ids[0]!
     const again = await app.inject({ method: 'POST', url: `/api/admin/categories/${first}/move`, headers: { cookie: admin.cookie }, payload: { direction: 'up' } })
@@ -214,6 +247,13 @@ describe('admin categories: photo', () => {
 })
 
 describe('GET /api/businesses/categories counts', () => {
+  // The sign-up and the search read this list often and show no count.
+  it('leaves the counts out unless asked', async () => {
+    const { app } = buildTestApp()
+    const response = await app.inject({ method: 'GET', url: '/api/businesses/categories' })
+    expect(response.json().categories[0]).not.toHaveProperty('businessCount')
+  })
+
   // The landing page used to show invented figures ("214 salons").
   it('counts only the businesses a visitor can find', async () => {
     const { app } = buildTestApp()

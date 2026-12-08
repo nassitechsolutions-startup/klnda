@@ -94,7 +94,11 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
     const phoneDigits = normalizeCmPhone(body.phone)
     if (!phoneDigits) throw Errors.validation('phone', 'PHONE_INVALID')
 
-    const category = await db.query<{ id: number }>('SELECT id FROM business_categories WHERE slug = $1', [body.categorySlug])
+    // A hidden category takes no new business, as at sign-up; one already in it keeps it.
+    const category = await db.query<{ id: number }>(
+      'SELECT id FROM business_categories WHERE slug = $1 AND (is_active OR id = (SELECT category_id FROM businesses WHERE id = $2))',
+      [body.categorySlug, business.id],
+    )
     const categoryId = category.rows[0]?.id
     if (categoryId === undefined) throw Errors.validation('categorySlug', 'INVALID')
 

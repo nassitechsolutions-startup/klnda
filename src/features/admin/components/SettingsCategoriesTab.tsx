@@ -90,7 +90,7 @@ function CategoryRow({
             {!category.isActive && <span className="rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-muted">{t('admin.categories.hidden')}</span>}
           </p>
           <p className="mt-0.5 font-mono text-caption text-ink-muted">
-            {t('admin.categories.counts', { count: category.businessCount, visible: category.visibleCount })} · /{category.slug}
+            {t('admin.categories.counts', { count: category.businessCount })} ({t('admin.categories.visible', { count: category.visibleCount })}) · /{category.slug}
           </p>
         </div>
         <div className="flex items-center gap-1.5">

@@ -26,14 +26,18 @@ export async function businessRoutes(fastify: FastifyInstance, opts: BusinessRou
   //
   // The landing page's category cards read it too: the photo an admin set, and how many businesses
   // a visitor would find there (lib/visibility.ts, the search's own rule), never an invented figure.
-  fastify.get('/categories', async (_request: FastifyRequest, reply: FastifyReply) => {
-    const result = await db.query<{ id: number; slug: string; name_fr: string; name_en: string; icon: string; image_url: string | null; visible_count: string }>(
+  // The counts only when asked (?counts=1, the landing page): they scan the businesses, and the
+  // sign-up and the search, which read this list far more often, do not show them.
+  fastify.get('/categories', async (request: FastifyRequest<{ Querystring: { counts?: string } }>, reply: FastifyReply) => {
+    const withCounts = request.query.counts === '1'
+    const result = await db.query<{ id: number; slug: string; name_fr: string; name_en: string; icon: string; image_url: string | null; visible_count: string | null }>(
       `SELECT c.id, c.slug, c.name_fr, c.name_en, c.icon, c.image_url,
-              (SELECT count(*) FROM businesses b LEFT JOIN subscriptions sub ON sub.business_id = b.id
-                WHERE b.category_id = c.id AND ${publiclyVisibleSql('b', 'sub')}) AS visible_count
+              CASE WHEN $1 THEN (SELECT count(*) FROM businesses b LEFT JOIN subscriptions sub ON sub.business_id = b.id
+                WHERE b.category_id = c.id AND ${publiclyVisibleSql('b', 'sub')}) END AS visible_count
          FROM business_categories c
         WHERE c.is_active = true
         ORDER BY c.position, c.id`,
+      [withCounts],
     )
     reply.send({
       categories: result.rows.map((c) => ({
@@ -43,7 +47,7 @@ export async function businessRoutes(fastify: FastifyInstance, opts: BusinessRou
         nameEn: c.name_en,
         icon: c.icon,
         imageUrl: c.image_url,
-        businessCount: Number(c.visible_count),
+        ...(c.visible_count === null ? {} : { businessCount: Number(c.visible_count) }),
       })),
     })
   })

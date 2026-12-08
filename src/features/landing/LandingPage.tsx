@@ -27,7 +27,7 @@ export function LandingPage() {
 
   useEffect(() => {
     let active = true
-    getCategories()
+    getCategories({ counts: true })
       .then((result) => {
         if (active) setCategories(result.categories)
       })

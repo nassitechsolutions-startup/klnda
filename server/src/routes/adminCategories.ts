@@ -51,6 +51,9 @@ function view(row: CategoryRow) {
   }
 }
 
+/** Slugs the search gives a meaning of its own: `?categorie=all` means no filter. */
+const RESERVED_SLUGS = ['all']
+
 /** Migration 0025: two categories must not share a French name, whatever its case or spaces. */
 const NAME_INDEX = 'business_categories_name_fr_key'
 
@@ -59,6 +62,7 @@ const createSchema = z.object({ nameFr: name, nameEn: name, icon: z.enum(CATEGOR
 const updateSchema = z
   .object({ nameFr: name.optional(), nameEn: name.optional(), icon: z.enum(CATEGORY_ICONS).optional(), isActive: z.boolean().optional() })
   .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: 'nothing to change' })
 const moveSchema = z.object({ direction: z.enum(['up', 'down']) }).strict()
 const idSchema = z.coerce.number().int().min(1).max(32767)
 
@@ -90,10 +94,19 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     )
   }
 
-  /** Refuses to leave the sign-up with nothing to offer. */
-  async function assertAnotherActive(id: number) {
-    const others = await db.query('SELECT 1 FROM business_categories WHERE is_active AND id <> $1 LIMIT 1', [id])
-    if (others.rows.length === 0) throw Errors.lastCategory()
+  /**
+   * Hiding or deleting a category must leave another one visible, or the sign-up has nothing to
+   * offer. Checked inside the write: this CTE locks the visible categories, so a second admin
+   * hiding the other one at the same instant waits, then sees it hidden and is refused.
+   */
+  const OTHERS_VISIBLE_CTE = `visible AS (SELECT id FROM business_categories WHERE is_active FOR UPDATE)`
+  const ANOTHER_VISIBLE = `EXISTS (SELECT 1 FROM visible WHERE visible.id <> $1)`
+
+  /** Why a guarded write changed nothing: the category is gone, or it was the last visible one. */
+  async function refusal(id: number): Promise<never> {
+    const exists = await db.query('SELECT 1 FROM business_categories WHERE id = $1', [id])
+    if (exists.rows.length === 0) throw Errors.notFound()
+    throw Errors.lastCategory()
   }
 
   fastify.get('/', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -118,10 +131,12 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
            FROM (SELECT $1::text AS candidate, 1 AS rank
                  UNION ALL SELECT $1::text || '-' || g, g FROM generate_series(2, 99) AS g) candidates
           WHERE NOT EXISTS (SELECT 1 FROM business_categories WHERE slug = candidates.candidate)
+            -- The search's "every category" key (search.ts, the Tout chip).
+            AND candidate NOT IN (SELECT unnest($5::text[]))
           ORDER BY rank
           LIMIT 1
          RETURNING id, slug`,
-        [base, body.nameFr, body.nameEn, body.icon],
+        [base, body.nameFr, body.nameEn, body.icon, RESERVED_SLUGS],
       )
     } catch (err) {
       if (isUniqueViolation(err, NAME_INDEX) || isUniqueViolation(err, 'business_categories_slug_key')) throw Errors.categoryNameTaken()
@@ -137,15 +152,15 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     const admin = await requireAdmin(db, request)
     const id = idSchema.parse(request.params.id)
     const body = updateSchema.parse(request.body ?? {})
-    if (body.isActive === false) await assertAnotherActive(id)
 
     let updated
     try {
       updated = await db.query<{ name_fr: string }>(
-        `UPDATE business_categories
+        `WITH ${OTHERS_VISIBLE_CTE}
+         UPDATE business_categories
             SET name_fr = coalesce($2, name_fr), name_en = coalesce($3, name_en),
                 icon = coalesce($4, icon), is_active = coalesce($5, is_active), updated_at = now()
-          WHERE id = $1
+          WHERE id = $1 AND ($5::boolean IS DISTINCT FROM false OR ${ANOTHER_VISIBLE})
           RETURNING name_fr`,
         [id, body.nameFr ?? null, body.nameEn ?? null, body.icon ?? null, body.isActive ?? null],
       )
@@ -154,28 +169,41 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
       throw err
     }
     const row = updated.rows[0]
-    if (!row) throw Errors.notFound()
+    if (!row) return refusal(id)
     await journal(admin.id, 'category_update', row.name_fr, { categoryId: id, fields: Object.keys(body) })
     reply.send(await readOne(id))
   })
 
-  /** Swaps the category with its neighbour, in one statement so two clicks cannot interleave. */
+  /**
+   * Swaps the category with its neighbour in the displayed order (position, then id), renumbering
+   * every category 0, 1, 2… in the same statement: two categories created at the same instant can
+   * share a position, and a plain swap of two equal positions would change nothing.
+   */
   fastify.post('/:id/move', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
-    await requireAdmin(db, request)
+    const admin = await requireAdmin(db, request)
     const id = idSchema.parse(request.params.id)
     const { direction } = moveSchema.parse(request.body)
-    const neighbour = direction === 'up' ? 'n.position < c.position ORDER BY n.position DESC, n.id DESC' : 'n.position > c.position ORDER BY n.position ASC, n.id ASC'
-    const exists = await db.query('SELECT 1 FROM business_categories WHERE id = $1', [id])
-    if (exists.rows.length === 0) throw Errors.notFound()
-    await db.query(
-      `WITH c AS (SELECT id, position FROM business_categories WHERE id = $1 FOR UPDATE),
-            n AS (SELECT n.id, n.position FROM business_categories n, c WHERE ${neighbour} LIMIT 1 FOR UPDATE OF n)
-       UPDATE business_categories t
-          SET position = CASE WHEN t.id = c.id THEN n.position ELSE c.position END, updated_at = now()
-         FROM c, n
-        WHERE t.id IN (c.id, n.id)`,
-      [id],
+    const moved = await db.query<{ name_fr: string }>(
+      `WITH ordered AS (SELECT id, (row_number() OVER (ORDER BY position, id) - 1)::int AS rank FROM business_categories),
+            me AS (SELECT rank FROM ordered WHERE id = $1),
+            target AS (SELECT CASE WHEN $2 = 'up' THEN me.rank - 1 ELSE me.rank + 1 END AS rank FROM me),
+            renumbered AS (
+              UPDATE business_categories t
+                 SET position = CASE
+                       WHEN target.rank < 0 OR target.rank >= (SELECT count(*) FROM ordered) THEN o.rank
+                       WHEN o.rank = me.rank THEN target.rank
+                       WHEN o.rank = target.rank THEN me.rank
+                       ELSE o.rank END,
+                     updated_at = now()
+                FROM ordered o, me, target
+               WHERE t.id = o.id
+              RETURNING t.id, t.name_fr)
+       SELECT name_fr FROM renumbered WHERE id = $1`,
+      [id, direction],
     )
+    const row = moved.rows[0]
+    if (!row) throw Errors.notFound()
+    await journal(admin.id, 'category_update', row.name_fr, { categoryId: id, fields: ['position'], direction })
     const result = await db.query<CategoryRow>(`${LIST_SQL} ORDER BY c.position, c.id`)
     reply.send({ categories: result.rows.map(view) })
   })
@@ -215,8 +243,11 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
          RETURNING old.previous`,
         [id, stored.url],
       )
+      if (replaced.rows.length === 0) throw Errors.notFound()
       previous = replaced.rows[0]?.previous ?? null
     } catch (err) {
+      // Not saved (an error, or the category deleted while the photo was uploading): nothing
+      // points at the new photo, so it goes rather than lingering in the public bucket.
       await imageStore.remove(stored.url).catch(() => request.log.error({ url: stored.url }, 'could not delete an unsaved image'))
       throw err
     }
@@ -246,20 +277,21 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
   fastify.delete('/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
     const id = idSchema.parse(request.params.id)
-    await assertAnotherActive(id)
     // In one statement: a business joining the category meanwhile makes the delete find nothing
-    // to delete rather than fail on the foreign key halfway.
+    // to delete rather than fail on the foreign key halfway, and the last-visible guard holds.
     const deleted = await db.query<{ name_fr: string; image_url: string | null }>(
-      `DELETE FROM business_categories c
+      `WITH ${OTHERS_VISIBLE_CTE}
+       DELETE FROM business_categories c
         WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.category_id = c.id)
+          AND (NOT c.is_active OR ${ANOTHER_VISIBLE})
         RETURNING name_fr, image_url`,
       [id],
     )
     const row = deleted.rows[0]
     if (!row) {
-      const exists = await db.query('SELECT 1 FROM business_categories WHERE id = $1', [id])
-      if (exists.rows.length === 0) throw Errors.notFound()
-      throw Errors.categoryInUse()
+      const used = await db.query('SELECT 1 FROM businesses WHERE category_id = $1 LIMIT 1', [id])
+      if (used.rows.length > 0) throw Errors.categoryInUse()
+      return refusal(id)
     }
     if (row.image_url) await imageStore.remove(row.image_url).catch(() => request.log.error({ url: row.image_url }, 'could not delete a removed image'))
     await journal(admin.id, 'category_delete', row.name_fr, { categoryId: id })

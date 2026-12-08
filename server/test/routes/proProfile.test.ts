@@ -194,6 +194,22 @@ describe('PUT /api/pro/profile', () => {
     expect(response.statusCode).toBe(400)
   })
 
+  // An admin hides a category to stop new businesses joining it; the profile must not be a way in.
+  it('refuses a hidden category, but keeps the one the business is already in', async () => {
+    const { app } = buildTestApp()
+    const owner = await ownerOf(app)
+    const profile = await currentProfile(app, owner.cookie)
+    const hidden = `cache-${Date.now()}`
+    await testDb().query(`INSERT INTO business_categories (slug, name_fr, name_en, icon, is_active) VALUES ($1, 'Cachée ' || $1::text, 'Hidden', 'scissors', false)`, [hidden])
+
+    const moveIn = await app.inject({ method: 'PUT', url: '/api/pro/profile', headers: { cookie: owner.cookie }, payload: { ...profile, categorySlug: hidden } })
+    expect(moveIn.statusCode).toBe(400)
+
+    await testDb().query('UPDATE business_categories SET is_active = false WHERE slug = $1', [profile.categorySlug])
+    const stay = await app.inject({ method: 'PUT', url: '/api/pro/profile', headers: { cookie: owner.cookie }, payload: { ...profile, name: 'Nouveau nom' } })
+    expect(stay.statusCode).toBe(200)
+  })
+
   // §9.7: every /api/pro write is refused while the subscription is cut.
   it('refuses the write when the subscription is cut', async () => {
     const { app } = buildTestApp()
