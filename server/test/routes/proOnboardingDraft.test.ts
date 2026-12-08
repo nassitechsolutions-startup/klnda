@@ -183,7 +183,7 @@ describe('POST /api/pro/onboarding (draft)', () => {
 
     const body = (await app.inject({ method: 'GET', url: '/api/pro/onboarding', headers: { cookie } })).json()
     expect(Object.keys(body.step1).sort()).toEqual(
-      ['address', 'area', 'categorySlug', 'city', 'email', 'name', 'niuNumber', 'phone', 'rccmNumber'].sort(),
+      ['address', 'area', 'categoryOther', 'categorySlug', 'city', 'email', 'name', 'niuNumber', 'phone', 'rccmNumber'].sort(),
     )
   })
 
