@@ -148,10 +148,10 @@ export function ClientAppointmentsPage() {
           <Logo size={24} />
           <div className="flex items-center gap-2.5">
             <NotificationBell />
-            <LanguageSwitch className="hidden sm:flex" />
-            <ThemeToggle className="hidden sm:grid" />
+            <LanguageSwitch />
+            <ThemeToggle />
             <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">
-              <Avatar name={session.user.fullName} size={30} />
+              <Avatar name={session.user.fullName} size={30} className="hidden sm:inline-flex" />
               <span className="hidden text-body-sm font-semibold text-ink-strong sm:inline">{session.user.fullName}</span>
               <button
                 type="button"

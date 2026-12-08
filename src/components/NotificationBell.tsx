@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Popover } from 'radix-ui'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { getNotifications, markNotificationsRead, notificationLink, type InAppNotification } from '@/lib/notificationsApi'
+import { localised } from '@/lib/notificationText'
 import { relativeTime } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 
@@ -23,10 +24,15 @@ export function NotificationBell({ className }: { className?: string }) {
   const [unread, setUnread] = useState(0)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
+  // Bumped by every local change (an item opened, all marked read): an answer that left before it
+  // would bring back what was just marked, so it is dropped.
+  const changes = useRef(0)
 
   const refresh = useCallback(async () => {
+    const startedAt = changes.current
     try {
       const result = await getNotifications()
+      if (startedAt !== changes.current) return
       setItems(result.items)
       setUnread(result.unread)
       setFailed(false)
@@ -53,6 +59,7 @@ export function NotificationBell({ className }: { className?: string }) {
   async function openItem(item: InAppNotification) {
     setOpen(false)
     if (!item.readAt) {
+      changes.current += 1
       setItems((current) => current.map((n) => (n.id === item.id ? { ...n, readAt: new Date().toISOString() } : n)))
       setUnread((count) => Math.max(0, count - 1))
       void markNotificationsRead([item.id]).catch(() => undefined)
@@ -60,10 +67,14 @@ export function NotificationBell({ className }: { className?: string }) {
     navigate(notificationLink(item.kind))
   }
 
+  // The ones shown, not "everything": one that arrived since the list was loaded stays new.
   async function markAll() {
+    const shown = items.filter((n) => !n.readAt).map((n) => n.id)
+    if (shown.length === 0) return
+    changes.current += 1
     setItems((current) => current.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })))
-    setUnread(0)
-    await markNotificationsRead().catch(() => undefined)
+    setUnread((count) => Math.max(0, count - shown.length))
+    await markNotificationsRead(shown).catch(() => undefined)
   }
 
   const label = unread > 0 ? `${t('notifications.open')} (${t('notifications.unreadCount', { count: unread })})` : t('notifications.open')
@@ -121,9 +132,9 @@ export function NotificationBell({ className }: { className?: string }) {
                       >
                         <span className={cn('mt-1.5 size-2 shrink-0 rounded-pill', item.readAt ? 'bg-transparent' : 'bg-rose-500')} aria-hidden="true" />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-body-sm font-semibold text-ink-strong">{t(`notifications.kinds.${key}.title`, item.payload)}</span>
-                          {t(`notifications.kinds.${key}.body`, item.payload) && (
-                            <span className="mt-0.5 block text-caption text-ink-muted">{t(`notifications.kinds.${key}.body`, item.payload)}</span>
+                          <span className="block text-body-sm font-semibold text-ink-strong">{t(`notifications.kinds.${key}.title`, localised(item.payload, i18n.language))}</span>
+                          {t(`notifications.kinds.${key}.body`, localised(item.payload, i18n.language)) && (
+                            <span className="mt-0.5 block text-caption text-ink-muted">{t(`notifications.kinds.${key}.body`, localised(item.payload, i18n.language))}</span>
                           )}
                           <span className="mt-1 block font-mono text-caption text-ink-subtle">{relativeTime(item.createdAt, i18n.language)}</span>
                         </span>

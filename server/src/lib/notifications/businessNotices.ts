@@ -84,7 +84,15 @@ export async function notifyKycSubmitted(db: Queryable, businessId: string, subm
     businessId,
     payload: { businessName: context.business_name, publicRef: context.public_ref },
   })
-  // The back-office: a file waits for review.
+}
+
+/**
+ * The back-office's bell: a file waits for review. Called only where a file is actually sent (the
+ * onboarding submit, a resubmission), never from a page that is merely opened.
+ */
+export async function notifyAdminsOfSubmission(db: Queryable, businessId: string, submissionNo: number, logger?: Logger): Promise<void> {
+  const context = await loadContext(db, businessId)
+  if (!context) return
   await notifyAdmins(db, {
     kind: 'admin_kyc_submitted',
     logicalKey: `biz:${businessId}:kyc_submitted:${submissionNo}`,

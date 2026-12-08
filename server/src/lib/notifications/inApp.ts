@@ -11,7 +11,7 @@ import type { Queryable } from '../../db.js'
  */
 
 /** Payload fields a notification may keep; everything else in a message's payload is dropped. */
-const KEPT_FIELDS = ['businessName', 'clientName', 'serviceName', 'slot', 'proposedSlot', 'currentSlot', 'publicRef', 'reason', 'declineReason', 'daysBefore', 'amountXaf'] as const
+const KEPT_FIELDS = ['businessName', 'clientName', 'serviceName', 'slot', 'proposedSlot', 'currentSlot', 'publicRef', 'reason', 'declineReason', 'daysBefore', 'amountXaf', 'slotAt', 'proposedSlotAt', 'currentSlotAt', 'timeZone'] as const
 
 export const IN_APP_RETENTION_DAYS = 90
 

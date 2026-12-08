@@ -317,6 +317,13 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
   return { name: 'cutUnpaidSubscriptions', processed }
 }
 
+/** The bell keeps three months: past that, a notification is history nobody reads (ASVS V14). */
+export async function purgeOldInAppNotifications(db: Queryable, now = new Date()): Promise<JobResult> {
+  const cutoff = new Date(now.getTime() - IN_APP_RETENTION_DAYS * 86_400_000)
+  const result = await db.query('DELETE FROM in_app_notifications WHERE created_at < $1', [cutoff.toISOString()])
+  return { name: 'purgeOldInAppNotifications', processed: result.rowCount ?? 0 }
+}
+
 /**
  * Deletes onboarding drafts untouched for ONBOARDING_DRAFT_TTL_DAYS.
  *
@@ -327,13 +334,6 @@ export async function cutUnpaidSubscriptions(db: Queryable, now = new Date()): P
  * The cutoff is computed from `now` rather than written as an interval in SQL, so a test can move
  * time instead of waiting a month.
  */
-/** The bell keeps three months: past that, a notification is history nobody reads (ASVS V14). */
-export async function purgeOldInAppNotifications(db: Queryable, now = new Date()): Promise<JobResult> {
-  const cutoff = new Date(now.getTime() - IN_APP_RETENTION_DAYS * 86_400_000)
-  const result = await db.query('DELETE FROM in_app_notifications WHERE created_at < $1', [cutoff.toISOString()])
-  return { name: 'purgeOldInAppNotifications', processed: result.rowCount ?? 0 }
-}
-
 export async function purgeStaleOnboardingDrafts(db: Queryable, now = new Date()): Promise<JobResult> {
   const cutoff = new Date(now.getTime() - ONBOARDING_DRAFT_TTL_DAYS * 86_400_000)
   const result = await db.query('DELETE FROM onboarding_drafts WHERE updated_at < $1', [cutoff.toISOString()])

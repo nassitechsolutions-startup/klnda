@@ -146,6 +146,7 @@ export async function notifyAppointmentRequested(db: Queryable, appointmentId: s
       slot: formatSlot(context.starts_at, context.business_timezone, businessLocale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 
   await safeEnqueue(db, logger, 'appt_requested_client', {
@@ -162,6 +163,7 @@ export async function notifyAppointmentRequested(db: Queryable, appointmentId: s
       slot: formatSlot(context.starts_at, context.business_timezone, clientLocale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -187,6 +189,7 @@ export async function notifyAppointmentConfirmed(db: Queryable, appointmentId: s
       slot: formatSlot(context.starts_at, context.business_timezone, locale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -217,6 +220,7 @@ export async function notifyAppointmentProposed(db: Queryable, appointmentId: st
       proposedSlot: formatSlot(proposed, context.business_timezone, locale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { proposedSlotAt: proposed.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -241,6 +245,7 @@ export async function notifyAppointmentDeclined(db: Queryable, appointmentId: st
       declineReason: context.decline_reason ?? '',
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -263,6 +268,7 @@ export async function notifyAppointmentCancelledByClient(db: Queryable, appointm
       slot: formatSlot(context.starts_at, context.business_timezone, locale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -294,6 +300,7 @@ export async function notifyAppointmentRescheduleRequested(db: Queryable, appoin
       currentSlot: formatSlot(context.starts_at, context.business_timezone, locale),
       publicRef: context.public_ref,
     },
+    inAppExtra: { currentSlotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }
 
@@ -330,5 +337,6 @@ export async function notifyAppointmentCancelledByBusiness(
       reason,
       publicRef: context.public_ref,
     },
+    inAppExtra: { slotAt: context.starts_at.toISOString(), timeZone: context.business_timezone },
   })
 }

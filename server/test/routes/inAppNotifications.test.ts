@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { purgeOldInAppNotifications } from '../../src/lib/jobs/runJobs.js'
-import { notifyKycSubmitted } from '../../src/lib/notifications/businessNotices.js'
+import { notifyAdminsOfSubmission, notifyKycSubmitted } from '../../src/lib/notifications/businessNotices.js'
 import { enqueue } from '../../src/lib/notifications/queue.js'
 import { createAdminSession, createOwnerSession, createTestBusiness, createVerifiedClientSession } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
@@ -115,10 +115,24 @@ describe('the back-office bell', () => {
     const admin = await createAdminSession(app)
     const { businessId } = await createTestBusiness()
 
-    await notifyKycSubmitted(testDb(), businessId, 1)
+    await notifyAdminsOfSubmission(testDb(), businessId, 1)
 
     const { items } = await bell(app, admin.cookie)
     expect(items.some((item) => item.kind === 'admin_kyc_submitted')).toBe(true)
+  })
+
+  // Review finding: the verification page re-sends the owner's acknowledgement each time it is
+  // opened, and the admins were told of a "new file" each time, even for a validated business.
+  it('is not told again when the owner merely opens the verification page', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app)
+    const { businessId, ownerEmail } = await createTestBusiness()
+    const owner = await createOwnerSession(app, ownerEmail)
+
+    await notifyKycSubmitted(testDb(), businessId, 1)
+    await app.inject({ method: 'GET', url: '/api/pro/verification', headers: { cookie: owner.cookie } })
+
+    expect((await bell(app, admin.cookie)).items.some((item) => item.kind === 'admin_kyc_submitted')).toBe(false)
   })
 
   it('does not show it to the business owner', async () => {
@@ -126,7 +140,7 @@ describe('the back-office bell', () => {
     const { businessId, ownerEmail } = await createTestBusiness()
     const owner = await createOwnerSession(app, ownerEmail)
 
-    await notifyKycSubmitted(testDb(), businessId, 1)
+    await notifyAdminsOfSubmission(testDb(), businessId, 1)
 
     expect((await bell(app, owner.cookie)).items.some((item) => item.kind === 'admin_kyc_submitted')).toBe(false)
   })

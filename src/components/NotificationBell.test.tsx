@@ -66,7 +66,8 @@ describe('NotificationBell', () => {
     await user.click(await screen.findByRole('button', { name: /Notifications \(1/ }))
     await user.click(await screen.findByRole('button', { name: 'Tout marquer comme lu' }))
 
-    expect(read).toHaveBeenCalledWith(expect.objectContaining({ body: {} }))
+    // Only the unread ones shown: one arriving meanwhile stays new.
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ body: { ids: ['n1'] } }))
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument()
   })
 
@@ -77,5 +78,27 @@ describe('NotificationBell', () => {
     await user.click(await screen.findByRole('button', { name: 'Notifications' }))
 
     expect(await screen.findByText('Aucune notification pour le moment.')).toBeInTheDocument()
+  })
+
+  // Review finding: an answer that left before 'mark all' brought the unread count back.
+  it('does not let an older answer undo what was just marked read', async () => {
+    const user = userEvent.setup()
+    let answer: (r: Response) => void = () => undefined
+    let calls = 0
+    renderBell({
+      '/api/me/notifications': () => {
+        calls += 1
+        if (calls === 1) return jsonResponse(200, { items: ITEMS, unread: 1 })
+        // The look made when the bell is opened: held until after the click.
+        return new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response
+      },
+    })
+
+    await user.click(await screen.findByRole('button', { name: /Notifications \(1/ }))
+    await user.click(await screen.findByRole('button', { name: 'Tout marquer comme lu' }))
+    answer(jsonResponse(200, { items: ITEMS, unread: 1 }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
   })
 })

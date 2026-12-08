@@ -81,7 +81,9 @@ export const NOTIFICATION_MATRIX = {
   admin_invite: { recipient: 'admin', ...EMAIL_ONLY_NO_INAPP },
 
   // --- Business file ----------------------------------------------------------------------------
-  kyc_submitted: { recipient: 'business', ...EMAIL_ONLY },
+  // The owner sees the confirmation screen; and this is re-sent (deduplicated) each time the
+  // verification page is opened, which would bring a bell entry back after its retention.
+  kyc_submitted: { recipient: 'business', ...EMAIL_ONLY_NO_INAPP },
   kyc_approved: { recipient: 'business', ...EMAIL_ONLY },
   kyc_rejected: { recipient: 'business', ...EMAIL_ONLY },
   biz_suspended: { recipient: 'business', ...EMAIL_ONLY },

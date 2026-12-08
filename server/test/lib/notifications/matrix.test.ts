@@ -120,17 +120,12 @@ describe('NOTIFICATION_MATRIX', () => {
       expect(routeFor(key)).toMatchObject({ recipient: 'business', channels: ['whatsapp', 'email'], smsFallback: true, inApp: true })
     },
   )
-
-  // `notif_channel` has no in-app value: those badges are derived live from the data they count,
-  // so a queued row would be a second source of truth that could disagree.
-  // Every event shows under the bell of the person concerned, except what is a secret, reaches
-  // someone who cannot sign in yet, or is queued ahead for a time that has not come.
   it('marks in-app every event but codes, reset links, invitations and reminders, never as a channel', () => {
     const keys = Object.keys(NOTIFICATION_MATRIX) as TemplateKey[]
     const notInApp = keys.filter((key) => !routeFor(key).inApp)
     const inApp = keys.filter((key) => routeFor(key).inApp)
 
-    expect(notInApp.sort()).toEqual(['admin_invite', 'appt_reminder_24h', 'appt_reminder_h2', 'password_reset', 'phone_otp'])
+    expect(notInApp.sort()).toEqual(['admin_invite', 'appt_reminder_24h', 'appt_reminder_h2', 'kyc_submitted', 'password_reset', 'phone_otp'])
     for (const key of inApp) {
       expect(routeFor(key).channels).not.toContain('in_app')
     }
