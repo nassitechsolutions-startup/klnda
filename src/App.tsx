@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { PageLoading } from './components/PageLoading'
 import { LandingPage } from './features/landing/LandingPage'
 import { MaintenanceGate } from './features/system/MaintenanceGate'
+import { useReloadOnNewVersion } from './hooks/useReloadOnNewVersion'
 
 // Every page but the landing page is its own chunk, loaded when first visited. Before this the
 // whole application (back-office and espace pro included) was one 1.4 MB script that a client
@@ -32,6 +33,8 @@ const NotFoundPage = lazy(() => import('./features/system/NotFoundPage').then((m
 
 
 function App() {
+  // After a deployment, a page left open moves on to the new code at its next change of page.
+  useReloadOnNewVersion()
   return (
     <MaintenanceGate>
       {/* A page's code on its way says nothing about the session: no "unreachable" notice here. */}
