@@ -4,6 +4,8 @@ import { IconInput } from '@/components/IconInput'
 import { Textarea } from '@/components/ui/textarea'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
+import { SOCIAL_ICONS } from '@/lib/socialIcons'
+import { SOCIAL_NETWORKS } from '@/lib/settingsApi'
 import type { AdminSettings, PlatformStatus, TrialUnit } from '../lib/adminSettingsApi'
 import { comparePricing, parseAmountInput } from '../lib/pricingPreview'
 
@@ -147,6 +149,35 @@ export function SettingsGeneralTab({ draft, onChange }: SettingsGeneralTabProps)
               />
             </label>
           ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+        <h2 className="font-mono text-overline font-medium uppercase text-rose-500">{t('admin.settings.socials.title')}</h2>
+        <p className="mt-1 font-mono text-caption text-ink-muted">{t('admin.settings.socials.hint')}</p>
+
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+          {SOCIAL_NETWORKS.map((network) => {
+            const value = draft.socials?.[network] ?? ''
+            // A courtesy only: the API checks the scheme and the network's domain.
+            const invalid = value.trim() !== '' && !value.trim().startsWith('https://')
+            return (
+              <label key={network} className="flex flex-col gap-1.5">
+                <span className="text-caption font-medium text-ink-muted">{t(`footer.networks.${network}`)}</span>
+                <IconInput
+                  icon={SOCIAL_ICONS[network]}
+                  type="url"
+                  inputMode="url"
+                  placeholder={t(`admin.settings.socials.placeholders.${network}`)}
+                  aria-label={t(`footer.networks.${network}`)}
+                  aria-invalid={invalid || undefined}
+                  value={value}
+                  onChange={(event) => onChange({ socials: { ...draft.socials, [network]: event.target.value } })}
+                />
+                {invalid && <span className="text-caption text-red-700">{t('admin.settings.socials.invalid')}</span>}
+              </label>
+            )
+          })}
         </div>
       </section>
 

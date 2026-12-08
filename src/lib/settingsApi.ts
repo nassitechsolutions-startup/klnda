@@ -12,6 +12,11 @@ import { apiFetch } from './api'
 export type TrialUnit = 'days' | 'weeks' | 'months'
 export type PlatformStatus = 'normal' | 'maintenance'
 
+/** The networks the footer can link to, in the order it shows them (server lib/socialLinks.ts). */
+export const SOCIAL_NETWORKS = ['facebook', 'instagram', 'tiktok', 'linkedin', 'youtube', 'x', 'whatsapp'] as const
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number]
+export type SocialLinks = Record<SocialNetwork, string | null>
+
 export interface PublicSettings {
   pricing: { monthlyXaf: number; yearlyXaf: number; yearlyDiscountPct: number }
   trial: { length: number; unit: TrialUnit }
@@ -27,6 +32,8 @@ export interface PublicSettings {
    * lib/paymentsMode.ts). Absent from an older API: treated as live.
    */
   paymentsMode?: 'live' | 'test'
+  /** Set in the back-office; a network set to null is not shown. Absent from an older API. */
+  socials?: SocialLinks
 }
 
 export function getPublicSettings(): Promise<PublicSettings> {

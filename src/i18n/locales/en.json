@@ -660,6 +660,8 @@
     "unauthorized": "This page is for business accounts only."
   },
   "footer": {
+    "socialLabel": "klnda on {{network}}",
+    "networks": { "facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "linkedin": "LinkedIn", "youtube": "YouTube", "x": "X (Twitter)", "whatsapp": "WhatsApp" },
     "tagline": "Your beauty & health appointments, booked online. No calling.",
     "columns": [
       {
@@ -775,6 +777,12 @@
         "unit": "Unit",
         "units": { "days": "Days", "weeks": "Weeks", "months": "Months" },
         "preview": "New businesses get {{length}} {{unit}} of free trial from the moment their file is approved."
+      },
+      "socials": {
+        "title": "Social networks",
+        "hint": "Shown at the bottom of every page. Leave empty to hide a network.",
+        "invalid": "The link must start with https://",
+        "placeholders": { "facebook": "https://facebook.com/klnda", "instagram": "https://instagram.com/klnda", "tiktok": "https://tiktok.com/@klnda", "linkedin": "https://linkedin.com/company/klnda", "youtube": "https://youtube.com/@klnda", "x": "https://x.com/klnda", "whatsapp": "https://wa.me/237XXXXXXXXX" }
       },
       "contact": {
         "title": "Public contact details",

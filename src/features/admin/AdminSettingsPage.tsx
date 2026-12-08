@@ -25,7 +25,8 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key']
 
 function isDirty(a: AdminSettings, b: AdminSettings): boolean {
-  return (Object.keys(a) as (keyof AdminSettings)[]).some((key) => a[key] !== b[key])
+  // JSON for the nested links; every other field is a plain value.
+  return (Object.keys(a) as (keyof AdminSettings)[]).some((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
 }
 
 /**

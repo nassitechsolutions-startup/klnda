@@ -2,6 +2,8 @@
 // diffs a write for the audit trail. Pure functions, no database access, so the mapping and the
 // redaction rules are testable on their own.
 
+import { SOCIAL_NETWORKS, socialColumn, type SocialLinks } from './socialLinks.js'
+
 export type TrialUnit = 'days' | 'weeks' | 'months'
 export type PlatformStatus = 'normal' | 'maintenance'
 
@@ -18,6 +20,18 @@ export interface SettingsRow {
   platform_status: PlatformStatus
   maintenance_message: string | null
   maintenance_eta: string | null
+  social_facebook: string | null
+  social_instagram: string | null
+  social_tiktok: string | null
+  social_linkedin: string | null
+  social_youtube: string | null
+  social_x: string | null
+  social_whatsapp: string | null
+}
+
+/** The social links of a row, by network: null where none is set. */
+export function socialLinksFrom(row: SettingsRow): SocialLinks {
+  return Object.fromEntries(SOCIAL_NETWORKS.map((network) => [network, row[socialColumn(network) as keyof SettingsRow] ?? null])) as SocialLinks
 }
 
 export interface PublicSettings {
@@ -27,6 +41,8 @@ export interface PublicSettings {
   platformStatus: PlatformStatus
   maintenanceMessage: string | null
   maintenanceEta: string | null
+  /** Shown in the footer; a network set to null is not shown. */
+  socials: SocialLinks
 }
 
 /**
@@ -49,6 +65,7 @@ export function publicSettingsFrom(row: SettingsRow): PublicSettings {
     platformStatus: row.platform_status,
     maintenanceMessage: maintenance ? row.maintenance_message : null,
     maintenanceEta: maintenance ? row.maintenance_eta : null,
+    socials: socialLinksFrom(row),
   }
 }
 
@@ -64,6 +81,7 @@ export interface AdminSettings {
   platformStatus: PlatformStatus
   maintenanceMessage: string | null
   maintenanceEta: string | null
+  socials: SocialLinks
 }
 
 /** The editing view. Carries the maintenance draft, which the public view withholds. */
@@ -80,6 +98,7 @@ export function adminSettingsFrom(row: SettingsRow): AdminSettings {
     platformStatus: row.platform_status,
     maintenanceMessage: row.maintenance_message,
     maintenanceEta: row.maintenance_eta,
+    socials: socialLinksFrom(row),
   }
 }
 

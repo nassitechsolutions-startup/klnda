@@ -1,4 +1,4 @@
-import { Facebook, Instagram, Linkedin } from './brandIcons'
+import { Facebook, Instagram, Linkedin, Tiktok, Whatsapp, XLogo, Youtube } from './brandIcons'
 import {
   AlertCircle,
   AlertTriangle,
@@ -139,6 +139,10 @@ const registry = {
   eye: Eye,
   'eye-off': EyeOff,
   facebook: Facebook,
+  tiktok: Tiktok,
+  whatsapp: Whatsapp,
+  'x-logo': XLogo,
+  youtube: Youtube,
   'file-badge-2': FileBadge2,
   'file-check-2': FileCheck2,
   'file-plus-2': FilePlus2,

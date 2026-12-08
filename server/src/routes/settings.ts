@@ -9,12 +9,14 @@ import {
   settingsDiff,
   type SettingsRow,
 } from '../lib/settings.js'
+import { normalizeSocialLink, SOCIAL_LINK_MAX_LENGTH, SOCIAL_NETWORKS, socialColumn, type SocialNetwork } from '../lib/socialLinks.js'
 
 const SELECT_COLUMNS = `
   price_monthly_xaf, price_yearly_xaf, yearly_discount_pct,
   trial_length, trial_unit,
   contact_phone, contact_email, contact_address,
-  platform_status, maintenance_message, maintenance_eta
+  platform_status, maintenance_message, maintenance_eta,
+  social_facebook, social_instagram, social_tiktok, social_linkedin, social_youtube, social_x, social_whatsapp
 `
 
 async function readSettings(db: Queryable): Promise<SettingsRow> {
@@ -48,6 +50,27 @@ export async function publicSettingsRoutes(fastify: FastifyInstance, opts: Publi
   })
 }
 
+/** One network's link: empty clears it, anything else must pass lib/socialLinks.ts. */
+function socialLinkSchema(network: SocialNetwork) {
+  return z
+    .string()
+    .max(SOCIAL_LINK_MAX_LENGTH + 50)
+    .nullable()
+    .transform((value, ctx) => {
+      const result = normalizeSocialLink(network, value)
+      if (!result.ok) {
+        ctx.addIssue({ code: 'custom', message: result.error, path: [network] })
+        return z.NEVER
+      }
+      return result.value
+    })
+    .optional()
+}
+
+const socialsSchema = z
+  .object(Object.fromEntries(SOCIAL_NETWORKS.map((network) => [network, socialLinkSchema(network)])) as Record<SocialNetwork, ReturnType<typeof socialLinkSchema>>)
+  .strict()
+
 const updateSettingsSchema = z.object({
   priceMonthlyXaf: z.number().int().min(0).max(100_000_000),
   priceYearlyXaf: z.number().int().min(0).max(100_000_000),
@@ -61,6 +84,9 @@ const updateSettingsSchema = z.object({
   platformStatus: z.enum(['normal', 'maintenance']),
   maintenanceMessage: z.string().max(2000).nullable(),
   maintenanceEta: z.string().max(120).nullable(),
+  // Optional: a client that does not send it leaves the links as they are; a network left out of
+  // the object is unchanged too.
+  socials: socialsSchema.optional(),
 })
 
 export interface AdminSettingsRoutesOptions extends FastifyPluginOptions {
@@ -95,6 +121,10 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
     const maintenanceEta = body.maintenanceEta?.trim() ? body.maintenanceEta.trim() : null
 
     const before = await readSettings(db)
+    const socialValues = SOCIAL_NETWORKS.map((network) => {
+      const sent = body.socials?.[network]
+      return sent === undefined ? before[socialColumn(network) as keyof typeof before] : sent
+    })
 
     const updated = await db.query<SettingsRow>(
       `UPDATE platform_settings SET
@@ -102,7 +132,9 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
          trial_length = $4, trial_unit = $5,
          contact_phone = $6, contact_email = $7, contact_address = $8,
          platform_status = $9, maintenance_message = $10, maintenance_eta = $11,
-         updated_by = $12, updated_at = now()
+         updated_by = $12, updated_at = now(),
+         social_facebook = $13, social_instagram = $14, social_tiktok = $15, social_linkedin = $16,
+         social_youtube = $17, social_x = $18, social_whatsapp = $19
        WHERE id = 1
        RETURNING ${SELECT_COLUMNS}`,
       [
@@ -118,6 +150,7 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
         maintenanceMessage,
         maintenanceEta,
         admin.id,
+        ...socialValues,
       ],
     )
     const after = updated.rows[0]

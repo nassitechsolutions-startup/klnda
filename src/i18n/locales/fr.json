@@ -660,6 +660,8 @@
     "unauthorized": "Cette page est réservée aux comptes professionnels."
   },
   "footer": {
+    "socialLabel": "klnda sur {{network}}",
+    "networks": { "facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "linkedin": "LinkedIn", "youtube": "YouTube", "x": "X (Twitter)", "whatsapp": "WhatsApp" },
     "tagline": "Vos RDV beauté & santé, réservés en ligne. Sans appel.",
     "columns": [
       {
@@ -781,6 +783,12 @@
         "unit": "Unité",
         "units": { "days": "Jours", "weeks": "Semaines", "months": "Mois" },
         "preview": "Les nouvelles entreprises disposent de {{length}} {{unit}} d'essai gratuit à compter de la validation de leur dossier."
+      },
+      "socials": {
+        "title": "Réseaux sociaux",
+        "hint": "Affichés en bas de chaque page. Laissez vide pour masquer un réseau.",
+        "invalid": "Le lien doit commencer par https://",
+        "placeholders": { "facebook": "https://facebook.com/klnda", "instagram": "https://instagram.com/klnda", "tiktok": "https://tiktok.com/@klnda", "linkedin": "https://linkedin.com/company/klnda", "youtube": "https://youtube.com/@klnda", "x": "https://x.com/klnda", "whatsapp": "https://wa.me/237XXXXXXXXX" }
       },
       "contact": {
         "title": "Infos de contact publiques",

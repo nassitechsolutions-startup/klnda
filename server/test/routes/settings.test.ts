@@ -203,6 +203,63 @@ describe('PUT /api/admin/settings', () => {
     expect(badPrice.statusCode).toBe(400)
   })
 
+  describe('social links', () => {
+    it('saves the links, shows them publicly, and hides a cleared one', async () => {
+      const { app } = buildTestApp()
+      const admin = await createAdminSession(app)
+      const settings = await currentSettings(app, admin.cookie)
+
+      const saved = await app.inject({
+        method: 'PUT',
+        url: '/api/admin/settings',
+        headers: { cookie: admin.cookie },
+        payload: { ...settings, socials: { facebook: ' https://www.facebook.com/klnda ', whatsapp: 'https://wa.me/237690000000', instagram: '' } },
+      })
+      expect(saved.statusCode).toBe(200)
+      expect(saved.json().socials).toMatchObject({ facebook: 'https://www.facebook.com/klnda', whatsapp: 'https://wa.me/237690000000', instagram: null })
+
+      const published = await app.inject({ method: 'GET', url: '/api/settings/public' })
+      expect(published.json().socials).toMatchObject({ facebook: 'https://www.facebook.com/klnda', instagram: null })
+    })
+
+    // The footer puts each link in an href that every visitor clicks.
+    it.each([
+      ['a script', { facebook: 'javascript:alert(1)' }],
+      ['plain http', { facebook: 'http://facebook.com/klnda' }],
+      ['a lookalike domain', { facebook: 'https://facebook.com.evil.example/x' }],
+      ['another network', { instagram: 'https://facebook.com/klnda' }],
+      ['an unknown network', { myspace: 'https://myspace.com/klnda' }],
+    ])('refuses %s and saves nothing', async (_label, socials) => {
+      const { app } = buildTestApp()
+      const admin = await createAdminSession(app)
+      const settings = await currentSettings(app, admin.cookie)
+
+      const response = await app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { cookie: admin.cookie }, payload: { ...settings, socials } })
+
+      expect(response.statusCode).toBe(400)
+      const after = await currentSettings(app, admin.cookie)
+      expect(after.socials).toEqual(settings.socials)
+    })
+
+    it('leaves the links unchanged when a save does not send them', async () => {
+      const { app } = buildTestApp()
+      const admin = await createAdminSession(app)
+      const settings = await currentSettings(app, admin.cookie)
+      await app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { cookie: admin.cookie }, payload: { ...settings, socials: { tiktok: 'https://www.tiktok.com/@klnda' } } })
+
+      const { socials: _omitted, ...withoutSocials } = settings
+      const response = await app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { cookie: admin.cookie }, payload: withoutSocials })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.json().socials.tiktok).toBe('https://www.tiktok.com/@klnda')
+    })
+
+    // The database refuses a non-https link even from a write that bypassed the API.
+    it('is constrained to https:// in the database', async () => {
+      await expect(testDb().query(`UPDATE platform_settings SET social_x = 'javascript:alert(1)' WHERE id = 1`)).rejects.toThrow()
+    })
+  })
+
   describe('audit trail (§13.3)', () => {
     it('records the field-level diff and a journal entry', async () => {
       const { app } = buildTestApp()
