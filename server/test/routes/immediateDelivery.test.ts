@@ -23,7 +23,7 @@ describe('messages a request queues', () => {
         templateKey,
         logicalKey: `test:${templateKey}:${Date.now()}:${Math.random()}`,
         recipientUserId: client.id,
-        addresses: { email: client.email },
+        addresses: { whatsapp: '+237699000001', email: client.email },
         locale: 'fr',
       })
       reply.send({ ok: true })
@@ -63,7 +63,7 @@ describe('messages a request queues', () => {
     const { app } = buildTestApp({ immediateDelivery: vi.fn(async () => Promise.reject(new Error('provider down'))) })
     let client = { id: '', email: '' }
     app.post('/__test/queue', async (_request, reply) => {
-      await enqueue(testDb(), { templateKey: 'appt_confirmed_client', logicalKey: `test:fail:${Date.now()}`, recipientUserId: client.id, addresses: { email: client.email }, locale: 'fr' })
+      await enqueue(testDb(), { templateKey: 'appt_confirmed_client', logicalKey: `test:fail:${Date.now()}`, recipientUserId: client.id, addresses: { whatsapp: '+237699000001', email: client.email }, locale: 'fr' })
       reply.send({ ok: true })
     })
     client = await createVerifiedClientSession(app)
