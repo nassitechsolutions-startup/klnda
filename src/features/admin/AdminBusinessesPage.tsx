@@ -99,7 +99,7 @@ function BusinessListView({
                 onClick={() => onOpen(b)}
                 className="flex w-full items-center gap-3 border-b border-border-subtle px-4 py-3.5 text-left last:border-b-0 hover:bg-surface-sunken"
               >
-                <Avatar name={b.legalName} size={38} />
+                <Avatar name={b.legalName} src={b.logoUrl ?? undefined} size={38} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-body-sm font-semibold text-ink-strong">{b.legalName}</div>
                   <div className="truncate font-mono text-caption text-ink-muted">
@@ -287,9 +287,13 @@ export function AdminBusinessesPage() {
             <div className="py-10 text-center text-body-sm text-status-danger-fg">{t('admin.businesses.loadError')}</div>
           ) : (
             <div className="flex flex-col gap-4">
-              <div className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+              <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
+                {/* The banner as the clients see it, so the review covers the images too. */}
+                {detail.bannerUrl && (
+                  <img src={detail.bannerUrl} alt="" className="-mx-5 -mt-5 mb-4 aspect-[16/5] w-[calc(100%+2.5rem)] max-w-none object-cover" />
+                )}
                 <div className="flex flex-wrap items-center gap-3.5">
-                  <Avatar name={detail.legalName} size={48} />
+                  <Avatar name={detail.legalName} src={detail.logoUrl ?? undefined} size={48} />
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-h4 font-semibold text-ink-strong">{detail.legalName}</div>
                     <div className="text-caption text-ink-muted">

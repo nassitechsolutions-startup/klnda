@@ -8,6 +8,8 @@ export interface AdminSubscriptionListItem {
   id: string
   businessId: string
   businessName: string
+  /** The business's logo (public URL), null until it uploads one. */
+  businessLogoUrl?: string | null
   city: string
   plan: SubPlan
   status: SubStatus

@@ -105,6 +105,18 @@ describe('AdminBusinessesPage', () => {
     expect(await screen.findByText('Numéro déjà banni')).toBeInTheDocument()
   })
 
+  // Reported: the admin saw initials, never the logo and banner the business had uploaded.
+  it('shows the business’s logo in the queue, and its logo and banner in the file', async () => {
+    const images = { logoUrl: 'https://media.klnda.cm/b/logo.jpg', bannerUrl: 'https://media.klnda.cm/b/banner.jpg' }
+    renderPage('/admin/entreprises/b1', {
+      '/api/admin/businesses/b1': () => jsonResponse(200, { ...detailFor('ATTENTE'), ...images }),
+    })
+
+    await screen.findByText('Raison sociale')
+    expect(screen.getAllByRole('img', { name: 'Salon Éclat' })[0]).toHaveAttribute('src', images.logoUrl)
+    expect(document.querySelector(`img[src="${images.bannerUrl}"]`)).not.toBeNull()
+  })
+
   it('names the banned business in the file, with a link to it', async () => {
     renderPage('/admin/entreprises/b1', {
       '/api/admin/businesses/b1': () =>
