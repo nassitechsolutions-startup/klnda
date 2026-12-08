@@ -788,6 +788,7 @@
         "title": "Réseaux sociaux",
         "hint": "Affichés en bas de chaque page. Laissez vide pour masquer un réseau.",
         "invalid": "Le lien doit commencer par https://",
+        "refused": "Ce lien n'est pas accepté : il doit mener directement à une page {{network}}.",
         "placeholders": { "facebook": "https://facebook.com/klnda", "instagram": "https://instagram.com/klnda", "tiktok": "https://tiktok.com/@klnda", "linkedin": "https://linkedin.com/company/klnda", "youtube": "https://youtube.com/@klnda", "x": "https://x.com/klnda", "whatsapp": "https://wa.me/237XXXXXXXXX" }
       },
       "contact": {

@@ -9,7 +9,7 @@ import {
   settingsDiff,
   type SettingsRow,
 } from '../lib/settings.js'
-import { normalizeSocialLink, SOCIAL_LINK_MAX_LENGTH, SOCIAL_NETWORKS, socialColumn, type SocialNetwork } from '../lib/socialLinks.js'
+import { normalizeSocialLink, SOCIAL_NETWORKS, type SocialNetwork } from '../lib/socialLinks.js'
 
 const SELECT_COLUMNS = `
   price_monthly_xaf, price_yearly_xaf, yearly_discount_pct,
@@ -50,26 +50,24 @@ export async function publicSettingsRoutes(fastify: FastifyInstance, opts: Publi
   })
 }
 
-/** One network's link: empty clears it, anything else must pass lib/socialLinks.ts. */
-function socialLinkSchema(network: SocialNetwork) {
-  return z
-    .string()
-    .max(SOCIAL_LINK_MAX_LENGTH + 50)
-    .nullable()
-    .transform((value, ctx) => {
-      const result = normalizeSocialLink(network, value)
-      if (!result.ok) {
-        ctx.addIssue({ code: 'custom', message: result.error, path: [network] })
-        return z.NEVER
-      }
-      return result.value
-    })
-    .optional()
-}
-
+// Shape only: each link's content is checked by lib/socialLinks.ts after parsing, so a refusal
+// can name the network (Errors.validation) and the form can point at the right field.
 const socialsSchema = z
-  .object(Object.fromEntries(SOCIAL_NETWORKS.map((network) => [network, socialLinkSchema(network)])) as Record<SocialNetwork, ReturnType<typeof socialLinkSchema>>)
+  .object(Object.fromEntries(SOCIAL_NETWORKS.map((network) => [network, z.string().max(2000).nullable().optional()])) as Record<SocialNetwork, z.ZodOptional<z.ZodNullable<z.ZodString>>>)
   .strict()
+
+/** The links a save sends, checked, by network; a network left out is absent. */
+function checkedSocialLinks(sent: Partial<Record<SocialNetwork, string | null | undefined>> | undefined): Partial<Record<SocialNetwork, string | null>> {
+  const checked: Partial<Record<SocialNetwork, string | null>> = {}
+  for (const network of SOCIAL_NETWORKS) {
+    const value = sent?.[network]
+    if (value === undefined) continue
+    const result = normalizeSocialLink(network, value)
+    if (!result.ok) throw Errors.validation(`socials.${network}`, 'INVALID_SOCIAL_LINK')
+    checked[network] = result.value
+  }
+  return checked
+}
 
 const updateSettingsSchema = z.object({
   priceMonthlyXaf: z.number().int().min(0).max(100_000_000),
@@ -120,11 +118,8 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
     const maintenanceMessage = body.maintenanceMessage?.trim() ? body.maintenanceMessage.trim() : null
     const maintenanceEta = body.maintenanceEta?.trim() ? body.maintenanceEta.trim() : null
 
+    const socials = checkedSocialLinks(body.socials)
     const before = await readSettings(db)
-    const socialValues = SOCIAL_NETWORKS.map((network) => {
-      const sent = body.socials?.[network]
-      return sent === undefined ? before[socialColumn(network) as keyof typeof before] : sent
-    })
 
     const updated = await db.query<SettingsRow>(
       `UPDATE platform_settings SET
@@ -133,8 +128,11 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
          contact_phone = $6, contact_email = $7, contact_address = $8,
          platform_status = $9, maintenance_message = $10, maintenance_eta = $11,
          updated_by = $12, updated_at = now(),
-         social_facebook = $13, social_instagram = $14, social_tiktok = $15, social_linkedin = $16,
-         social_youtube = $17, social_x = $18, social_whatsapp = $19
+         -- A network the save did not send keeps its stored link, decided in this statement
+         -- rather than from an earlier read, so two admins saving at once never undo each
+         -- other's link. ->> of a JSON null is NULL: an emptied link is cleared. The network
+         -- names written into the SQL come from the SOCIAL_NETWORKS constant, never from input.
+         ${SOCIAL_NETWORKS.map((network) => `social_${network} = CASE WHEN $13::jsonb ? '${network}' THEN $13::jsonb ->> '${network}' ELSE social_${network} END`).join(',\n         ')}
        WHERE id = 1
        RETURNING ${SELECT_COLUMNS}`,
       [
@@ -150,7 +148,7 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
         maintenanceMessage,
         maintenanceEta,
         admin.id,
-        ...socialValues,
+        JSON.stringify(socials),
       ],
     )
     const after = updated.rows[0]

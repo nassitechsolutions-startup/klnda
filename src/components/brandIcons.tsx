@@ -61,11 +61,6 @@ export function Linkedin(props: LucideProps) {
   )
 }
 
-// klnda design system: Lucide, stroke 1.75, outline only (see the design system readme's
-// "ICONOGRAPHY" section). Icons are looked up by kebab-case name, matching the reference
-// mockup's `data-lucide="..."` convention, since seed data (categories, steps) carries icon
-// names as strings.
-
 // The same outline style for the networks added with the admin-configurable footer links.
 function BrandSvg({ size, strokeWidth, children, ...rest }: LucideProps & { children: React.ReactNode }) {
   return (

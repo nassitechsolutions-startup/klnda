@@ -17,6 +17,11 @@ export const SOCIAL_NETWORKS = ['facebook', 'instagram', 'tiktok', 'linkedin', '
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number]
 export type SocialLinks = Record<SocialNetwork, string | null>
 
+/** The form's courtesy check: the API also requires the network's own domain. */
+export function hasHttpsScheme(value: string): boolean {
+  return value.trim().toLowerCase().startsWith('https://')
+}
+
 export interface PublicSettings {
   pricing: { monthlyXaf: number; yearlyXaf: number; yearlyDiscountPct: number }
   trial: { length: number; unit: TrialUnit }

@@ -1,5 +1,10 @@
 import { Facebook, Instagram, Linkedin, Tiktok, Whatsapp, XLogo, Youtube } from './brandIcons'
 import {
+
+// klnda design system: Lucide, stroke 1.75, outline only (see the design system readme's
+// "ICONOGRAPHY" section). Icons are looked up by kebab-case name, matching the reference
+// mockup's `data-lucide="..."` convention, since seed data (categories, steps) carries icon
+// names as strings.
   AlertCircle,
   AlertTriangle,
   ArrowLeft,

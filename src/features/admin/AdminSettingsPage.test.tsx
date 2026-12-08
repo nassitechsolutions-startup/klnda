@@ -285,6 +285,41 @@ describe('AdminSettingsPage', () => {
       expect(JSON.parse((put![1] as RequestInit).body as string).socials).toMatchObject({ whatsapp: 'https://wa.me/237690000000', facebook: '' })
     })
 
+    it('marks the link the server refused, naming its network', async () => {
+      const user = userEvent.setup()
+      vi.stubGlobal(
+        'fetch',
+        mockApi(
+          defaultHandlers({
+            '/api/admin/settings': (info) =>
+              info.method === 'PUT' ? jsonResponse(400, { error: { code: 'INVALID_SOCIAL_LINK', field: 'socials.instagram' } }) : jsonResponse(200, SETTINGS),
+          }),
+        ),
+      )
+      renderPage()
+      const instagram = await screen.findByLabelText('Instagram')
+
+      await user.type(instagram, 'https://facebook.com/klnda')
+      await user.click(screen.getByRole('button', { name: 'Enregistrer les paramètres' }))
+
+      expect(await screen.findByText(/doit mener directement à une page Instagram/)).toBeInTheDocument()
+      expect(instagram).toHaveAttribute('aria-invalid', 'true')
+      // Correcting the link clears the mark.
+      await user.type(instagram, 'x')
+      expect(screen.queryByText(/doit mener directement à une page Instagram/)).not.toBeInTheDocument()
+    })
+
+    it('does not count an emptied link as a change', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      const instagram = await screen.findByLabelText('Instagram')
+
+      await user.type(instagram, 'a')
+      await user.clear(instagram)
+
+      expect(screen.getByRole('button', { name: 'Enregistrer les paramètres' })).toBeDisabled()
+    })
+
     it('flags a link that does not start with https://', async () => {
       const user = userEvent.setup()
       renderPage()

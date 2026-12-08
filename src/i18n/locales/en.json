@@ -782,6 +782,7 @@
         "title": "Social networks",
         "hint": "Shown at the bottom of every page. Leave empty to hide a network.",
         "invalid": "The link must start with https://",
+        "refused": "This link is not accepted: it must lead straight to a {{network}} page.",
         "placeholders": { "facebook": "https://facebook.com/klnda", "instagram": "https://instagram.com/klnda", "tiktok": "https://tiktok.com/@klnda", "linkedin": "https://linkedin.com/company/klnda", "youtube": "https://youtube.com/@klnda", "x": "https://x.com/klnda", "whatsapp": "https://wa.me/237XXXXXXXXX" }
       },
       "contact": {

@@ -239,6 +239,8 @@ describe('PUT /api/admin/settings', () => {
       expect(response.statusCode).toBe(400)
       const after = await currentSettings(app, admin.cookie)
       expect(after.socials).toEqual(settings.socials)
+      // A link refused by its content names its network, so the form marks the right field.
+      if (!('myspace' in socials)) expect(response.json().error).toMatchObject({ code: 'INVALID_SOCIAL_LINK', field: `socials.${Object.keys(socials)[0]}` })
     })
 
     it('leaves the links unchanged when a save does not send them', async () => {
