@@ -17,6 +17,7 @@ import {
 } from '../lib/searchQuery.js'
 import { publiclyVisibleSql } from '../lib/visibility.js'
 import { addDays, offsetMinutesForTimezone, todayDateKey } from '../lib/timezone.js'
+import { shownCategorySql } from '../lib/categories.js'
 
 const searchQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
@@ -60,7 +61,8 @@ const CANDIDATES_SQL = `
   SELECT
     b.id, b.slug, b.legal_name, b.area, b.city, b.lat, b.lng,
     b.logo_url, b.banner_url, b.timezone, b.next_available_at,
-    c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en,
+    -- A business in "Autre" shows, and is found by, the kind of business it named.
+    c.slug AS category_slug, ${shownCategorySql('b', 'c', 'name_fr')} AS category_name_fr, ${shownCategorySql('b', 'c', 'name_en')} AS category_name_en,
     COALESCE(
       (SELECT array_agg(s.name ORDER BY s.duration_minutes ASC)
          FROM services s

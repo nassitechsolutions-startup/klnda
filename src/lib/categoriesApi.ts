@@ -21,6 +21,15 @@ export interface BusinessCategory {
 }
 
 /** With `counts`, each category carries how many businesses a visitor can find (the landing page). */
+/** The category whose businesses name their own kind of business (server lib/categories.ts). */
+export const OTHER_CATEGORY_SLUG = 'autre'
+
+/** The same rule as the API's: 2 to 60 characters once spaces are collapsed. */
+export function isValidCategoryOther(text: string): boolean {
+  const value = text.replace(/s+/g, ' ').trim()
+  return value.length >= 2 && value.length <= 60
+}
+
 export function getCategories(options: { counts?: boolean } = {}) {
   return apiFetch<{ categories: BusinessCategory[] }>(options.counts ? '/api/businesses/categories?counts=1' : '/api/businesses/categories')
 }

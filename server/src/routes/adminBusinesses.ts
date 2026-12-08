@@ -33,6 +33,7 @@ interface BusinessListRow {
   created_at: Date
   category_name_fr: string
   category_name_en: string
+  category_other: string | null
   logo_url: string | null
   banner_url: string | null
   /** Shares its RCCM or NIU with a banned or suspended business (lib/registryNumbers.ts). */
@@ -69,7 +70,8 @@ function serializeListRow(row: BusinessListRow) {
     city: row.city,
     kycStatus: row.kyc_status,
     registeredAt: (row.kyc_submitted_at ?? row.created_at).toISOString(),
-    category: { nameFr: row.category_name_fr, nameEn: row.category_name_en },
+    // For "Autre", the kind of business the owner named: a hint of a category worth creating.
+    category: { nameFr: row.category_name_fr, nameEn: row.category_name_en, other: row.category_other },
     registryAlert: row.registry_alert === true,
     // The images the business uploaded, shown in the back-office as the clients see them.
     logoUrl: row.logo_url,
@@ -120,7 +122,7 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     const [listResult, countsResult] = await Promise.all([
       db.query<BusinessListRow>(
         `SELECT b.id, b.public_ref, b.legal_name, b.city, b.kyc_status, b.kyc_submitted_at, b.created_at,
-                b.logo_url, b.banner_url, c.name_fr AS category_name_fr, c.name_en AS category_name_en,
+                b.logo_url, b.banner_url, c.name_fr AS category_name_fr, c.name_en AS category_name_en, b.category_other,
                 ${sharesNumberWithBannedSql('b', String(REGISTRY_MIN_COMPARABLE_LENGTH))} AS registry_alert
          FROM businesses b
          JOIN business_categories c ON c.id = b.category_id
@@ -148,7 +150,7 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     const result = await db.query<BusinessDetailRow>(
       `SELECT b.id, b.public_ref, b.legal_name, b.city, b.address, b.area, b.owner_full_name, b.phone_e164, b.email,
               b.rccm, b.niu, b.kyc_status, b.kyc_submitted_at, b.kyc_reviewed_at, b.kyc_reason, b.suspended_until,
-              b.created_at, b.logo_url, b.banner_url, c.name_fr AS category_name_fr, c.name_en AS category_name_en
+              b.created_at, b.logo_url, b.banner_url, c.name_fr AS category_name_fr, c.name_en AS category_name_en, b.category_other
        FROM businesses b
        JOIN business_categories c ON c.id = b.category_id
        WHERE b.id = $1 AND b.deleted_at IS NULL`,

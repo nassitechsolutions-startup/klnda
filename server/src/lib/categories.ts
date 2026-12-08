@@ -67,3 +67,22 @@ export function slugify(name: string): string {
     .slice(0, 60)
     .replace(/-+$/g, '')
 }
+
+/** The category whose businesses name their own kind of business (migration 0026). */
+export const OTHER_CATEGORY_SLUG = 'autre'
+
+/**
+ * The text a business gives with its category: required for "Autre" (2 to 60 characters, spaces
+ * collapsed), and dropped for any other category so a stale one never shows.
+ */
+export function categoryOtherFor(categorySlug: string, text: string | null | undefined): { ok: true; value: string | null } | { ok: false } {
+  if (categorySlug !== OTHER_CATEGORY_SLUG) return { ok: true, value: null }
+  const value = (text ?? '').replace(/\s+/g, ' ').trim()
+  if (value.length < 2 || value.length > 60) return { ok: false }
+  return { ok: true, value }
+}
+
+/** SQL for the category name a visitor sees: the business's own words when it chose "Autre". */
+export function shownCategorySql(business: string, category: string, column: 'name_fr' | 'name_en'): string {
+  return `coalesce(${business}.category_other, ${category}.${column})`
+}

@@ -132,6 +132,8 @@ const kycFileSchema = z.object({
 export const onboardingSubmitBodySchema = z.object({
   name: z.string().default(''),
   categorySlug: z.string().default(''),
+  // Required with the "Autre" category (lib/categories.ts categoryOtherFor), ignored otherwise.
+  categoryOther: z.string().max(200).default(''),
   phone: z.string().default(''),
   address: z.string().default(''),
   area: z.string().default(''),
@@ -164,6 +166,7 @@ const draftText = (max: number) => z.string().max(max).optional()
 export const onboardingDraftBodySchema = z.object({
   name: draftText(160),
   categorySlug: draftText(80),
+  categoryOther: draftText(80),
   phone: draftText(32),
   address: draftText(240),
   area: draftText(120),

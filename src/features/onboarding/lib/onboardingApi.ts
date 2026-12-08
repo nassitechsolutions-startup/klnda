@@ -14,6 +14,8 @@ export function fileToDataUrl(file: File): Promise<string> {
 export interface OnboardingSubmitInput {
   name: string
   categorySlug: string
+  /** Required with the "Autre" category: the kind of business, in the owner's words. */
+  categoryOther?: string
   phone: string
   address: string
   area: string

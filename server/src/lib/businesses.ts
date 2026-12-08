@@ -5,6 +5,7 @@ import { isUuid } from './ids.js'
 import type { SubscriptionStatus } from './payments.js'
 import { effectiveKycStatusSql } from './suspension.js'
 import { addDays, localPartsToUtc, pgDateToKey, utcToLocalParts, weekdayMondayFirst } from './timezone.js'
+import { shownCategorySql } from './categories.js'
 
 // A business only shows a public profile / takes bookings once KYC-validated and not banned
 // (klnda-spec.md §9.7's status truth table) — ATTENTE, REJETE and BANNI all read as "doesn't
@@ -50,7 +51,7 @@ const BUSINESS_SELECT = `
          -- Effective, not stored: a timed suspension past its end no longer suspends anything,
          -- whether or not the job that settles the column has run (lib/suspension.ts).
          ${effectiveKycStatusSql('b')} AS kyc_status,
-         c.slug AS category_slug, c.name_fr AS category_name_fr, c.name_en AS category_name_en, c.icon AS category_icon,
+         c.slug AS category_slug, ${shownCategorySql('b', 'c', 'name_fr')} AS category_name_fr, ${shownCategorySql('b', 'c', 'name_en')} AS category_name_en, c.icon AS category_icon,
          s.status AS subscription_status,
          s.trial_ends_at, s.current_period_end, s.past_due_since, s.access_ends_at
   FROM businesses b

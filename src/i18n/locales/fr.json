@@ -594,6 +594,8 @@
       "logoReplace": "Remplacer le logo",
       "name": "Nom de l'entreprise",
       "category": "Catégorie",
+      "categoryOther": "Votre type d'activité",
+      "categoryOtherPlaceholder": "Ex. : salon de tatouage, pressing…",
       "phone": "Téléphone",
       "address": "Adresse",
       "area": "Quartier",
@@ -641,6 +643,7 @@
     "errors": {
       "name": "Indiquez le nom de votre entreprise.",
       "category": "Choisissez une catégorie.",
+      "categoryOther": "Indiquez votre type d'activité (2 caractères au moins).",
       "phone": "Indiquez un numéro de téléphone.",
       "address": "Indiquez votre adresse.",
       "area": "Indiquez votre quartier.",

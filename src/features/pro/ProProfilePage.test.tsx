@@ -187,7 +187,7 @@ describe('ProProfilePage', () => {
       const put = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'PUT')
       expect(put).toBeDefined()
       const sent = JSON.parse((put![1] as RequestInit).body as string)
-      expect(Object.keys(sent).sort()).toEqual(['address', 'area', 'categorySlug', 'email', 'name', 'phone'])
+      expect(Object.keys(sent).sort()).toEqual(['address', 'area', 'categoryOther', 'categorySlug', 'email', 'name', 'phone'])
     })
 
     // The public booking link is built from the slug and may already be printed on flyers

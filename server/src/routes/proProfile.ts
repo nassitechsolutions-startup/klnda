@@ -6,11 +6,13 @@ import { Errors } from '../lib/errors.js'
 import { IMAGE_LIMITS, uploadErrorCode, validateUpload, type ImageKind, type ImageStore } from '../lib/imageStore.js'
 import { requirePro, requireWritable } from '../lib/proAuth.js'
 import { validateEmailField } from '../lib/validation.js'
+import { categoryOtherFor } from '../lib/categories.js'
 
 interface ProfileRow {
   slug: string
   legal_name: string
   category_slug: string
+  category_other: string | null
   address: string
   area: string
   city: string
@@ -21,7 +23,7 @@ interface ProfileRow {
 }
 
 const SELECT_COLUMNS = `
-  b.slug, b.legal_name, c.slug AS category_slug, b.address, b.area, b.city,
+  b.slug, b.legal_name, c.slug AS category_slug, b.category_other, b.address, b.area, b.city,
   b.phone_e164, b.email, b.logo_url, b.banner_url
 `
 
@@ -30,6 +32,7 @@ function profileView(row: ProfileRow) {
     slug: row.slug,
     name: row.legal_name,
     categorySlug: row.category_slug,
+    categoryOther: row.category_other,
     address: row.address,
     area: row.area,
     city: row.city,
@@ -53,6 +56,7 @@ async function readProfile(db: Queryable, businessId: string): Promise<ProfileRo
 const updateProfileSchema = z.object({
   name: z.string().trim().min(1).max(160),
   categorySlug: z.string().trim().min(1).max(60),
+  categoryOther: z.string().max(200).nullable().optional(),
   address: z.string().trim().min(1).max(300),
   area: z.string().trim().min(1).max(120),
   phone: z.string().trim().min(1).max(40),
@@ -101,13 +105,16 @@ export async function proProfileRoutes(fastify: FastifyInstance, opts: ProProfil
     )
     const categoryId = category.rows[0]?.id
     if (categoryId === undefined) throw Errors.validation('categorySlug', 'INVALID')
+    const categoryOther = categoryOtherFor(body.categorySlug, body.categoryOther)
+    if (!categoryOther.ok) throw Errors.validation('categoryOther', 'REQUIRED')
 
     const updated = await db.query<{ id: string }>(
       `UPDATE businesses
-         SET legal_name = $2, category_id = $3, address = $4, area = $5, phone_e164 = $6, email = $7, updated_at = now()
+         SET legal_name = $2, category_id = $3, address = $4, area = $5, phone_e164 = $6, email = $7,
+             category_other = $8, updated_at = now()
        WHERE id = $1
        RETURNING id`,
-      [business.id, body.name.trim(), categoryId, body.address.trim(), body.area.trim(), `+237${phoneDigits}`, body.email.trim()],
+      [business.id, body.name.trim(), categoryId, body.address.trim(), body.area.trim(), `+237${phoneDigits}`, body.email.trim(), categoryOther.value],
     )
     if (!updated.rows[0]) throw Errors.notFound()
 

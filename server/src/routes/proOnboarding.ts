@@ -11,6 +11,7 @@ import { notifyAdminsOfSubmission, notifyKycSubmitted } from '../lib/notificatio
 import { requireSessionUser } from '../lib/sessions.js'
 import { onboardingDraftBodySchema, onboardingSubmitBodySchema, validateEmailField } from '../lib/validation.js'
 import { requireDocument, validateDocument, validateLogo } from '../lib/kycFiles.js'
+import { categoryOtherFor } from '../lib/categories.js'
 
 interface ProOnboardingRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -113,6 +114,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     const step1 = {
       name: body.name ?? '',
       categorySlug: body.categorySlug ?? '',
+      categoryOther: body.categoryOther ?? '',
       phone: body.phone ?? '',
       address: body.address ?? '',
       area: body.area ?? '',
@@ -197,6 +199,8 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
     ])
     const categoryId = categoryResult.rows[0]?.id
     if (!categoryId) throw Errors.validation('categorySlug', 'INVALID')
+    const categoryOther = categoryOtherFor(body.categorySlug, body.categoryOther)
+    if (!categoryOther.ok) throw Errors.validation('categoryOther', 'REQUIRED')
 
     const normalizedPhone = normalizeCmPhone(body.phone)
     if (!normalizedPhone) throw Errors.validation('phone', 'PHONE_INVALID')
@@ -255,9 +259,9 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
         `WITH business AS (
            INSERT INTO businesses (
              id, public_ref, slug, owner_user_id, legal_name, category_id, address, area, city,
-             phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at
+             phone_e164, email, owner_full_name, logo_url, rccm, niu, kyc_status, kyc_submitted_at, category_other
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now())
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'ATTENTE', now(), $22)
            RETURNING id
          ), documents AS (
            INSERT INTO kyc_documents (business_id, kind, file_url, mime_type, size_bytes)
@@ -299,6 +303,7 @@ export async function proOnboardingRoutes(fastify: FastifyInstance, opts: ProOnb
           niuUpload.value,
           niu.mimeType,
           niu.bytes.length,
+          categoryOther.value,
         ],
       )
     } catch (err) {

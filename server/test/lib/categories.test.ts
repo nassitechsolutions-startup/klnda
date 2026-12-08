@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, CATEGORY_ICONS, isCategoryIcon, slugify } from '../../src/lib/categories.js'
+import { CATEGORIES, CATEGORY_ICONS, categoryOtherFor, isCategoryIcon, slugify } from '../../src/lib/categories.js'
 
 describe('slugify', () => {
   it.each([
@@ -29,5 +29,19 @@ describe('CATEGORY_ICONS', () => {
 
   it('has no duplicate', () => {
     expect(new Set(CATEGORY_ICONS).size).toBe(CATEGORY_ICONS.length)
+  })
+})
+
+describe('categoryOtherFor', () => {
+  it('requires 2 to 60 characters with "Autre", spaces collapsed', () => {
+    expect(categoryOtherFor('autre', '  Salon   de tatouage ')).toEqual({ ok: true, value: 'Salon de tatouage' })
+    expect(categoryOtherFor('autre', 'x')).toEqual({ ok: false })
+    expect(categoryOtherFor('autre', '')).toEqual({ ok: false })
+    expect(categoryOtherFor('autre', null)).toEqual({ ok: false })
+    expect(categoryOtherFor('autre', 'a'.repeat(61))).toEqual({ ok: false })
+  })
+
+  it('drops the text with any other category', () => {
+    expect(categoryOtherFor('ongles', 'Tatouage')).toEqual({ ok: true, value: null })
   })
 })
