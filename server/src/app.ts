@@ -179,6 +179,9 @@ const BODY_LIMIT_BYTES = 20 * 1024 * 1024
 /** How many queued messages one request sends before answering; the rest wait for the queue. */
 const IMMEDIATE_DELIVERY_MAX = 6
 
+/** The messages each request queued, read when it answers (see the hooks below). */
+const queuedRequests = new WeakMap<object, string[]>()
+
 /** A provider call made while a request waits: short, the queue retries with the normal timeout. */
 const IMMEDIATE_PROVIDER_TIMEOUT_MS = 2500
 
@@ -253,9 +256,16 @@ export function buildApp({
         : undefined
       : (immediateDeliveryOption ?? undefined)
   if (immediateDelivery) {
-    app.addHook('onRequest', (_request, _reply, done) => queuedThisRequest.run([], done))
+    // Opened just before the handler, once the body has been read: a context opened earlier
+    // (onRequest) does not survive the body being read from the socket, and the handler saw none.
+    // The same list is kept on the request, so reading it back does not depend on that context.
+    app.addHook('preHandler', (request, _reply, done) => {
+      const queued: string[] = []
+      queuedRequests.set(request, queued)
+      queuedThisRequest.run(queued, done)
+    })
     app.addHook('onSend', async (request, _reply, payload) => {
-      const queued = queuedThisRequest.getStore()
+      const queued = queuedRequests.get(request)
       if (queued && queued.length > 0) {
         const ids = queued.splice(0, IMMEDIATE_DELIVERY_MAX)
         await immediateDelivery(ids).catch((err: unknown) =>
