@@ -132,7 +132,7 @@
     "bannerTitle": "Frame the banner"
   },
   "landing": {
-    "carousel": { "previous": "Previous", "next": "Next", "goTo": "Show photo {{n}}", "slides": "Photos" },
+    "carousel": { "previous": "Previous", "next": "Next", "slides": "Photos" },
     "badge": "Live availability",
     "h1a": "Your",
     "h1b": "without calling anyone.",

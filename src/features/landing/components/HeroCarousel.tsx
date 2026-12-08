@@ -25,7 +25,7 @@ function usePrefersReducedMotion(): boolean {
 
 /**
  * The hero photos: they advance on their own, and a visitor can also swipe them on a phone, use
- * the arrows, the dots, or the keyboard's left and right arrows. Any manual change restarts the
+ * the arrows, or the keyboard's left and right arrows. Any manual change restarts the
  * timer, so the photo the visitor chose stays for a full turn instead of being replaced at once.
  */
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
@@ -57,8 +57,14 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       aria-roledescription="carousel"
       aria-label={t('landing.carousel.slides')}
       className="relative size-full touch-pan-y select-none"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      // A mouse only. A phone fires an emulated mouseenter on tap and never the matching leave,
+      // which would have paused the photos for good after the first touch.
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') setHovered(true)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') setHovered(false)
+      }}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft') go(active - 1)
         if (event.key === 'ArrowRight') go(active + 1)
@@ -127,22 +133,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           >
             <Icon name="chevron-right" size={18} />
           </button>
-          {/* At the top: the floating cards around the photo cover its lower corners on wider screens. */}
-          <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-1 rounded-pill bg-surface-page/70 px-1.5 py-1 backdrop-blur-md">
-            {slides.map((slide, i) => (
-              <button
-                key={slide.label}
-                type="button"
-                onClick={() => go(i)}
-                aria-label={t('landing.carousel.goTo', { n: i + 1 })}
-                aria-current={i === active ? 'true' : undefined}
-                // A 24px hit area around a small visible dot (WCAG 2.5.8).
-                className="grid size-6 place-items-center"
-              >
-                <span className={`block h-1.5 rounded-full transition-all ${i === active ? 'w-4 bg-rose-500' : 'w-1.5 bg-ink-muted/50'}`} />
-              </button>
-            ))}
-          </div>
         </>
       )}
     </div>
