@@ -64,7 +64,16 @@ const updateSchema = z
   .strict()
   .refine((body) => Object.keys(body).length > 0, { message: 'nothing to change' })
 const moveSchema = z.object({ direction: z.enum(['up', 'down']) }).strict()
-const idSchema = z.coerce.number().int().min(1).max(32767)
+/**
+ * A category's number in the path. Categories are the one table keyed by a small integer, not a
+ * UUID, so the parameter is not named `id`: the app's global check (lib/ids.ts) answers 404 to any
+ * `id` that is not a UUID. A malformed number gets the same 404 here.
+ */
+function categoryNumberOf(raw: string): number {
+  const parsed = z.coerce.number().int().min(1).max(32767).safeParse(raw)
+  if (!parsed.success) throw Errors.notFound()
+  return parsed.data
+}
 
 /**
  * Back-office › Catégories: the list businesses choose from at sign-up, the search filters, and the
@@ -148,9 +157,9 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     reply.code(201).send(await readOne(created.id))
   })
 
-  fastify.patch('/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  fastify.patch('/:categoryNumber', async (request: FastifyRequest<{ Params: { categoryNumber: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
-    const id = idSchema.parse(request.params.id)
+    const id = categoryNumberOf(request.params.categoryNumber)
     const body = updateSchema.parse(request.body ?? {})
 
     let updated
@@ -179,9 +188,9 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
    * every category 0, 1, 2… in the same statement: two categories created at the same instant can
    * share a position, and a plain swap of two equal positions would change nothing.
    */
-  fastify.post('/:id/move', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  fastify.post('/:categoryNumber/move', async (request: FastifyRequest<{ Params: { categoryNumber: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
-    const id = idSchema.parse(request.params.id)
+    const id = categoryNumberOf(request.params.categoryNumber)
     const { direction } = moveSchema.parse(request.body)
     const moved = await db.query<{ name_fr: string }>(
       `WITH ordered AS (SELECT id, (row_number() OVER (ORDER BY position, id) - 1)::int AS rank FROM business_categories),
@@ -208,9 +217,9 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     reply.send({ categories: result.rows.map(view) })
   })
 
-  fastify.post('/:id/image', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  fastify.post('/:categoryNumber/image', async (request: FastifyRequest<{ Params: { categoryNumber: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
-    const id = idSchema.parse(request.params.id)
+    const id = categoryNumberOf(request.params.categoryNumber)
     const current = await db.query<{ name_fr: string }>('SELECT name_fr FROM business_categories WHERE id = $1', [id])
     if (!current.rows[0]) throw Errors.notFound()
 
@@ -258,9 +267,9 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     reply.send(await readOne(id))
   })
 
-  fastify.delete('/:id/image', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  fastify.delete('/:categoryNumber/image', async (request: FastifyRequest<{ Params: { categoryNumber: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
-    const id = idSchema.parse(request.params.id)
+    const id = categoryNumberOf(request.params.categoryNumber)
     const cleared = await db.query<{ previous: string | null; name_fr: string }>(
       `WITH old AS (SELECT image_url AS previous FROM business_categories WHERE id = $1 FOR UPDATE)
        UPDATE business_categories SET image_url = NULL, updated_at = now() FROM old WHERE id = $1
@@ -274,9 +283,9 @@ export async function adminCategoryRoutes(fastify: FastifyInstance, opts: AdminC
     reply.send(await readOne(id))
   })
 
-  fastify.delete('/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  fastify.delete('/:categoryNumber', async (request: FastifyRequest<{ Params: { categoryNumber: string } }>, reply: FastifyReply) => {
     const admin = await requireAdmin(db, request)
-    const id = idSchema.parse(request.params.id)
+    const id = categoryNumberOf(request.params.categoryNumber)
     // In one statement: a business joining the category meanwhile makes the delete find nothing
     // to delete rather than fail on the foreign key halfway, and the last-visible guard holds.
     const deleted = await db.query<{ name_fr: string; image_url: string | null }>(

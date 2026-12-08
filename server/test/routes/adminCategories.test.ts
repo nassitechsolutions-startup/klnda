@@ -267,3 +267,15 @@ describe('GET /api/businesses/categories counts', () => {
     expect((await publicCategories(app)).find((c) => c.id === categoryId)?.businessCount).toBe(0)
   })
 })
+
+describe('admin categories: path', () => {
+  // Categories are keyed by a small integer, not a UUID: a malformed number is a 404, not a 500.
+  it('answers 404 to a malformed category number', async () => {
+    const { app } = buildTestApp()
+    const admin = await createAdminSession(app)
+    for (const bad of ['abc', '0', '99999999', '1.5']) {
+      const response = await app.inject({ method: 'PATCH', url: `/api/admin/categories/${bad}`, headers: { cookie: admin.cookie }, payload: { isActive: true } })
+      expect(response.statusCode, bad).toBe(404)
+    }
+  })
+})
