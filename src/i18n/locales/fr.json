@@ -159,7 +159,7 @@
     "pro": {
       "overline": "Pour les entreprises",
       "title": "Votre planning, en pilote automatique.",
-      "body": "Un tableau de bord unique : créneaux, équipe, rappels et statistiques de remplissage. Vos clients réservent, vous encaissez le temps gagné.",
+      "body": "Un tableau de bord unique : créneaux, services, rappels et statistiques de remplissage. Vos clients réservent, vous encaissez le temps gagné.",
       "cta": "Inscrire mon entreprise"
     },
     "trust": {
@@ -245,6 +245,10 @@
     "perYear": "/ an",
     "noCommit": "Sans engagement · résiliable à tout moment",
     "savingLine": "Soit {{amount}} économisés",
+    "monthsFree_one": "{{count}} mois offert",
+    "monthsFree_other": "{{count}} mois offerts",
+    "monthsFreeAtLeast_one": "Plus de {{count}} mois offert",
+    "monthsFreeAtLeast_other": "Plus de {{count}} mois offerts",
     "trialTitle": "Essai gratuit de {{duration}}",
     "trialBody": "Toutes les fonctionnalités, aucun moyen de paiement demandé à l'inscription.",
     "payNote": "Paiement par Mobile Money · facture disponible dans l'espace pro",

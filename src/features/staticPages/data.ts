@@ -22,7 +22,7 @@ const faq: Record<Locale, FaqItem[]> = {
     {
       question: 'Comment annuler ou déplacer un rendez-vous ?',
       answer:
-        'Connectez-vous à votre compte klnda, ouvrez « Mes rendez-vous » et choisissez « Annuler » ou « Demander une replanification ». La connexion est obligatoire : les liens reçus par WhatsApp ou e-mail renvoient vers votre espace. Le créneau est libéré immédiatement et l’entreprise est notifiée. L’annulation en ligne reste possible jusqu’à 24h avant le rendez-vous ; en dessous, appelez l’entreprise.',
+        'Connectez-vous à votre compte klnda, ouvrez « Mes rendez-vous » et choisissez « Annuler » ou « Demander une replanification ». La connexion est obligatoire : les liens reçus par WhatsApp renvoient vers votre espace. Le créneau est libéré immédiatement et l’entreprise est notifiée. L’annulation en ligne reste possible jusqu’à 24h avant le rendez-vous ; en dessous, appelez l’entreprise.',
     },
     {
       question: 'Les créneaux affichés sont-ils réels ?',
@@ -58,7 +58,7 @@ const faq: Record<Locale, FaqItem[]> = {
     {
       question: 'How do I cancel or move an appointment?',
       answer:
-        'Log in to your klnda account, open "My appointments" and choose "Cancel" or "Request a new time". Logging in is required: the links sent by WhatsApp or email point to your account. The slot is freed straight away and the business is notified. Online cancellation stays open until 24h before the appointment; after that, call the business.',
+        'Log in to your klnda account, open "My appointments" and choose "Cancel" or "Request a new time". Logging in is required: the links sent by WhatsApp point to your account. The slot is freed straight away and the business is notified. Online cancellation stays open until 24h before the appointment; after that, call the business.',
     },
     {
       question: 'Are the slots shown real?',
@@ -108,27 +108,93 @@ const helpSteps: Record<Locale, HelpStep[]> = {
   ],
 }
 
+/**
+ * A short, real answer, opened in place (HelpView). These used to be cards that looked like links to
+ * articles that did not exist, with invented reading times. Each answer states only what the
+ * product does (checked against the code on 2026-12-09).
+ */
 export interface HelpTopic {
   title: string
-  meta: string
+  /** The section of the espace pro it concerns. */
+  area: string
+  answer: string
 }
 
 const helpTopics: Record<Locale, HelpTopic[]> = {
   fr: [
-    { title: 'Connecter Google Calendar', meta: 'Agenda · 3 min' },
-    { title: 'Comprendre les rappels J-1 et H-2', meta: 'Notifications · 2 min' },
-    { title: 'Bloquer un jour de congé', meta: 'Agenda · 1 min' },
-    { title: 'Modifier un service ou un prix', meta: 'Services · 2 min' },
-    { title: 'Comprendre le taux de remplissage', meta: 'Statistiques · 4 min' },
-    { title: 'Changer de formule d’abonnement', meta: 'Abonnement · 2 min' },
+    {
+      title: 'Connecter Google Agenda',
+      area: 'Profil',
+      answer:
+        "Espace pro › Profil › Google Agenda : connectez votre compte Google. Vos rendez-vous klnda apparaissent dans votre agenda Google, et les événements « occupé » de votre agenda bloquent les créneaux correspondants sur klnda.",
+    },
+    {
+      title: 'Comprendre les rappels J-1 et H-2',
+      area: 'Rappels',
+      answer:
+        "Pour chaque rendez-vous confirmé, votre client reçoit automatiquement un rappel WhatsApp la veille et un autre 2 h avant. Vous n'avez rien à faire. Si le rendez-vous est déplacé, les rappels suivent la nouvelle heure ; s'il est annulé, ils ne partent pas.",
+    },
+    {
+      title: 'Bloquer un jour de congé',
+      area: 'Planning',
+      answer:
+        "Espace pro › Planning : ajoutez une fermeture exceptionnelle, pour un jour ou une période. Ces jours ne sont plus proposés à la réservation.",
+    },
+    {
+      title: 'Modifier un service ou un prix',
+      area: 'Services',
+      answer:
+        "Espace pro › Services : changez le nom, la durée ou le prix d'un service. Les rendez-vous déjà pris gardent le service, la durée et le prix du moment où ils ont été réservés.",
+    },
+    {
+      title: 'Comprendre le taux de remplissage',
+      area: "Vue d'ensemble",
+      answer:
+        "C'est la part de vos heures d'ouverture de la semaine (pause déjeuner déduite) occupée par des rendez-vous en attente ou confirmés. Exemple : 30 h de rendez-vous pour 40 h d'ouverture donnent 75 %.",
+    },
+    {
+      title: 'Choisir sa formule d’abonnement',
+      area: 'Abonnement',
+      answer:
+        "Espace pro › Mon abonnement : choisissez la formule mensuelle ou annuelle au moment de payer, par Mobile Money. Vos paiements et reçus sont listés sur la même page.",
+    },
   ],
   en: [
-    { title: 'Connect Google Calendar', meta: 'Calendar · 3 min' },
-    { title: 'How the day-before and 2h reminders work', meta: 'Notifications · 2 min' },
-    { title: 'Block a day off', meta: 'Calendar · 1 min' },
-    { title: 'Edit a service or price', meta: 'Services · 2 min' },
-    { title: 'Read the fill rate', meta: 'Statistics · 4 min' },
-    { title: 'Switch subscription plan', meta: 'Subscription · 2 min' },
+    {
+      title: 'Connect Google Calendar',
+      area: 'Profile',
+      answer:
+        'Pro space › Profile › Google Calendar: connect your Google account. Your klnda appointments show in your Google Calendar, and the "busy" events of your calendar block the matching slots on klnda.',
+    },
+    {
+      title: 'How the day-before and 2h reminders work',
+      area: 'Reminders',
+      answer:
+        'For every confirmed appointment, your client automatically gets a WhatsApp reminder the day before and another one 2h ahead. You have nothing to do. If the appointment is moved, the reminders follow the new time; if it is cancelled, they are not sent.',
+    },
+    {
+      title: 'Block a day off',
+      area: 'Schedule',
+      answer: 'Pro space › Schedule: add a one-off closure, for a day or a period. Those days are no longer offered for booking.',
+    },
+    {
+      title: 'Edit a service or a price',
+      area: 'Services',
+      answer:
+        'Pro space › Services: change the name, duration or price of a service. Appointments already booked keep the service, duration and price they were booked with.',
+    },
+    {
+      title: 'Read the fill rate',
+      area: 'Overview',
+      answer:
+        'It is the share of your opening hours this week (lunch break excluded) taken by pending or confirmed appointments. For example, 30h of appointments for 40h open gives 75%.',
+    },
+    {
+      title: 'Choose your plan',
+      area: 'Subscription',
+      answer:
+        'Pro space › My subscription: pick the monthly or yearly plan when you pay, by Mobile Money. Your payments and receipts are listed on the same page.',
+    },
   ],
 }
 

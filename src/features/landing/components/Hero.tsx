@@ -9,6 +9,7 @@ import { useTilt } from '../../../hooks/useTilt'
 import { heroSelectedSlotIndex, heroSlots, type HeroStat } from '../data'
 import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 import { HeroCarousel, type HeroSlide } from './HeroCarousel'
+import { AnimatedText } from '@/components/AnimatedText'
 
 export function Hero({ heroSlides, heroStats }: { heroSlides: HeroSlide[]; heroStats: HeroStat[] }) {
   const { t } = useTranslation()
@@ -101,11 +102,15 @@ export function Hero({ heroSlides, heroStats }: { heroSlides: HeroSlide[]; heroS
             </Button>
           </div>
 
-          <div className="mt-9 flex gap-9">
+          <div className="mt-9 flex flex-wrap gap-x-9 gap-y-5">
             {heroStats.map((stat) => (
               <div key={stat.label}>
                 <div className="font-display text-h2 font-semibold tracking-[-.03em] text-ink-strong">
-                  {stat.value ?? <CountUp target={stat.target ?? 0} prefix={stat.prefix} suffix={stat.suffix} />}
+                  {stat.value !== undefined ? (
+                    <AnimatedText text={stat.value} />
+                  ) : (
+                    <CountUp target={stat.target ?? 0} prefix={stat.prefix} suffix={stat.suffix} />
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-caption uppercase tracking-[.08em] text-ink-muted">
                   {stat.label}
