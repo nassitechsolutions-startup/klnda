@@ -26,11 +26,26 @@ describe('comparePricing', () => {
     expect(comparePricing(-5000, 120000)).toEqual({ savedXaf: 0, savedPct: 0 })
   })
 
-  // §10.4 is explicit: the displayed badge is a free field and the code must never derive it.
-  // This function returns the real figures only, and knows nothing about the badge.
-  it('does not take the displayed discount into account at all', () => {
-    expect(comparePricing(12000, 120000).savedPct).toBe(17)
-    expect(comparePricing(12000, 60000).savedPct).toBe(58)
+  // Decision of 2026-12-09: the badge is a whole percentage, always rounded up.
+  it('rounds the badge up, never to a decimal', () => {
+    expect(comparePricing(12000, 120000).savedPct).toBe(17) // 16.67
+    expect(comparePricing(12000, 60000).savedPct).toBe(59) // 58.33
+    expect(comparePricing(12500, 120000).savedPct).toBe(20) // exactly 20
+  })
+
+  // A rule expressed twice drifts: the preview and the API (which the database mirrors) agree.
+  it.each([
+    [12000, 120000],
+    [12500, 120000],
+    [10000, 95900],
+    [10000, 119999],
+    [10000, 120000],
+    [10000, 0],
+    [9999, 100000],
+    [100000000, 1],
+  ])('agrees with the API for %i a month and %i a year', async (monthly, yearly) => {
+    const { yearlyDiscountPercent } = await import('../../../../server/src/lib/pricing')
+    expect(comparePricing(monthly, yearly).savedPct).toBe(yearlyDiscountPercent(monthly, yearly))
   })
 })
 

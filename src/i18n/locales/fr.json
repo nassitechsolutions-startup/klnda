@@ -833,11 +833,12 @@
       "pricing": {
         "title": "Tarifs",
         "hint": "Appliqué à la page publique et à l'espace pro",
-        "comparison": "L'annuel économise {{saved}} sur douze mois, soit {{realPct}} % — la réduction affichée est de {{shownPct}} %.",
+        "comparison": "L'annuel économise {{saved}} sur douze mois, soit {{realPct}} % (arrondi à l'entier supérieur) : c'est le badge affiché.",
+        "noSaving": "L'annuel n'économise rien par rapport à douze mois : aucun badge n'est affiché.",
         "fields": {
           "priceMonthlyXaf": { "label": "Prix mensuel", "hint": "Facturé chaque mois, sans engagement" },
           "priceYearlyXaf": { "label": "Prix annuel", "hint": "Facturé une fois par an" },
-          "yearlyDiscountPct": { "label": "Réduction annuelle", "hint": "Affichée en badge sur la carte annuelle" }
+          "yearlyDiscountPct": { "label": "Réduction annuelle (calculée)", "hint": "Calculée à partir des deux prix, arrondie au pour cent supérieur" }
         }
       },
       "trial": {

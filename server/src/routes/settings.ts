@@ -72,8 +72,9 @@ function checkedSocialLinks(sent: Partial<Record<SocialNetwork, string | null | 
 const updateSettingsSchema = z.object({
   priceMonthlyXaf: z.number().int().min(0).max(100_000_000),
   priceYearlyXaf: z.number().int().min(0).max(100_000_000),
-  // Free field, never derived from the two prices (§10.4). Bounded only so it fits a smallint.
-  yearlyDiscountPct: z.number().int().min(0).max(100),
+  // Computed from the two prices by the database (migration 0027). Accepted and ignored, so a
+  // client built before the change can still save; a value sent here changes nothing.
+  yearlyDiscountPct: z.number().optional(),
   trialLength: z.number().int().min(0).max(365),
   trialUnit: z.enum(['days', 'weeks', 'months']),
   contactPhone: z.string().trim().min(1).max(40),
@@ -123,22 +124,22 @@ export async function adminSettingsRoutes(fastify: FastifyInstance, opts: AdminS
 
     const updated = await db.query<SettingsRow>(
       `UPDATE platform_settings SET
-         price_monthly_xaf = $1, price_yearly_xaf = $2, yearly_discount_pct = $3,
-         trial_length = $4, trial_unit = $5,
-         contact_phone = $6, contact_email = $7, contact_address = $8,
-         platform_status = $9, maintenance_message = $10, maintenance_eta = $11,
-         updated_by = $12, updated_at = now(),
+         price_monthly_xaf = $1, price_yearly_xaf = $2,
+         -- yearly_discount_pct is generated from the two prices (migration 0027): never written.
+         trial_length = $3, trial_unit = $4,
+         contact_phone = $5, contact_email = $6, contact_address = $7,
+         platform_status = $8, maintenance_message = $9, maintenance_eta = $10,
+         updated_by = $11, updated_at = now(),
          -- A network the save did not send keeps its stored link, decided in this statement
          -- rather than from an earlier read, so two admins saving at once never undo each
          -- other's link. ->> of a JSON null is NULL: an emptied link is cleared. The network
          -- names written into the SQL come from the SOCIAL_NETWORKS constant, never from input.
-         ${SOCIAL_NETWORKS.map((network) => `social_${network} = CASE WHEN $13::jsonb ? '${network}' THEN $13::jsonb ->> '${network}' ELSE social_${network} END`).join(',\n         ')}
+         ${SOCIAL_NETWORKS.map((network) => `social_${network} = CASE WHEN $12::jsonb ? '${network}' THEN $12::jsonb ->> '${network}' ELSE social_${network} END`).join(',\n         ')}
        WHERE id = 1
        RETURNING ${SELECT_COLUMNS}`,
       [
         body.priceMonthlyXaf,
         body.priceYearlyXaf,
-        body.yearlyDiscountPct,
         body.trialLength,
         body.trialUnit,
         body.contactPhone.trim(),
