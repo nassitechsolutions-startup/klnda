@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../../../components/Icon'
 import { useImmersiveMotion, useScrollProgress } from '@/hooks/useScrollProgress'
 import { segment, stepAt } from '@/lib/scrollProgress'
 import type { Step } from '../data'
+import { ScrollHint } from '@/components/ScrollHint'
 
 const stepAccent = ['#FF3D77', '#EA1358', '#F2536B']
 
@@ -155,7 +156,7 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
   const screens = [SearchScreen, SlotScreen, ConfirmScreen]
 
   return (
-    <div className="sticky top-0 flex h-svh items-center">
+    <div className="sticky top-0 flex h-dvh items-center">
       <div className="mx-auto grid w-full max-w-(--container-max) items-center gap-8 px-6 lg:grid-cols-[1fr_auto]">
         <div className="order-2 lg:order-1">
           <h2 className="hidden max-w-[20ch] text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong lg:block">{t('landing.how.title')}</h2>
@@ -175,8 +176,11 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
               )
             })}
           </ol>
-          <div className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-border-subtle lg:w-64" aria-hidden="true">
-            <div className="h-full rounded-full bg-gradient-brand transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
+          <div className="mt-5 flex items-center gap-4">
+            <div className="h-1 w-40 overflow-hidden rounded-full bg-border-subtle lg:w-64" aria-hidden="true">
+              <div className="h-full rounded-full bg-gradient-brand transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+            <ScrollHint visible={progress < 0.05} tone="dark" />
           </div>
         </div>
 

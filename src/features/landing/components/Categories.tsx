@@ -6,6 +6,7 @@ import { Marquee } from '../../../components/Marquee'
 import { categoryIcon, categoryLabel, type BusinessCategory } from '@/lib/categoriesApi'
 import { useImmersiveMotion, useScrollProgress } from '@/hooks/useScrollProgress'
 import { categoryFallbackImage } from '../data'
+import { ScrollHint } from '@/components/ScrollHint'
 
 function CategoryCard({ category, locale, parallax = 0 }: { category: BusinessCategory; locale: 'fr' | 'en'; parallax?: number }) {
   const { t } = useTranslation()
@@ -95,7 +96,7 @@ function PinnedRow({ categories, locale }: { categories: BusinessCategory[]; loc
 
   return (
     <section ref={ref} className="relative" style={{ height: `calc(100svh + ${travel}px)` }}>
-      <div className="sticky top-0 flex h-svh flex-col justify-center overflow-hidden">
+      <div className="sticky top-0 flex h-dvh flex-col justify-center overflow-hidden">
         <Heading />
         <div className="mx-auto mt-8 w-full max-w-(--container-max) px-6">
           <div ref={track} className="flex w-max gap-5 will-change-transform" style={{ transform: `translate3d(${-progress * travel}px, 0, 0)` }}>
@@ -103,8 +104,11 @@ function PinnedRow({ categories, locale }: { categories: BusinessCategory[]; loc
               <CategoryCard key={category.id} category={category} locale={locale} parallax={(progress - i / Math.max(1, categories.length - 1)) * -1} />
             ))}
           </div>
-          <div className="mt-6 h-1 w-48 overflow-hidden rounded-full bg-border-subtle" aria-hidden="true">
-            <div className="h-full rounded-full bg-gradient-brand" style={{ width: `${Math.round(progress * 100)}%` }} />
+          <div className="mt-6 flex items-center gap-4">
+            <div className="h-1 w-48 overflow-hidden rounded-full bg-border-subtle" aria-hidden="true">
+              <div className="h-full rounded-full bg-gradient-brand" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+            <ScrollHint visible={progress < 0.05} tone="dark" />
           </div>
         </div>
       </div>
