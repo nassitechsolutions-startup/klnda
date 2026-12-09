@@ -46,7 +46,6 @@ export function SettingsGeneralTab({ draft, onChange, refusedSocial = null }: Se
           {([
             { key: 'priceMonthlyXaf' as const, unit: 'FCFA' },
             { key: 'priceYearlyXaf' as const, unit: 'FCFA' },
-            { key: 'yearlyDiscountPct' as const, unit: '%' },
           ]).map(({ key, unit }) => (
             <div key={key} className="flex flex-col gap-1.5">
               <label htmlFor={`setting-${key}`} className="text-caption font-medium text-ink-muted">
@@ -70,20 +69,27 @@ export function SettingsGeneralTab({ draft, onChange, refusedSocial = null }: Se
               </span>
             </div>
           ))}
+
+          {/* Computed, not typed (migration 0027): it follows the two prices as they are typed. */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-caption font-medium text-ink-muted">{t('admin.settings.pricing.fields.yearlyDiscountPct.label')}</span>
+            <output
+              aria-label={t('admin.settings.pricing.fields.yearlyDiscountPct.label')}
+              className="flex h-12 items-center justify-between rounded-md border border-dashed border-border bg-surface-sunken px-3.5"
+            >
+              <span className="text-body font-semibold text-ink-strong">{comparison.savedPct > 0 ? `−${comparison.savedPct}` : '0'}</span>
+              <span className="shrink-0 font-mono text-caption text-ink-muted">%</span>
+            </output>
+            <span className="text-caption text-ink-muted">{t('admin.settings.pricing.fields.yearlyDiscountPct.hint')}</span>
+          </div>
         </div>
 
-        {/*
-          §10.4: the displayed discount is a free field, never derived from the prices. This line
-          shows the real gap beside it so a divergence is visible and deliberate — it does not
-          correct the badge, and nothing stops the two from disagreeing.
-        */}
+        {/* The saving behind the badge, in francs, so the admin sees what the percentage means. */}
         <p className="mt-4 flex items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken px-3.5 py-3 text-body-sm text-ink-muted">
           <Icon name="calculator" size={15} className="mt-0.5 shrink-0 text-ink-subtle" aria-hidden="true" />
-          {t('admin.settings.pricing.comparison', {
-            saved: formatFcfa(comparison.savedXaf),
-            realPct: comparison.savedPct,
-            shownPct: draft.yearlyDiscountPct,
-          })}
+          {comparison.savedPct > 0
+            ? t('admin.settings.pricing.comparison', { saved: formatFcfa(comparison.savedXaf), realPct: comparison.savedPct })
+            : t('admin.settings.pricing.noSaving')}
         </p>
       </section>
 

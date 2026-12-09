@@ -823,11 +823,12 @@
       "pricing": {
         "title": "Pricing",
         "hint": "Applied to the public site and the business area",
-        "comparison": "Yearly saves {{saved}} over twelve months, i.e. {{realPct}}% — the displayed discount is {{shownPct}}%.",
+        "comparison": "Yearly saves {{saved}} over twelve months, i.e. {{realPct}}% (rounded up): that is the badge shown.",
+        "noSaving": "Yearly saves nothing over twelve months: no badge is shown.",
         "fields": {
           "priceMonthlyXaf": { "label": "Monthly price", "hint": "Billed every month, no commitment" },
           "priceYearlyXaf": { "label": "Yearly price", "hint": "Billed once a year" },
-          "yearlyDiscountPct": { "label": "Yearly discount", "hint": "Shown as a badge on the yearly card" }
+          "yearlyDiscountPct": { "label": "Yearly discount (computed)", "hint": "Computed from the two prices, rounded up to the next percent" }
         }
       },
       "trial": {

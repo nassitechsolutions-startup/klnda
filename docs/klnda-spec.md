@@ -525,7 +525,7 @@ CREATE TABLE platform_settings (          -- singleton : une seule ligne, id = 1
   id                   smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   price_monthly_xaf    integer NOT NULL DEFAULT 12000,
   price_yearly_xaf     integer NOT NULL DEFAULT 120000,
-  yearly_discount_pct  smallint NOT NULL DEFAULT 17,     -- affiché en badge, non calculé (§10.4)
+  yearly_discount_pct  smallint GENERATED ALWAYS AS (…) STORED, -- calculé des deux prix, arrondi au supérieur (§10.4, migration 0027)
   trial_length         smallint NOT NULL DEFAULT 14,
   trial_unit           trial_unit NOT NULL DEFAULT 'days',
   contact_phone        text NOT NULL,
@@ -980,8 +980,8 @@ Fonctionnalités incluses (identiques dans les deux formules) : réservations en
 
 ### 10.4 Tarifs pilotés par l'admin
 
-- Champs : prix mensuel, prix annuel, **réduction annuelle affichée (%)**, durée d'essai (nombre + unité).
-- **Subtilité** : la réduction affichée est un **champ libre**, pas un calcul. Le back-office montre l'écart réel à côté : `L'annuel économise <12×mensuel − annuel> FCFA sur douze mois, soit X % — la réduction affichée est de Y %.` Ne jamais recalculer le badge à partir des prix ; ne pas empêcher la divergence, seulement l'afficher.
+- Champs : prix mensuel, prix annuel, durée d'essai (nombre + unité).
+- **Réduction annuelle (badge)** : **calculée** à partir des deux prix, jamais saisie (décision du 2026-12-09, qui remplace le champ libre d'origine : une erreur de calcul affichait « −17 % » pour une économie de 20 %). Valeur : `(12 × mensuel − annuel) / (12 × mensuel)`, en pour cent **entier arrondi à l'entier supérieur** (20,1 % → 21 %, jamais de virgule), 0 si l'annuel n'économise rien (pas de badge). Calculée par la base (colonne générée, migration 0027) ; le back-office l'affiche en lecture seule à côté de l'économie en FCFA.
 - Enregistrer applique les valeurs **côté public immédiatement** (`Les nouvelles valeurs sont appliquées côté public.`) — landing, page entreprises et espace pro lisent la même source.
 - Les abonnements **en cours gardent leur prix** (`subscriptions.amount_xaf` gelé) ; un changement de tarif s'applique au renouvellement suivant.
 

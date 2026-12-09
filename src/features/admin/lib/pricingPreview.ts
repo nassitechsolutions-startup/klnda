@@ -1,15 +1,16 @@
 /**
- * The real yearly saving, shown next to the displayed discount badge (klnda-spec.md §10.4).
+ * The yearly saving and the discount badge, as the admin types the two prices.
  *
- * The subtlety that section insists on: the displayed discount is a **free field, not a
- * calculation**. The back-office must never recompute the badge from the two prices, and must
- * never stop an admin from setting a badge that disagrees with the arithmetic. It only shows the
- * real figure beside it, so the divergence is visible and deliberate rather than hidden.
+ * Decision of 2026-12-09, replacing spec §10.4's free field: the badge is computed from the prices,
+ * by the database itself (migration 0027, a generated column), so an arithmetic slip can no longer
+ * show "−17 %" for a 20 % saving. This preview applies the same rule before the save: a whole
+ * percentage rounded up, never a decimal, 0 when yearly saves nothing. A test checks it against the
+ * API's own function (server lib/pricing.ts).
  */
 export interface PricingComparison {
   /** 12 × monthly − yearly, floored at zero. */
   savedXaf: number
-  /** That saving as a percentage of twelve monthly payments, rounded. */
+  /** The badge: that saving as a percentage of twelve monthly payments, rounded up. */
   savedPct: number
 }
 
@@ -22,7 +23,8 @@ export function comparePricing(priceMonthlyXaf: number, priceYearlyXaf: number):
   // admin may be running the annual plan at a premium. Clamping the saving at zero reports
   // "no saving" rather than a negative one, which would read as a discount in reverse.
   const savedXaf = Math.max(0, twelveMonths - yearly)
-  const savedPct = twelveMonths > 0 ? Math.round((savedXaf / twelveMonths) * 100) : 0
+  // Integer ceiling division, as in the database: no float rounding.
+  const savedPct = twelveMonths > 0 && savedXaf > 0 ? Math.floor((savedXaf * 100 + twelveMonths - 1) / twelveMonths) : 0
 
   return { savedXaf, savedPct }
 }

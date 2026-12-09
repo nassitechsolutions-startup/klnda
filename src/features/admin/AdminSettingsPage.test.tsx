@@ -131,34 +131,29 @@ describe('AdminSettingsPage', () => {
 
     expect(await screen.findByLabelText('Prix mensuel')).toHaveValue('12000')
     expect(screen.getByLabelText('Prix annuel')).toHaveValue('120000')
-    expect(screen.getByLabelText('Réduction annuelle')).toHaveValue('17')
+    expect(screen.getByLabelText('Réduction annuelle (calculée)')).toHaveTextContent('−17')
     expect(screen.getByLabelText('Durée')).toHaveValue('14')
     expect(screen.getByLabelText('Téléphone')).toHaveValue('+237 6 55 41 20 08')
     expect(screen.getByLabelText('E-mail')).toHaveValue('bonjour@klnda.cm')
   })
 
-  describe('the displayed discount is a free field (§10.4)', () => {
-    // The spec is explicit: never recalculate the badge from the prices, never prevent the two
-    // from diverging, only show the real gap beside it. All three halves are asserted here.
-    it('shows the real saving next to the discount the admin set', async () => {
+  // Decision of 2026-12-09: the badge is computed from the prices, never typed (migration 0027).
+  describe('the yearly discount is computed', () => {
+    it('shows the badge worked out from the prices, with the saving behind it', async () => {
       renderPage()
 
-      expect(await screen.findByText(/L'annuel économise 24 000 FCFA sur douze mois, soit 17 % — la réduction affichée est de 17 %\./)).toBeInTheDocument()
+      // 12 × 12 000 = 144 000; 120 000 saves 24 000, 16.7 %, rounded up.
+      expect(await screen.findByLabelText('Réduction annuelle (calculée)')).toHaveTextContent('−17')
+      expect(screen.getByText(/L'annuel économise 24 000 FCFA sur douze mois, soit 17 %/)).toBeInTheDocument()
     })
 
-    it('lets the badge disagree with the arithmetic and reports both figures', async () => {
-      const user = userEvent.setup()
+    it('offers no field to type it in', async () => {
       renderPage()
-      const discount = await screen.findByLabelText('Réduction annuelle')
-
-      await user.clear(discount)
-      await user.type(discount, '40')
-
-      expect(screen.getByText(/soit 17 % — la réduction affichée est de 40 %\./)).toBeInTheDocument()
-      expect(discount).toHaveValue('40')
+      await screen.findByLabelText('Prix annuel')
+      expect(screen.queryByRole('textbox', { name: /Réduction annuelle/ })).not.toBeInTheDocument()
     })
 
-    it('does not rewrite the badge when a price changes', async () => {
+    it('follows the prices as they are typed, rounding up', async () => {
       const user = userEvent.setup()
       renderPage()
       const yearly = await screen.findByLabelText('Prix annuel')
@@ -166,9 +161,19 @@ describe('AdminSettingsPage', () => {
       await user.clear(yearly)
       await user.type(yearly, '60000')
 
-      // The real saving moves, the displayed discount does not.
-      expect(screen.getByText(/soit 58 % — la réduction affichée est de 17 %\./)).toBeInTheDocument()
-      expect(screen.getByLabelText('Réduction annuelle')).toHaveValue('17')
+      // 84 000 saved over 144 000: 58.3 %, shown 59.
+      expect(screen.getByLabelText('Réduction annuelle (calculée)')).toHaveTextContent('−59')
+    })
+
+    it('shows no discount when yearly saves nothing', async () => {
+      const user = userEvent.setup()
+      renderPage()
+      const yearly = await screen.findByLabelText('Prix annuel')
+
+      await user.clear(yearly)
+      await user.type(yearly, '150000')
+
+      expect(screen.getByText("L'annuel n'économise rien par rapport à douze mois : aucun badge n'est affiché.")).toBeInTheDocument()
     })
   })
 

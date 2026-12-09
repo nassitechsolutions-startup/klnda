@@ -137,7 +137,7 @@ export function PricingSection({
             features={featuresYearly}
             selected={plan === 'yearly'}
             onSelect={() => setPlan('yearly')}
-            badge={pricing ? `−${pricing.yearlyDiscountPct}%` : undefined}
+            badge={pricing && pricing.yearlyDiscountPct > 0 ? `−${pricing.yearlyDiscountPct}%` : undefined}
           />
         </div>
 

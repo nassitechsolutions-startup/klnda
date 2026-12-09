@@ -297,7 +297,7 @@ export function ProSubscriptionPage() {
       price: formatFcfa(sub.prices.yearlyXaf),
       per: t('pro.subscription.plans.yearly.per'),
       note: t('pro.subscription.plans.yearly.note'),
-      badge: `−${sub.prices.yearlyDiscountPct}%`,
+      badge: sub.prices.yearlyDiscountPct > 0 ? `−${sub.prices.yearlyDiscountPct}%` : undefined,
     },
   ]
 
