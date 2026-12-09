@@ -132,6 +132,24 @@
     "bannerTitle": "Frame the banner"
   },
   "landing": {
+    "scene": {
+      "lines": [
+        {
+          "title": "Hair, nails, barber, spa…",
+          "body": "The beauty and care businesses near you, in one place."
+        },
+        {
+          "title": "Slots that are really free.",
+          "body": "Each business keeps its agenda up to date: what you see can be booked."
+        },
+        {
+          "title": "Booked in 2 minutes.",
+          "body": "Confirmed on WhatsApp, reminded the day before and 2h ahead."
+        }
+      ],
+      "toastTitle": "Appointment confirmed",
+      "toastBody": "WhatsApp · Saturday 14:00"
+    },
     "demoExample": "preview (example)",
     "carousel": { "previous": "Previous", "next": "Next", "slides": "Photos" },
     "badge": "Live availability",
@@ -154,7 +172,30 @@
       "businesses_other": "businesses"
     },
     "how": {
-      "title": "Three steps, two minutes."
+      "title": "Three steps, two minutes.",
+      "phone": {
+        "what": "Braids",
+        "where": "Yaoundé",
+        "resultsTitle": "Free slots today",
+        "results": [
+          {
+            "title": "Hair & braids",
+            "place": "Bastos, Yaoundé",
+            "slot": "14:00"
+          },
+          {
+            "title": "Hair & braids",
+            "place": "Biyem-Assi, Yaoundé",
+            "slot": "15:30"
+          }
+        ],
+        "day": "Saturday · free slots",
+        "book": "Book 14:00",
+        "confirmedLabel": "now",
+        "confirmed": "Your Saturday appointment at 14:00 is confirmed.",
+        "reminderLabel": "day before",
+        "reminder": "Reminder: your appointment is tomorrow at 14:00."
+      }
     },
     "pro": {
       "overline": "For businesses",
