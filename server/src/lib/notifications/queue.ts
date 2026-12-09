@@ -251,6 +251,26 @@ export async function markSent(db: Queryable, id: string, providerRef: string | 
   )
 }
 
+/** The current status of an appointment, or null when it no longer exists. */
+export async function appointmentStatusOf(db: Queryable, appointmentId: string): Promise<string | null> {
+  const result = await db.query<{ status: string }>('SELECT status FROM appointments WHERE id = $1', [appointmentId])
+  return result.rows[0]?.status ?? null
+}
+
+/**
+ * Cancels a claimed message its appointment has outgrown (relevance.ts): it is not sent, not
+ * counted as a failure, and gets no fallback. The reason names the status, never the payload.
+ * Only a row still queued is touched, so a message that did go out keeps its true history.
+ */
+export async function markOutdated(db: Queryable, id: string, appointmentStatus: string | null): Promise<void> {
+  await db.query(
+    `UPDATE notifications
+        SET status = 'cancelled', claimed_until = NULL, error = $2
+      WHERE id = $1 AND status = 'queued'`,
+    [id, `outdated: appointment is ${appointmentStatus ?? 'gone'}`],
+  )
+}
+
 /**
  * Records a failure.
  *

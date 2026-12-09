@@ -45,6 +45,8 @@ function buildDeps(
     smsError?: unknown
     preferences?: { sms_enabled: boolean; email_enabled: boolean }
     fallbackInsertReturns?: string | null
+    /** The status of the notification's appointment; by default one the message is still true for. */
+    appointmentStatus?: string | null
   } = {},
 ): { deps: WorkerDeps; recorded: Recorded } {
   const recorded: Recorded = { zinduaSends: [], smsSends: [], queries: [] }
@@ -54,6 +56,10 @@ function buildDeps(
       recorded.queries.push({ text, params })
       if (text.includes('FROM notifications') && text.includes('FOR UPDATE SKIP LOCKED')) {
         return { rows: due, rowCount: due.length }
+      }
+      if (text.includes('FROM appointments')) {
+        const status = options.appointmentStatus === undefined ? 'CONFIRME' : options.appointmentStatus
+        return { rows: status ? [{ status }] : [], rowCount: status ? 1 : 0 }
       }
       if (text.includes('FROM notification_preferences')) {
         return { rows: options.preferences ? [options.preferences] : [], rowCount: options.preferences ? 1 : 0 }
@@ -493,5 +499,59 @@ describe('deliverNow', () => {
 
     expect(result).toMatchObject({ sent: 0, released: 2 })
     expect(recorded.zinduaSends).toHaveLength(0)
+  })
+})
+
+// A message about an appointment is written for the status it had when queued; by the time a
+// retried send goes out, the appointment may have moved on (relevance.ts).
+describe('drainQueue — a message its appointment has outgrown', () => {
+  it('is cancelled unsent, with no SMS fallback', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ template_key: 'appt_requested_client' })], { appointmentStatus: 'ANNULE' })
+
+    const result = await drainQueue(deps)
+
+    expect(recorded.zinduaSends).toHaveLength(0)
+    expect(result).toMatchObject({ sent: 0, failed: 0, outdated: 1, fellBackToSms: 0 })
+    expect(writesTo(recorded, "status = 'cancelled'")[0]?.params).toEqual(['n1', 'outdated: appointment is ANNULE'])
+    expect(writesTo(recorded, 'INSERT INTO notifications')).toHaveLength(0)
+  })
+
+  it('is cancelled when the appointment no longer exists', async () => {
+    const { deps, recorded } = buildDeps([aNotification()], { appointmentStatus: null })
+
+    await drainQueue(deps)
+
+    expect(recorded.zinduaSends).toHaveLength(0)
+    expect(writesTo(recorded, "status = 'cancelled'")[0]?.params).toEqual(['n1', 'outdated: appointment is gone'])
+  })
+
+  it('goes on to the next message after cancelling one', async () => {
+    const { deps, recorded } = buildDeps(
+      [aNotification({ id: 'n1', template_key: 'appt_requested_client' }), aNotification({ id: 'n2', template_key: 'appt_reminder_h2' })],
+      { appointmentStatus: 'CONFIRME' },
+    )
+
+    const result = await drainQueue(deps)
+
+    expect(result).toMatchObject({ sent: 1, outdated: 1 })
+    expect(recorded.zinduaSends).toHaveLength(1)
+  })
+
+  it('does not look up an appointment for a message that is not about one', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ channel: 'email', template_key: 'kyc_approved', appointment_id: null })])
+
+    await drainQueue(deps)
+
+    expect(writesTo(recorded, 'FROM appointments')).toHaveLength(0)
+    expect(recorded.zinduaSends).toHaveLength(1)
+  })
+
+  it('is cancelled on the immediate path too', async () => {
+    const { deps, recorded } = buildDeps([aNotification({ template_key: 'appt_confirmed_client' })], { appointmentStatus: 'ANNULE' })
+
+    const result = await deliverNow(deps, ['n1'])
+
+    expect(recorded.zinduaSends).toHaveLength(0)
+    expect(result).toMatchObject({ sent: 0, outdated: 1, released: 0 })
   })
 })

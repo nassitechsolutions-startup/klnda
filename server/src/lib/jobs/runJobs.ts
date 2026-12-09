@@ -2,6 +2,7 @@ import type { Queryable } from '../../db.js'
 import { IN_APP_RETENTION_DAYS } from '../notifications/inApp.js'
 import type { KycDocumentStore } from '../kycDocuments.js'
 import { cancelForAppointment, enqueue } from '../notifications/queue.js'
+import { RELEVANT_WHILE } from '../notifications/relevance.js'
 import {
   completionCutoff,
   cutIsDue,
@@ -185,8 +186,10 @@ export async function cancelStaleReminders(db: Queryable): Promise<JobResult> {
         AND EXISTS (
           SELECT 1 FROM appointments a
            WHERE a.id = n.appointment_id
-             AND a.status IN ('ANNULE', 'REFUSE', 'TERMINE', 'NO_SHOW')
+             AND a.status::text <> ALL($1::text[])
         )`,
+    // The same table the worker checks before a send (notifications/relevance.ts).
+    [RELEVANT_WHILE.appt_reminder_24h],
   )
   return { name: 'cancelStaleReminders', processed: result.rowCount ?? 0 }
 }

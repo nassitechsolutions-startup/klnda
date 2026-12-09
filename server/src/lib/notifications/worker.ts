@@ -5,7 +5,19 @@ import { smsCopyFor } from './smsCopy.js'
 import { MessagingError } from '../providers/types.js'
 import type { ZinduaClient } from '../providers/zindua.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from './matrix.js'
-import { claimDue, releaseClaims, enqueueFallback, loadPreferences, markFailed, markSent, type DueNotification, claimByIds } from './queue.js'
+import {
+  appointmentStatusOf,
+  claimByIds,
+  claimDue,
+  enqueueFallback,
+  loadPreferences,
+  markFailed,
+  markOutdated,
+  markSent,
+  releaseClaims,
+  type DueNotification,
+} from './queue.js'
+import { isAppointmentTemplate, stillRelevant } from './relevance.js'
 
 /**
  * Drains the notification queue (spec §15).
@@ -60,6 +72,27 @@ export interface WorkerResult {
   fellBackToSms: number
   /** Handed back unsent because the run was stopped (WorkerDeps.signal). */
   released?: number
+  /** Cancelled unsent: their appointment had moved on (relevance.ts). */
+  outdated?: number
+}
+
+/**
+ * Cancels a claimed message about an appointment that has since moved on (relevance.ts), checked
+ * just before the send rather than when it was queued, since the delay in between is the whole
+ * problem. True when it was cancelled. A status changing in the milliseconds between this check
+ * and the send can still let one through; closing that would mean holding a lock on the
+ * appointment across a provider call, which costs more than the rare late message.
+ */
+async function cancelIfOutdated(deps: WorkerDeps, notification: DueNotification): Promise<boolean> {
+  if (!notification.appointment_id || !isAppointmentTemplate(notification.template_key)) return false
+  const status = await appointmentStatusOf(deps.db, notification.appointment_id)
+  if (stillRelevant(notification.template_key, status)) return false
+  await markOutdated(deps.db, notification.id, status)
+  deps.logger?.info(
+    { id: notification.id, templateKey: notification.template_key, appointmentStatus: status },
+    'notification cancelled unsent: its appointment has moved on',
+  )
+  return true
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -190,6 +223,8 @@ export const IMMEDIATE_DELIVERY: { deadlineMs: number; maxWhatsApp: number } = {
 export interface ImmediateResult {
   claimed: number
   sent: number
+  /** Cancelled unsent: their appointment had moved on (relevance.ts). */
+  outdated?: number
   /** Handed back to the queue: past the deadline, over the WhatsApp limit, or failed. */
   released: number
 }
@@ -222,6 +257,10 @@ export async function deliverNow(deps: WorkerDeps, ids: readonly string[], limit
       continue
     }
     try {
+      if (await cancelIfOutdated(deps, notification)) {
+        result.outdated = (result.outdated ?? 0) + 1
+        continue
+      }
       const providerRef = await deliver(deps, notification)
       await markSent(db, notification.id, providerRef)
       result.sent += 1
@@ -256,6 +295,10 @@ async function sendClaimed(deps: WorkerDeps, due: DueNotification[], pacingMs: n
     }
 
     try {
+      if (await cancelIfOutdated(deps, notification)) {
+        result.outdated = (result.outdated ?? 0) + 1
+        continue
+      }
       const providerRef = await deliver(deps, notification)
       await markSent(db, notification.id, providerRef)
       result.sent += 1
