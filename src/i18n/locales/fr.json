@@ -401,8 +401,8 @@
     "confirmation": {
       "title": "Demande envoyée.",
       "body": "{{service}} · {{when}}",
-      "notice1": "Ce n'est pas encore un rendez-vous confirmé : le salon doit valider votre demande.",
-      "notice2": "Vous recevrez un message WhatsApp dès que le salon aura répondu — en général sous 2 heures ouvrées.",
+      "notice1": "Ce n'est pas encore un rendez-vous confirmé : l'entreprise doit valider votre demande.",
+      "notice2": "Vous recevrez un message WhatsApp dès que l'entreprise aura répondu.",
       "reference": "Référence",
       "again": "Réserver à nouveau",
       "mySpace": "Voir mes rendez-vous"
@@ -441,7 +441,7 @@
       "profile": {
         "stepTag": "Étape 2 sur 3 · Votre numéro",
         "title": "Votre numéro, pour vos rappels.",
-        "sub": "Ajoutez votre numéro WhatsApp pour recevoir vos rappels de RDV. C'est ce numéro que le salon voit en cas d'imprévu.",
+        "sub": "Ajoutez votre numéro WhatsApp pour recevoir vos rappels de RDV. C'est ce numéro que l'entreprise voit en cas d'imprévu.",
         "submit": "Continuer"
       },
       "otp": {
@@ -638,7 +638,7 @@
     },
     "fields": {
       "logo": "Logo de l'entreprise",
-      "logoHint": "Une photo de votre logo ou de votre salon : vous la cadrez ensuite.",
+      "logoHint": "Une photo de votre logo ou de votre entreprise : vous la cadrez ensuite.",
       "logoPick": "Choisir un fichier",
       "logoReplace": "Remplacer le logo",
       "name": "Nom de l'entreprise",
@@ -760,7 +760,7 @@
     "cancel": "Annuler le RDV",
     "rebook": "Réserver à nouveau",
     "cancelOk": "Annulation possible jusqu'à 24h avant le RDV.",
-    "cancelNo": "Annulation en ligne fermée : il reste moins de 24h. Appelez le salon au {{phone}}.",
+    "cancelNo": "Annulation en ligne fermée : il reste moins de 24h. Appelez l'entreprise au {{phone}}.",
     "emptyCta": "Rechercher une entreprise",
     "rows": {
       "when": "Date et heure",
@@ -773,10 +773,10 @@
     "toasts": {
       "reschedule": {
         "title": "Demande de replanification envoyée.",
-        "body": "Le salon vous répond par WhatsApp, en général sous 2 heures ouvrées."
+        "body": "L'entreprise vous répondra par WhatsApp."
       },
-      "cancel": { "title": "Rendez-vous annulé.", "body": "Le salon a été prévenu. Aucun frais ne vous sera facturé." },
-      "accept": { "title": "Rendez-vous confirmé.", "body": "Le salon est prévenu. La confirmation part par WhatsApp." },
+      "cancel": { "title": "Rendez-vous annulé.", "body": "L'entreprise a été prévenue. Aucun frais ne vous sera facturé." },
+      "accept": { "title": "Rendez-vous confirmé.", "body": "L'entreprise est prévenue. La confirmation part par WhatsApp." },
       "decline": { "title": "Créneau refusé.", "body": "Le rendez-vous est annulé et le créneau est libéré." }
     },
     "proposedOverline": "Nouveau créneau proposé",
@@ -784,8 +784,8 @@
     "declineProposal": "Refuser ce créneau",
     "proposalNote": "Le créneau proposé est tenu jusqu'à votre réponse. Le refuser annule le rendez-vous.",
     "pendingNotice": "Demande en attente de validation par l'entreprise. Vous recevrez un message WhatsApp dès la réponse.",
-    "proposalNotice": "Le salon propose un autre créneau. Acceptez-le ou refusez-le : votre réponse décide du rendez-vous.",
-    "closedNoteRefuse": "Le salon n'a pas pu prendre ce créneau. Choisissez une autre date ou un autre salon.",
+    "proposalNotice": "L'entreprise propose un autre créneau. Acceptez-le ou refusez-le : votre réponse décide du rendez-vous.",
+    "closedNoteRefuse": "L'entreprise n'a pas pu prendre ce créneau. Choisissez une autre date ou une autre entreprise.",
     "closedNoteOther": "Ce rendez-vous est clos. Vous pouvez réserver le même service à nouveau.",
     "status": {
       "EN_ATTENTE": "En attente",
@@ -797,7 +797,7 @@
       "NO_SHOW": "Non honoré"
     },
     "empty": {
-      "upcoming": { "title": "Aucun RDV à venir", "body": "Vous n'avez rien de prévu. Cherchez un salon près de vous et réservez en deux minutes." },
+      "upcoming": { "title": "Aucun RDV à venir", "body": "Vous n'avez rien de prévu. Cherchez une entreprise près de vous et réservez en deux minutes." },
       "confirmed": {
         "title": "Aucun RDV confirmé",
         "body": "Vos demandes en attente apparaissent dans l'onglet « À venir » jusqu'à validation par l'entreprise."
@@ -1222,7 +1222,7 @@
       "banner": {
         "label": "Bannière de la page publique",
         "ratio": "1600 × 500 px · 16:5",
-        "hint": "Une photo de votre salon : vous la cadrez en largeur (16:5). C'est la première image que vos clients voient sur votre page.",
+        "hint": "Une photo de votre entreprise : vous la cadrez en largeur (16:5). C'est la première image que vos clients voient sur votre page.",
         "action": "Changer la bannière"
       },
       "bookingLink": {
@@ -1275,7 +1275,7 @@
         "reconnect": "Reconnecter",
         "disconnect": "Déconnecter",
         "disconnectNotice": "À la déconnexion, les événements déjà envoyés restent dans votre agenda Google. Vos rendez-vous restent dans klnda.",
-        "choose": {"title":"Quel agenda synchroniser ?","body":"klnda lit et écrit uniquement dans l'agenda choisi. Choisissez de préférence un agenda dédié au salon plutôt que votre agenda personnel.","primary":"Agenda principal","confirm":"Utiliser cet agenda","empty":"Ce compte Google ne possède aucun agenda. Créez-en un dans Google Agenda, puis réessayez.","failed":"La liste de vos agendas n'a pas pu être chargée. Réessayez dans un instant."},
+        "choose": {"title":"Quel agenda synchroniser ?","body":"klnda lit et écrit uniquement dans l'agenda choisi. Choisissez de préférence un agenda dédié à l'entreprise plutôt que votre agenda personnel.","primary":"Agenda principal","confirm":"Utiliser cet agenda","empty":"Ce compte Google ne possède aucun agenda. Créez-en un dans Google Agenda, puis réessayez.","failed":"La liste de vos agendas n'a pas pu être chargée. Réessayez dans un instant."},
         "outcomes": {"cancelled":{"title":"Connexion annulée.","body":"Google Calendar n'a pas été connecté."},"scopes":{"title":"Autorisations incomplètes.","body":"Pour synchroniser, cochez toutes les autorisations demandées sur l'écran Google, puis reconnectez."},"failed":{"title":"La connexion a échoué.","body":"Google Calendar n’a pas pu être connecté. Réessayez."}},
         "states": {
           "off": {
@@ -1640,7 +1640,7 @@
       },
       "newBooking": {
         "title": "Réserver",
-        "body": "Cherchez un salon, voyez ses créneaux vraiment libres et envoyez votre demande, gratuitement."
+        "body": "Cherchez une entreprise, voyez ses créneaux vraiment libres et envoyez votre demande, gratuitement."
       },
       "tabs": {
         "title": "Vos rendez-vous, triés",
@@ -1687,7 +1687,7 @@
         },
         "share": {
           "title": "Partager votre lien de réservation",
-          "body": "Sur WhatsApp, Instagram ou en QR code dans votre salon.",
+          "body": "Sur WhatsApp, Instagram ou en QR code dans votre établissement.",
           "action": "Partager"
         },
         "subscription": {

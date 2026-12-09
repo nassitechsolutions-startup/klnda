@@ -402,7 +402,7 @@
       "title": "Request sent.",
       "body": "{{service}} · {{when}}",
       "notice1": "This isn't a confirmed appointment yet — the business needs to approve your request.",
-      "notice2": "You'll get a WhatsApp message as soon as they reply — usually within 2 business hours.",
+      "notice2": "You'll get a WhatsApp message as soon as the business replies.",
       "reference": "Reference",
       "again": "Book another",
       "mySpace": "See my appointments"
@@ -441,7 +441,7 @@
       "profile": {
         "stepTag": "Step 2 of 3 · Your number",
         "title": "Your number, for reminders.",
-        "sub": "Add your WhatsApp number to get appointment reminders. This is the number the salon sees if anything changes.",
+        "sub": "Add your WhatsApp number to get appointment reminders. This is the number the business sees if anything changes.",
         "submit": "Continue"
       },
       "otp": {
@@ -638,7 +638,7 @@
     },
     "fields": {
       "logo": "Business logo",
-      "logoHint": "A photo of your logo or your salon: you frame it next.",
+      "logoHint": "A photo of your logo or your business: you frame it next.",
       "logoPick": "Choose a file",
       "logoReplace": "Replace the logo",
       "name": "Business name",
@@ -760,7 +760,7 @@
     "cancel": "Cancel booking",
     "rebook": "Book again",
     "cancelOk": "You can cancel online up to 24h before the appointment.",
-    "cancelNo": "Online cancellation closed: less than 24h left. Call the salon on {{phone}}.",
+    "cancelNo": "Online cancellation closed: less than 24h left. Call the business on {{phone}}.",
     "emptyCta": "Find a business",
     "rows": {
       "when": "Date and time",
@@ -771,9 +771,9 @@
       "requested": "Requested on"
     },
     "toasts": {
-      "reschedule": { "title": "Reschedule request sent.", "body": "The salon replies on WhatsApp, usually within 2 working hours." },
-      "cancel": { "title": "Booking cancelled.", "body": "The salon has been notified. You will not be charged." },
-      "accept": { "title": "Appointment confirmed.", "body": "The salon is notified. The confirmation goes out on WhatsApp." },
+      "reschedule": { "title": "Reschedule request sent.", "body": "The business will reply on WhatsApp." },
+      "cancel": { "title": "Booking cancelled.", "body": "The business has been notified. You will not be charged." },
+      "accept": { "title": "Appointment confirmed.", "body": "The business is notified. The confirmation goes out on WhatsApp." },
       "decline": { "title": "Time declined.", "body": "The appointment is cancelled and the slot is free again." }
     },
     "proposedOverline": "New time proposed",
@@ -781,8 +781,8 @@
     "declineProposal": "Decline this time",
     "proposalNote": "The proposed slot is held until you reply. Declining cancels the appointment.",
     "pendingNotice": "Waiting for the business to accept. You will get a WhatsApp message as soon as they reply.",
-    "proposalNotice": "The salon proposes another time. Accept it or decline it: your answer settles the appointment.",
-    "closedNoteRefuse": "The salon could not take this slot. Pick another time or another salon.",
+    "proposalNotice": "The business proposes another time. Accept it or decline it: your answer settles the appointment.",
+    "closedNoteRefuse": "The business could not take this slot. Pick another time or another business.",
     "closedNoteOther": "This appointment is closed. You can book the same service again.",
     "status": {
       "EN_ATTENTE": "Pending",
@@ -794,7 +794,7 @@
       "NO_SHOW": "No-show"
     },
     "empty": {
-      "upcoming": { "title": "No upcoming appointment", "body": "Nothing booked. Find a salon near you and book in two minutes." },
+      "upcoming": { "title": "No upcoming appointment", "body": "Nothing booked. Find a business near you and book in two minutes." },
       "confirmed": { "title": "No confirmed appointment", "body": "Pending requests stay under \"Upcoming\" until the business accepts them." },
       "past": { "title": "No past appointment", "body": "Your history fills up after your first visit." },
       "cancelled": { "title": "Nothing cancelled", "body": "No cancellations or refusals — all good." }
@@ -1216,7 +1216,7 @@
       "banner": {
         "label": "Public page banner",
         "ratio": "1600 × 500 px · 16:5",
-        "hint": "A photo of your salon: you frame it wide (16:5). It is the first image your clients see on your page.",
+        "hint": "A photo of your business: you frame it wide (16:5). It is the first image your clients see on your page.",
         "action": "Change banner"
       },
       "bookingLink": {
@@ -1625,7 +1625,7 @@
       },
       "newBooking": {
         "title": "Book",
-        "body": "Find a salon, see the slots that are really free and send your request, for free."
+        "body": "Find a business, see the slots that are really free and send your request, for free."
       },
       "tabs": {
         "title": "Your appointments, sorted",
@@ -1672,7 +1672,7 @@
         },
         "share": {
           "title": "Share your booking link",
-          "body": "On WhatsApp, Instagram, or as a QR code in your salon.",
+          "body": "On WhatsApp, Instagram, or as a QR code on your premises.",
           "action": "Share"
         },
         "subscription": {

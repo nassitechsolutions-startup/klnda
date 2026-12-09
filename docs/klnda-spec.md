@@ -756,7 +756,7 @@ Chaque transition écrit une ligne dans `appointment_events` et déclenche les n
 
 Parcours en 2 étapes visibles : **1)** choisir un service, **2)** choisir un créneau. La carte « Votre demande » récapitule service / créneau / durée / entreprise / total, et le bouton **Réserver** reste désactivé jusqu'à ce que service **et** créneau soient choisis.
 Mention affichée avant envoi : `Votre demande sera soumise à validation par l'entreprise.`
-Après envoi (modale) : `Demande envoyée.` — `Ce n'est pas encore un rendez-vous confirmé : le salon doit valider votre demande.` + `Vous recevrez un SMS dès que le salon aura répondu — en général sous 2 heures ouvrées.`
+Après envoi (modale) : `Demande envoyée.` — `Ce n'est pas encore un rendez-vous confirmé : l'entreprise doit valider votre demande.` + `Vous recevrez un message WhatsApp dès que l'entreprise aura répondu.` (Décision du 2026-12-09 : aucun délai de réponse n'est annoncé, klnda ne le maîtrise pas ; « l'entreprise » plutôt que « le salon », klnda servant tous les métiers.)
 
 Le serveur doit **revalider la disponibilité** au moment de l'insertion (la contrainte d'exclusion de §5.5 est le garde-fou final) et renvoyer une erreur exploitable (`SLOT_TAKEN`) si le créneau a été pris entre-temps.
 
@@ -783,10 +783,10 @@ Motifs pré-remplis proposés (raccourcis, modifiables) : `Créneau déjà pris`
 Onglets : **À venir** (tous les statuts non clos), **Confirmés** (filtre `CONFIRME`), **Passés** (`TERMINE`, `NO_SHOW`), **Annulés** (`ANNULE`, `REFUSE`).
 
 - Actions disponibles **uniquement** si statut ∈ {`EN_ATTENTE`, `CONFIRME`, `MODIFIE`}.
-- **Demander une replanification** : toujours possible dans ces statuts ; note : `Votre nouvelle date sera soumise à validation par l'entreprise.` Toast : réponse du salon par SMS, « en général sous 2 heures ouvrées ».
+- **Demander une replanification** : toujours possible dans ces statuts ; note : `Votre nouvelle date sera soumise à validation par l'entreprise.` Toast : « L'entreprise vous répondra par WhatsApp. » (sans délai annoncé, décision du 2026-12-09).
 - **Annuler le RDV** : autorisé **si et seulement s'il reste ≥ 24 h** avant le début.
   - autorisé → aide : `Annulation possible jusqu'à 24h avant le RDV.` ; toast : `Rendez-vous annulé.` / `Le salon a été prévenu. Aucun frais ne vous sera facturé.`
-  - refusé → bouton désactivé + message en rose avec icône téléphone : `Annulation en ligne fermée : il reste moins de 24h. Appelez le salon au <téléphone entreprise>.`
+  - refusé → bouton désactivé + message en rose avec icône téléphone : `Annulation en ligne fermée : il reste moins de 24h. Appelez l'entreprise au <téléphone entreprise>.`
 - Statuts clos : pas d'action, mais **« Réserver à nouveau »**. Textes : `REFUSE` → `Le salon n'a pas pu prendre ce créneau. Choisissez une autre date ou un autre salon.` ; autres → `Ce rendez-vous est clos. Vous pouvez réserver le même service à nouveau.`
 - Détail affiché : date/heure, service, durée, adresse, contact, **« Demandé le »**, référence `KLN-xxxx`, prix.
 - **Toute action passe par le compte.** Annuler ou demander une replanification exige d'être **connecté** : aucun jeton signé, aucune route publique d'action sur un rendez-vous. Les notifications WhatsApp/SMS/e-mail pointent vers « Mes rendez-vous », qui passe par l'écran de connexion si nécessaire (§18.2). La copie FAQ dit exactement cela.
@@ -1201,7 +1201,7 @@ Canaux actifs en V1, conformément au CDC : **SMS, e-mail et WhatsApp Business A
 | `template_key` | Déclencheur | Destinataire | Canal | Contenu clé |
 | --- | --- | --- | --- | --- |
 | `appt_requested_business` | création d'une demande | entreprise | SMS + e-mail + badge in-app | client, service, créneau demandé |
-| `appt_requested_client` | création d'une demande | client | **WhatsApp → repli SMS** | « demande envoyée, réponse en général sous 2 h ouvrées » |
+| `appt_requested_client` | création d'une demande | client | **WhatsApp → repli SMS** | « demande envoyée, vous serez prévenu dès la réponse » |
 | `appt_confirmed_client` | `→ CONFIRME` | client | **WhatsApp → repli SMS** | **avec l'adresse de l'entreprise** |
 | `appt_proposed_client` | `→ MODIFIE` | client | **WhatsApp → repli SMS** | nouveau créneau proposé + demande d'acceptation |
 | `appt_declined_client` | `→ REFUSE` | client | **WhatsApp → repli SMS** | **le motif saisi par l'entreprise** |
