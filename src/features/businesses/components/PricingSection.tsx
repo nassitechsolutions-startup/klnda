@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useReveal } from '@/hooks/useReveal'
 import { usePublicSettings } from '@/hooks/usePublicSettings'
 import { formatTrialDuration } from '@/lib/trial'
+import { monthsOffered } from '@/lib/monthsFree'
 
 function PlanCard({
   title,
@@ -103,6 +104,10 @@ export function PricingSection({
   // price, so an unread setting shows a dash and says why rather than a plausible wrong number.
   const pricing = settings?.pricing
   const saved = pricing ? pricing.monthlyXaf * 12 - pricing.yearlyXaf : null
+  const offered = pricing ? monthsOffered(pricing.monthlyXaf, pricing.yearlyXaf) : null
+  const yearlyFeatures = offered
+    ? [featuresYearly[0], t(offered.exact ? 'businesses.monthsFree' : 'businesses.monthsFreeAtLeast', { count: offered.months }), ...featuresYearly.slice(1)]
+    : featuresYearly
   const unavailable = t('businesses.priceUnavailable')
   const trialDuration = settings ? formatTrialDuration(t, settings.trial.length, settings.trial.unit) : null
 
@@ -134,7 +139,7 @@ export function PricingSection({
             priceUnit={t('businesses.perYear')}
             note={saved === null ? unavailable : t('businesses.savingLine', { amount: formatFcfa(saved) })}
             noteClassName="text-rose-500"
-            features={featuresYearly}
+            features={yearlyFeatures}
             selected={plan === 'yearly'}
             onSelect={() => setPlan('yearly')}
             badge={pricing ? `−${pricing.yearlyDiscountPct}%` : undefined}

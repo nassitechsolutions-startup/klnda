@@ -40,11 +40,11 @@ const args: Record<Locale, Argument[]> = {
     {
       icon: 'bell',
       title: 'Moins de no-shows',
-      body: 'Rappels automatiques et confirmation obligatoire avant le créneau.',
+      body: 'Votre client est rappelé automatiquement, et peut annuler en ligne plutôt que de ne pas venir.',
       points: [
-        'Rappels WhatsApp et e-mail : la veille et 2h avant',
-        'Confirmation en un clic côté client',
-        'Annulation libérant le créneau',
+        'Rappels WhatsApp au client : la veille et 2 h avant',
+        "Annulation en ligne jusqu'à 24 h avant",
+        'Créneau libéré dès l’annulation',
       ],
     },
     {
@@ -68,11 +68,11 @@ const args: Record<Locale, Argument[]> = {
     {
       icon: 'bell',
       title: 'Fewer no-shows',
-      body: 'Automatic reminders and a required confirmation before the slot.',
+      body: 'Your client is reminded automatically, and can cancel online rather than not showing up.',
       points: [
-        'WhatsApp and email reminders: day before and 2h ahead',
-        'One-tap confirmation for clients',
-        'Cancellations free the slot again',
+        'WhatsApp reminders to the client: day before and 2h ahead',
+        'Online cancellation up to 24h before',
+        'The slot is freed as soon as it is cancelled',
       ],
     },
     {
@@ -88,22 +88,24 @@ const featuresMonthly: Record<Locale, string[]> = {
   fr: [
     'Réservations en ligne illimitées',
     'Agenda jour et semaine',
-    'Rappels WhatsApp et e-mail',
+    'Rappels WhatsApp au client',
     'Page publique et lien de réservation',
     'Statistiques de remplissage',
   ],
   en: [
     'Unlimited online bookings',
     'Day and week agenda',
-    'WhatsApp and email reminders',
+    'WhatsApp reminders to clients',
     'Public page and booking link',
     'Fill-rate statistics',
   ],
 }
 
 const featuresYearly: Record<Locale, string[]> = {
-  fr: ['Tout le plan mensuel', 'Deux mois offerts', 'Support prioritaire', 'Facturation annuelle unique'],
-  en: ['Everything in monthly', 'Two months free', 'Priority support', 'Single annual invoice'],
+  // The months offered are worked out from the two prices (PricingSection, lib/monthsFree.ts): a
+  // fixed "two months" went wrong as soon as an admin changed a price.
+  fr: ['Tout le plan mensuel', 'Support prioritaire', 'Facturation annuelle unique'],
+  en: ['Everything in monthly', 'Priority support', 'Single annual invoice'],
 }
 
 export function getBusinessesData(locale: Locale) {

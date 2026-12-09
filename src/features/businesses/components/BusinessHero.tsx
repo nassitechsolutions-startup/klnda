@@ -8,6 +8,7 @@ import { useReveal } from '@/hooks/useReveal'
 import { type HeroStat } from '../../landing/data'
 import { usePublicSettings } from '@/hooks/usePublicSettings'
 import { formatTrialDuration } from '@/lib/trial'
+import { AnimatedText } from '@/components/AnimatedText'
 
 export function BusinessHero({
   heroStats,
@@ -52,14 +53,14 @@ export function BusinessHero({
               </a>
             </Button>
           </div>
-          <div className="mt-9 flex gap-9">
+          <div className="mt-9 flex flex-wrap gap-x-9 gap-y-5">
             {heroStats.map((stat) => (
               <div key={stat.label}>
                 <div className="font-display text-h2 font-semibold tracking-tight text-ink-strong">
                   {stat.target !== undefined ? (
                     <CountUp target={stat.target} prefix={stat.prefix} suffix={stat.suffix} />
                   ) : (
-                    stat.value
+                    <AnimatedText text={stat.value ?? ''} />
                   )}
                 </div>
                 <div className="mt-0.5 font-mono text-overline text-ink-muted uppercase">{stat.label}</div>

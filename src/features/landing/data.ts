@@ -88,12 +88,12 @@ const steps: Record<Locale, Step[]> = {
   fr: [
     { n: '01', icon: 'search', title: 'Recherchez', body: 'Service, ville ou quartier. Les créneaux affichés sont réels.' },
     { n: '02', icon: 'calendar-days', title: 'Choisissez', body: 'Jour et heure, directement sur l’agenda de l’entreprise.' },
-    { n: '03', icon: 'bell', title: 'Confirmez', body: 'WhatsApp ou e-mail, plus un rappel avant le RDV.' },
+    { n: '03', icon: 'bell', title: 'Confirmez', body: 'Sur WhatsApp et dans votre espace, plus un rappel la veille et 2 h avant.' },
   ],
   en: [
     { n: '01', icon: 'search', title: 'Search', body: 'Service, city or area. Slots shown are real.' },
     { n: '02', icon: 'calendar-days', title: 'Choose', body: 'Day and time, straight from the business calendar.' },
-    { n: '03', icon: 'bell', title: 'Confirm', body: 'WhatsApp or email, plus a reminder before.' },
+    { n: '03', icon: 'bell', title: 'Confirm', body: 'On WhatsApp and in your account, plus a reminder the day before and 2h ahead.' },
   ],
 }
 

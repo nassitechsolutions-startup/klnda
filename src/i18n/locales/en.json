@@ -159,7 +159,7 @@
     "pro": {
       "overline": "For businesses",
       "title": "Your schedule, on autopilot.",
-      "body": "One dashboard: slots, team, reminders and fill-rate stats. Your clients book, you cash in the time saved.",
+      "body": "One dashboard: slots, services, reminders and fill-rate stats. Your clients book, you cash in the time saved.",
       "cta": "Register my business"
     },
     "trust": {
@@ -245,6 +245,10 @@
     "perYear": "/ year",
     "noCommit": "No commitment · cancel any time",
     "savingLine": "That is {{amount}} saved",
+    "monthsFree_one": "{{count}} month free",
+    "monthsFree_other": "{{count}} months free",
+    "monthsFreeAtLeast_one": "More than {{count}} month free",
+    "monthsFreeAtLeast_other": "More than {{count}} months free",
     "trialTitle": "Free trial — {{duration}}",
     "trialBody": "Every feature, no payment method asked at sign-up.",
     "payNote": "Paid by Mobile Money · invoice available in the pro workspace",

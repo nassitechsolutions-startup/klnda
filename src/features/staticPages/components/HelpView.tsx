@@ -36,18 +36,22 @@ export function HelpView({ steps, topics }: { steps: HelpStep[]; topics: HelpTop
       </h2>
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {topics.map((topic) => (
-          <Card
+          // A native disclosure: keyboard and screen readers get it right without any script.
+          <details
             key={topic.title}
-            className="flex cursor-pointer items-center justify-between gap-3.5 p-4.5 transition-all hover:-translate-y-0.5 hover:border-rose-300"
+            className="group rounded-2xl border border-border-subtle bg-surface-card p-4.5 shadow-sm transition-colors open:border-rose-300 hover:border-rose-300"
           >
-            <div>
-              <div className="font-semibold text-ink-strong">{topic.title}</div>
-              <div className="text-caption text-ink-muted">{topic.meta}</div>
-            </div>
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
-              <Icon name="chevron-right" size={16} />
-            </span>
-          </Card>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3.5 [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="block font-semibold text-ink-strong">{topic.title}</span>
+                <span className="block text-caption text-ink-muted">{topic.area}</span>
+              </span>
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500 transition-transform group-open:rotate-90">
+                <Icon name="chevron-right" size={16} />
+              </span>
+            </summary>
+            <p className="mt-3 text-body-sm text-ink-muted">{topic.answer}</p>
+          </details>
         ))}
       </div>
 
