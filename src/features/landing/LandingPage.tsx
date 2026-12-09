@@ -7,6 +7,7 @@ import { Categories } from './components/Categories'
 import { ForBusinesses } from './components/ForBusinesses'
 import { Hero } from './components/Hero'
 import { HowItWorks } from './components/HowItWorks'
+import { ImmersiveScene } from './components/ImmersiveScene'
 import { PopularBusinesses } from './components/PopularBusinesses'
 import { Trust } from './components/Trust'
 import { type SearchBusiness } from '../search/data'
@@ -64,6 +65,7 @@ export function LandingPage() {
       <Header />
       <main>
         <Hero heroSlides={heroSlides} heroStats={heroStats} />
+        <ImmersiveScene photos={heroSlides.slice(3, 6).map((slide) => slide.image)} />
         <Categories categories={categories} />
         <HowItWorks steps={steps} />
         <ForBusinesses points={proPoints} kpis={kpis} agenda={agenda} />

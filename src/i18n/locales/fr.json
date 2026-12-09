@@ -132,6 +132,24 @@
     "bannerTitle": "Cadrer la bannière"
   },
   "landing": {
+    "scene": {
+      "lines": [
+        {
+          "title": "Coiffure, ongles, barbier, spa…",
+          "body": "Les entreprises de beauté et de soins près de chez vous, au même endroit."
+        },
+        {
+          "title": "Des créneaux vraiment libres.",
+          "body": "Chaque entreprise tient son agenda à jour : ce que vous voyez est réservable."
+        },
+        {
+          "title": "Réservé en 2 minutes.",
+          "body": "Confirmé sur WhatsApp, rappelé la veille et 2 h avant."
+        }
+      ],
+      "toastTitle": "Rendez-vous confirmé",
+      "toastBody": "WhatsApp · samedi 14:00"
+    },
     "demoExample": "aperçu (exemple)",
     "carousel": { "previous": "Précédent", "next": "Suivant", "slides": "Photos" },
     "badge": "Disponibilités en temps réel",
@@ -154,7 +172,30 @@
       "businesses_other": "entreprises"
     },
     "how": {
-      "title": "Trois étapes, deux minutes."
+      "title": "Trois étapes, deux minutes.",
+      "phone": {
+        "what": "Tresses",
+        "where": "Yaoundé",
+        "resultsTitle": "Créneaux libres aujourd’hui",
+        "results": [
+          {
+            "title": "Coiffure & tresses",
+            "place": "Bastos, Yaoundé",
+            "slot": "14:00"
+          },
+          {
+            "title": "Coiffure & tresses",
+            "place": "Biyem-Assi, Yaoundé",
+            "slot": "15:30"
+          }
+        ],
+        "day": "Samedi · créneaux libres",
+        "book": "Réserver 14:00",
+        "confirmedLabel": "maintenant",
+        "confirmed": "Votre rendez-vous de samedi à 14:00 est confirmé.",
+        "reminderLabel": "la veille",
+        "reminder": "Rappel : votre rendez-vous est demain à 14:00."
+      }
     },
     "pro": {
       "overline": "Pour les entreprises",
