@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -53,9 +54,17 @@ export function BookingConfirmation({
           {t('booking.confirmation.reference')} · {publicRef}
         </div>
       </div>
-      <div className="rise-in mt-8 flex justify-center gap-3" style={rise(490)}>
-        <Button variant="outline" onClick={onBookAnother}>
+      {/* Few people book twice in a row: the way on is to their own space, where this request now
+          waits for the business. Booking again stays possible, as the quieter choice. */}
+      <div className="rise-in mt-8 flex flex-col-reverse justify-center gap-3 sm:flex-row" style={rise(490)}>
+        <Button variant="ghost" onClick={onBookAnother}>
           {t('booking.confirmation.again')}
+        </Button>
+        <Button asChild>
+          <Link to="/mes-rendez-vous">
+            {t('booking.confirmation.mySpace')}
+            <Icon name="arrow-right" size={16} />
+          </Link>
         </Button>
       </div>
     </Card>
