@@ -155,7 +155,8 @@ describe('queueAppointmentReminders (§15)', () => {
 })
 
 describe('cancelStaleReminders (§15)', () => {
-  it.each(['ANNULE', 'REFUSE', 'TERMINE', 'NO_SHOW'])('cancels the reminders of a %s appointment', async (status) => {
+  // MODIFIE: the business proposed another slot, and a reminder of the old one names the wrong time.
+  it.each(['ANNULE', 'REFUSE', 'TERMINE', 'NO_SHOW', 'MODIFIE'])('cancels the reminders of a %s appointment', async (status) => {
     const { appointmentId } = await anAppointment({ startsInHours: 24.5 })
     await queueAppointmentReminders(testDb())
     await testDb().query('UPDATE appointments SET status = $2::appointment_status WHERE id = $1', [appointmentId, status])
