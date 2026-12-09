@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { formatFcfa } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useReveal } from '@/hooks/useReveal'
+import { useImmersiveMotion, useScrollProgress } from '@/hooks/useScrollProgress'
+import { easeInOut } from '@/lib/scrollProgress'
 import { usePublicSettings } from '@/hooks/usePublicSettings'
 import { formatTrialDuration } from '@/lib/trial'
 import { monthsOffered } from '@/lib/monthsFree'
@@ -97,6 +99,15 @@ export function PricingSection({
   const { settings } = usePublicSettings()
   const [plan, setPlan] = useState<'monthly' | 'yearly'>('yearly')
   const reveal = useReveal<HTMLDivElement>()
+  // The two plans come in from either side, turned away, and swing face on as they reach the
+  // middle of the screen. Plain fade-in (useReveal) when motion is reduced.
+  const immersive = useImmersiveMotion()
+  const { ref: plansRef, progress } = useScrollProgress<HTMLDivElement>({ pinned: false, enabled: immersive })
+  const apart = 1 - easeInOut(progress)
+  const swing = (side: -1 | 1) =>
+    immersive
+      ? { transform: `translate3d(${side * apart * 120}px, ${apart * 40}px, 0) rotateY(${side * apart * -28}deg)`, opacity: 0.2 + (1 - apart) * 0.8 }
+      : undefined
 
   // §10.4: prices, the discount badge and the trial length all come from the one platform_settings
   // row an admin edits, and saving there applies to the public side immediately. Nothing here may
@@ -123,7 +134,11 @@ export function PricingSection({
           <p className="mx-auto mt-2.5 max-w-[52ch] text-body-lg text-ink-muted">{t('businesses.priceSub')}</p>
         </div>
 
-        <div ref={reveal.ref} className={`${reveal.className} mx-auto mt-9 grid max-w-220 gap-5 sm:grid-cols-2`}>
+        <div
+          ref={immersive ? plansRef : reveal.ref}
+          className={`${immersive ? "" : reveal.className} mx-auto mt-9 grid max-w-220 gap-5 [perspective:1400px] sm:grid-cols-2`}
+        >
+          <div className="flex [&>*]:flex-1" style={swing(-1)}>
           <PlanCard
             title={t('businesses.monthly')}
             price={pricing ? formatFcfa(pricing.monthlyXaf) : '—'}
@@ -133,6 +148,8 @@ export function PricingSection({
             selected={plan === 'monthly'}
             onSelect={() => setPlan('monthly')}
           />
+          </div>
+          <div className="flex [&>*]:flex-1" style={swing(1)}>
           <PlanCard
             title={t('businesses.yearly')}
             price={pricing ? formatFcfa(pricing.yearlyXaf) : '—'}
@@ -144,6 +161,7 @@ export function PricingSection({
             onSelect={() => setPlan('yearly')}
             badge={pricing && pricing.yearlyDiscountPct > 0 ? `−${pricing.yearlyDiscountPct}%` : undefined}
           />
+          </div>
         </div>
 
         <div className="mx-auto mt-5 flex max-w-220 flex-col items-center gap-4 rounded-2xl border border-border-subtle bg-surface-card p-5.5 shadow-[0_18px_40px_-20px_rgba(255,61,119,0.35)] sm:flex-row">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { pinnedProgress, revealProgress } from '@/lib/scrollProgress'
+import { leaveProgress, pinnedProgress, revealProgress } from '@/lib/scrollProgress'
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
@@ -27,10 +27,11 @@ export function useImmersiveMotion(): boolean {
  *
  * `pinned`: the section is taller than the viewport with sticky content; progress runs 0..1 while
  * that content stays on screen. Otherwise it runs 0..1 as the element enters and reaches the middle
- * of the viewport. Off when `enabled` is false (reduced motion): the progress then stays at 1, the
+ * of the viewport. `leave`: it runs 0..1 instead as the element scrolls out through the top (an
+ * opening section that moves as the visitor leaves it). Off when `enabled` is false (reduced motion): the progress then stays at 1, the
  * finished state.
  */
-export function useScrollProgress<T extends HTMLElement>({ pinned, enabled = true }: { pinned: boolean; enabled?: boolean }) {
+export function useScrollProgress<T extends HTMLElement>({ pinned, leave = false, enabled = true }: { pinned: boolean; leave?: boolean; enabled?: boolean }) {
   const ref = useRef<T>(null)
   const [progress, setProgress] = useState(enabled ? 0 : 1)
 
@@ -46,7 +47,13 @@ export function useScrollProgress<T extends HTMLElement>({ pinned, enabled = tru
       if (!el) return
       const rect = el.getBoundingClientRect()
       const viewport = window.innerHeight
-      setProgress(pinned ? pinnedProgress(rect.top, rect.height, viewport) : revealProgress(rect.top, rect.height, viewport))
+      setProgress(
+        pinned
+          ? pinnedProgress(rect.top, rect.height, viewport)
+          : leave
+            ? leaveProgress(rect.top, rect.height)
+            : revealProgress(rect.top, rect.height, viewport),
+      )
     }
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure)
@@ -59,7 +66,7 @@ export function useScrollProgress<T extends HTMLElement>({ pinned, enabled = tru
       window.removeEventListener('resize', schedule)
       if (frame) cancelAnimationFrame(frame)
     }
-  }, [pinned, enabled])
+  }, [pinned, leave, enabled])
 
   return { ref, progress }
 }
