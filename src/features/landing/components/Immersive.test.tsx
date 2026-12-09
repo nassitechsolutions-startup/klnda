@@ -4,6 +4,7 @@ import '../../../i18n'
 import i18n from '../../../i18n'
 import { getLandingData } from '../data'
 import { HowItWorks, PhoneStory } from './HowItWorks'
+import { orbitShape } from '../lib/orbit'
 import { ImmersiveFrame, ImmersiveScene } from './ImmersiveScene'
 import { Categories } from './Categories'
 import type { BusinessCategory } from '@/lib/categoriesApi'
@@ -120,5 +121,21 @@ describe('scroll hints', () => {
     expect(container.querySelector('.scroll-hint-dot')?.closest('span[aria-hidden]')).toHaveClass('opacity-100')
     rerender(<ImmersiveFrame photos={['/1.jpg', '/2.jpg']} lines={lines} progress={0.3} />)
     expect(container.querySelector('.scroll-hint-dot')?.closest('span[aria-hidden]')).toHaveClass('opacity-0')
+  })
+})
+
+describe('orbitShape', () => {
+  // On a 390 × 844 phone the elements must clear the device's sides and stay on screen.
+  it('hugs the phone on a small screen, without leaving it', () => {
+    const { rx, ry, small } = orbitShape(390, 844)
+    const phoneHalfWidth = Math.min(844 * 0.25, 264) / 2
+    expect(small).toBe(true)
+    expect(rx).toBeGreaterThan(phoneHalfWidth)
+    expect(rx).toBeLessThanOrEqual(390 / 2 - 44)
+    expect(ry).toBeGreaterThan(Math.min(844 * 0.5, 540) / 2)
+  })
+
+  it('takes room to spare on a computer', () => {
+    expect(orbitShape(1366, 800)).toEqual({ rx: 265, ry: 220, small: false })
   })
 })

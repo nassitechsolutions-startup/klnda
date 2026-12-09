@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from '../../../components/Icon'
 import { useImmersiveMotion, useScrollProgress } from '@/hooks/useScrollProgress'
-import { segment, stepAt } from '@/lib/scrollProgress'
+import { easeInOut, segment, stepAt } from '@/lib/scrollProgress'
 import type { Step } from '../data'
 import { ScrollHint } from '@/components/ScrollHint'
+import { orbitShape, type OrbitShape } from '../lib/orbit'
 
 const stepAccent = ['#FF3D77', '#EA1358', '#F2536B']
 
@@ -142,11 +144,77 @@ function ConfirmScreen({ local }: { local: number }) {
   )
 }
 
+interface OrbitItem {
+  label: string
+  icon: IconName
+  /** Highlighted, like the slot being booked. */
+  strong?: boolean
+}
+
+/** The viewport's size, for the orbit's shape. */
+function useViewportSize(): { width: number; height: number } {
+  const read = () => (typeof window === 'undefined' ? { width: 1024, height: 800 } : { width: window.innerWidth, height: window.innerHeight })
+  const [size, setSize] = useState(read)
+  useEffect(() => {
+    const onResize = () => setSize(read())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return size
+}
+
+/**
+ * What surrounds the phone for one step: its elements fly in from beyond the screen's edges,
+ * circle the phone while the step plays, and fly off as it ends. Strong motion around the phone,
+ * tied to the scroll, so the whole section moves and not only the screen inside the phone.
+ */
+function Orbit({ items, local, shape, accent }: { items: OrbitItem[]; local: number; shape: OrbitShape; accent: string }) {
+  const enter = easeInOut(segment(local, 0, 0.28))
+  const leave = easeInOut(segment(local, 0.82, 1))
+  return (
+    <>
+      {items.map((item, i) => {
+        const base = (360 / items.length) * i - 90
+        // Each element turns a quarter of a circle while the step plays.
+        const angle = ((base + local * 90) * Math.PI) / 180
+        // From far beyond the edge, onto the ellipse, then off again.
+        const reach = 2.2 - enter * 1.2 + leave * 1.4
+        const x = Math.cos(angle) * shape.rx * reach
+        const y = Math.sin(angle) * shape.ry * reach
+        const visible = Math.min(enter, 1 - leave)
+        // Fully faded out: not in the page at all, rather than an invisible node.
+        if (visible <= 0) return null
+        return (
+          <span
+            key={item.label}
+            className={`absolute top-1/2 left-1/2 z-10 inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 font-semibold whitespace-nowrap shadow-lg will-change-transform ${
+              item.strong ? 'border-transparent text-white' : 'border-border-subtle bg-surface-card text-ink-strong'
+            }`}
+            style={{
+              background: item.strong ? accent : undefined,
+              fontSize: shape.small ? 10 : 13,
+              padding: shape.small ? '4px 9px' : undefined,
+              opacity: visible,
+              transform: `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0) scale(${0.55 + visible * 0.45}) rotate(${(1 - visible) * (i % 2 ? 18 : -18)}deg)`,
+            }}
+          >
+            <Icon name={item.icon} size={shape.small ? 11 : 14} className={item.strong ? 'text-white' : 'text-rose-500'} />
+            {item.label}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
 /**
  * A phone that stays put while the page scrolls, its screen running through the real steps of a
- * booking: a search, a free slot picked, the WhatsApp confirmation, the reminder. Drawn from the
- * product's own screens rather than a video, so it stays light and sharp; marked as a preview.
- * `progress` is 0..1 through the section (exposed for tests).
+ * booking: a search, a free slot picked, the WhatsApp confirmation, the reminder. Around it, the
+ * whole section moves with the scroll: elements of each step orbit the phone, a glow grows and
+ * turns behind it in the step's colour, the step's number slides behind in outline, and the phone
+ * pivots in 3D. Drawn from the product's own screens rather than a video, so it stays light and
+ * sharp; marked as a preview. Pinned below the site's header (64 px, 72 px from md). `progress`
+ * is 0..1 through the section (exposed for tests).
  */
 export function PhoneStory({ steps, progress }: { steps: Step[]; progress: number }) {
   const { t } = useTranslation()
@@ -154,10 +222,28 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
   const active = stepAt(progress, count)
   const local = segment(progress, active / count, (active + 1) / count)
   const screens = [SearchScreen, SlotScreen, ConfirmScreen]
+  const viewport = useViewportSize()
+  const shape = orbitShape(viewport.width, viewport.height)
+  const accent = stepAccent[active] ?? stepAccent[0]!
+  const orbits: OrbitItem[][] = [
+    (t('landing.how.orbit.search', { returnObjects: true }) as string[]).map((label, i) => ({
+      label,
+      icon: (['search', 'map-pin', 'scissors', 'sparkles', 'hand', 'map-pin'] as IconName[])[i] ?? 'search',
+    })),
+    ['09:00', '10:30', '12:00', '14:00', '15:30', '17:00'].map((label) => ({ label, icon: 'clock' as IconName, strong: label === '14:00' })),
+    (t('landing.how.orbit.confirm', { returnObjects: true }) as string[]).map((label, i) => ({
+      label,
+      icon: (['whatsapp', 'check', 'bell', 'bell', 'calendar-check'] as IconName[])[i] ?? 'check',
+      strong: i === 0,
+    })),
+  ]
+  // A swing at each change of step, rather than one slow turn over the whole section.
+  const swing = Math.sin(local * Math.PI * 2) * 16
+  const pulse = 1 + Math.sin(local * Math.PI) * 0.04
 
   return (
-    <div className="sticky top-0 flex h-dvh items-center">
-      <div className="mx-auto grid w-full max-w-(--container-max) items-center gap-8 px-6 lg:grid-cols-[1fr_auto]">
+    <div className="sticky top-16 flex h-[calc(100dvh-4rem)] items-center overflow-hidden md:top-18 md:h-[calc(100dvh-4.5rem)]">
+      <div className="relative mx-auto grid w-full max-w-(--container-max) items-center gap-6 px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-8">
         <div className="order-2 lg:order-1">
           <h2 className="hidden max-w-[20ch] text-h1 font-display font-semibold tracking-[-.03em] text-ink-strong lg:block">{t('landing.how.title')}</h2>
           <ol className="flex flex-col gap-3 lg:mt-8 lg:gap-5">
@@ -176,7 +262,7 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
               )
             })}
           </ol>
-          <div className="mt-5 flex items-center gap-4">
+          <div className="mt-4 flex items-center gap-4">
             <div className="h-1 w-40 overflow-hidden rounded-full bg-border-subtle lg:w-64" aria-hidden="true">
               <div className="h-full rounded-full bg-gradient-brand transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
             </div>
@@ -184,10 +270,29 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
           </div>
         </div>
 
-        <div className="order-1 mx-auto lg:order-2" aria-hidden="true">
+        <div className="relative order-1 mx-auto lg:order-2" aria-hidden="true">
+          {/* The step's glow, centred on the phone: grows, turns and takes the step's colour. */}
           <div
-            className="relative h-[min(64svh,560px)] w-[min(31svh,272px)] overflow-hidden rounded-[2.4rem] border-[7px] border-ink-strong bg-surface-sunken shadow-[0_40px_90px_-30px_rgba(255,61,119,0.55)]"
-            style={{ transform: `perspective(1200px) rotateY(${(0.5 - progress) * 14}deg) rotateX(${(0.5 - progress) * 6}deg)` }}
+            className="pointer-events-none absolute top-1/2 left-1/2 size-[min(130vw,820px)] rounded-full opacity-60 blur-3xl transition-[background] duration-700"
+            style={{
+              background: `conic-gradient(from ${progress * 540}deg, ${accent}55, transparent 40%, ${accent}33, transparent 75%, ${accent}55)`,
+              transform: `translate(-50%, -50%) scale(${0.7 + local * 0.5})`,
+            }}
+          />
+          {/* The step's number, huge and in outline behind the phone, sliding as the page scrolls. */}
+          <span
+            className="pointer-events-none absolute top-1/2 left-1/2 font-display text-[min(78vw,460px)] leading-none font-bold text-transparent select-none"
+            style={{
+              WebkitTextStroke: `2px ${accent}`,
+              opacity: 0.22 * Math.sin(local * Math.PI),
+              transform: `translate(-50%, -50%) translateY(${(0.5 - local) * 140}px) scale(${0.85 + local * 0.3})`,
+            }}
+          >
+            {steps[active]?.n}
+          </span>
+          <div
+            className="relative h-[min(50dvh,540px)] w-[min(25dvh,264px)] overflow-hidden rounded-[2.4rem] border-[7px] border-ink-strong bg-surface-sunken shadow-[0_40px_90px_-30px_rgba(255,61,119,0.55)] will-change-transform"
+            style={{ transform: `perspective(1200px) rotateY(${swing}deg) rotateX(${(0.5 - local) * 8}deg) scale(${pulse})` }}
           >
             <div className="flex items-center justify-between px-4 pt-3 pb-2 font-mono text-[9px] text-ink-muted">
               <span>klnda</span>
@@ -203,6 +308,11 @@ export function PhoneStory({ steps, progress }: { steps: Step[]; progress: numbe
               </div>
             ))}
           </div>
+          {orbits.map((items, i) =>
+            Math.abs(i - active) > 1 ? null : (
+              <Orbit key={i} items={items} local={i === active ? local : i < active ? 1 : 0} shape={shape} accent={accent} />
+            ),
+          )}
         </div>
       </div>
     </div>
