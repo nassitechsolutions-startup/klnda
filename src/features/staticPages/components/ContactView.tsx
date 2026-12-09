@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiRequestError } from '@/lib/api'
 import { sendContactMessage } from '@/lib/contactApi'
+import { riseDelay } from '@/lib/motion'
 import { usePublicSettings } from '@/hooks/usePublicSettings'
 
 export function ContactView() {
@@ -74,14 +75,14 @@ export function ContactView() {
 
   return (
     <div className="mx-auto max-w-(--container-max) px-6 py-14 pb-22">
-      <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.support')}</p>
-      <h1 className="mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong">
+      <p className="rise-in font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.support')}</p>
+      <h1 className="rise-in mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong" style={riseDelay(1, 80)}>
         {t('staticPages.contact.title')}
       </h1>
-      <p className="max-w-[56ch] text-body-lg text-ink-muted">{t('staticPages.contact.sub')}</p>
+      <p className="rise-in max-w-[56ch] text-body-lg text-ink-muted" style={riseDelay(2, 80)}>{t('staticPages.contact.sub')}</p>
 
       <div className="mt-9 grid gap-6 lg:grid-cols-[1.35fr_.65fr]">
-        <Card className="p-7">
+        <Card className="rise-in p-7" style={riseDelay(3, 80)}>
           {sent ? (
             <div className="flex flex-col items-center py-10 text-center">
               <span className="grid size-14 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
@@ -136,8 +137,8 @@ export function ContactView() {
         </Card>
 
         <div className="flex flex-col gap-3">
-          {contactRows.map((row) => (
-            <Card key={row.label} className="flex items-start gap-3.5 p-4.5">
+          {contactRows.map((row, i) => (
+            <Card key={row.label} className="rise-in flex items-start gap-3.5 p-4.5" style={riseDelay(i + 4, 80)}>
               <span className="grid size-9.5 shrink-0 place-items-center rounded-md bg-surface-brand-soft text-rose-500">
                 <Icon name={row.icon} size={18} />
               </span>

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { Card } from '@/components/ui/card'
+import { riseDelay } from '@/lib/motion'
 import { type LegalDoc } from '../data'
 
 function sectionId(index: number) {
@@ -30,8 +31,8 @@ export function LegalView({ doc }: { doc: LegalDoc }) {
       </Card>
 
       <div>
-        <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.legal.overline')}</p>
-        <h1 className="mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong">{doc.title}</h1>
+        <p className="rise-in font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.legal.overline')}</p>
+        <h1 className="rise-in mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong" style={riseDelay(1, 80)}>{doc.title}</h1>
         <div className="flex gap-4 border-b border-border-subtle pb-6 font-mono text-caption text-ink-muted">
           <span>
             {t('staticPages.legal.updated')} {t('staticPages.legal.updatedDate')}
