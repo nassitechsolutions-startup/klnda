@@ -148,7 +148,7 @@ describe('ClientAppointmentsPage', () => {
     await user.click(await screen.findByText('Salon Éclat'))
 
     expect(await screen.findByRole('button', { name: 'Annuler le RDV' })).toBeDisabled()
-    expect(screen.getByText(/Appelez le salon au \+237 6 99 12 34 56/)).toBeInTheDocument()
+    expect(screen.getByText(/Appelez l'entreprise au \+237 6 99 12 34 56/)).toBeInTheDocument()
   })
 
   it('accepts a proposed slot and removes it from the upcoming list', async () => {

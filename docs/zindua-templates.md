@@ -85,12 +85,12 @@ Accusé de réception d'une demande, envoyé au client.
 **fr**
 > Bonjour {{clientName}}, votre demande de rendez-vous chez **{{businessName}}** pour
 > {{serviceName}} le {{slot}} a bien été envoyée.
-> L'entreprise répond en général sous 2 heures ouvrées. Référence : {{publicRef}}.
+> Vous serez prévenu dès que l'entreprise aura répondu. Référence : {{publicRef}}.
 
 **en**
 > Hello {{clientName}}, your appointment request at **{{businessName}}** for {{serviceName}} on
 > {{slot}} has been sent.
-> The business usually replies within 2 working hours. Reference: {{publicRef}}.
+> You will be told as soon as the business replies. Reference: {{publicRef}}.
 
 ### 2. `appt_confirmed_client` → slug Zindua : `appt-confirmed-client`
 Confirmation. §15 impose que **l'adresse** y figure : le client va s'y rendre.

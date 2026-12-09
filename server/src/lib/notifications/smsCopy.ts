@@ -44,7 +44,7 @@ const FR: Partial<Record<TemplateKey, Composer>> = {
   appt_requested_business: (x) =>
     `klnda — nouvelle demande de ${v(x, 'clientName', 'un client')} : ${v(x, 'serviceName')} ${v(x, 'slot')}. Répondez depuis votre espace pro.`,
   appt_requested_client: (x) =>
-    `klnda — demande envoyée à ${v(x, 'businessName')} pour ${v(x, 'slot')}. Réponse en général sous 2 h ouvrées.`,
+    `klnda — demande envoyée à ${v(x, 'businessName')} pour ${v(x, 'slot')}. Vous serez prévenu dès sa réponse.`,
   appt_confirmed_client: (x) =>
     `klnda — rendez-vous confirmé chez ${v(x, 'businessName')} ${v(x, 'slot')} (${v(x, 'serviceName')}). Adresse : ${v(x, 'businessAddress')}.`,
   appt_proposed_client: (x) =>
@@ -76,7 +76,7 @@ const FR: Partial<Record<TemplateKey, Composer>> = {
 const EN: Partial<Record<TemplateKey, Composer>> = {
   appt_requested_business: (x) =>
     `klnda — new request from ${v(x, 'clientName', 'a client')}: ${v(x, 'serviceName')} ${v(x, 'slot')}. Reply from your pro workspace.`,
-  appt_requested_client: (x) => `klnda — request sent to ${v(x, 'businessName')} for ${v(x, 'slot')}. Usually answered within 2 working hours.`,
+  appt_requested_client: (x) => `klnda — request sent to ${v(x, 'businessName')} for ${v(x, 'slot')}. You will be told as soon as it replies.`,
   appt_confirmed_client: (x) =>
     `klnda — appointment confirmed at ${v(x, 'businessName')} ${v(x, 'slot')} (${v(x, 'serviceName')}). Address: ${v(x, 'businessAddress')}.`,
   appt_proposed_client: (x) => `klnda — ${v(x, 'businessName')} suggests ${v(x, 'proposedSlot')}. Accept or decline from "My appointments".`,
