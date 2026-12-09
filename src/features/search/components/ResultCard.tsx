@@ -32,7 +32,11 @@ export function ResultCard({
           category and the next slot onto two lines each. */}
       <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-sunken text-ink-muted sm:size-26">
         {business.image ? (
-          <img src={business.image} alt={business.name} className="size-full object-cover" />
+          <img
+            src={business.image}
+            alt={business.name}
+            className={cn('size-full object-cover transition-transform duration-500 ease-out motion-reduce:transition-none', hovered && 'scale-110')}
+          />
         ) : (
           // A validated business need not have uploaded a banner or a logo yet. A broken <img>
           // reads as a failure of the page; a placeholder reads as what it is.

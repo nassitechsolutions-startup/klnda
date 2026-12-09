@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
@@ -240,7 +240,7 @@ export function SearchPage() {
         <div className={cn('min-w-0 flex-1 flex-col gap-3.5', mobileTab === 'list' ? 'flex' : 'hidden', 'lg:flex')}>
           {isResults && (
             <div className="flex items-baseline justify-between">
-              <div className="font-display text-h4 font-semibold text-ink-strong">
+              <div key={total} className="rise-in font-display text-h4 font-semibold text-ink-strong">
                 {/* The server's own total, not the number of rows fetched so far. */}
                 {t('search.results.count', { count: total })}
               </div>
@@ -260,15 +260,19 @@ export function SearchPage() {
           {isEmpty && <EmptyState onClearFilters={handleClearFilters} onWiden={wholeCountry ? undefined : handleWiden} />}
           {isResults && (
             <>
-              {results.map((business) => (
-                <ResultCard
-                  key={business.id}
-                  business={business}
-                  nextSlotLabel={formatNextSlot(business.nextSlot, today, locale, slotLabels)}
-                  hovered={hoveredId === business.id}
-                  onHoverStart={() => setHoveredId(business.id)}
-                  onHoverEnd={() => setHoveredId(null)}
-                />
+              {results.map((business, index) => (
+                // The results rise one after another as they arrive (styles/animations.css, off with
+                // reduced motion). On a wrapper, so the animation does not override the card's own hover
+                // lift; the delay stops growing after a few cards, so a page of results never waits.
+                <div key={business.id} className="rise-in" style={{ '--rise-delay': `${Math.min(index, 6) * 60}ms` } as CSSProperties}>
+                  <ResultCard
+                    business={business}
+                    nextSlotLabel={formatNextSlot(business.nextSlot, today, locale, slotLabels)}
+                    hovered={hoveredId === business.id}
+                    onHoverStart={() => setHoveredId(business.id)}
+                    onHoverEnd={() => setHoveredId(null)}
+                  />
+                </div>
               ))}
               <div className="flex items-center justify-center gap-3.5 py-2">
                 {/* The cursor is the server's answer about whether more exist — never a count
