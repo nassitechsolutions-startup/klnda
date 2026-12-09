@@ -296,3 +296,42 @@
 @media (prefers-reduced-motion: reduce) {
   .scroll-hint-dot { animation: none; }
 }
+
+/* Public business page (features/booking): the business's logo pops in, its details and services
+   rise one after another (each element's own delay is --rise-delay), each booking step slides in,
+   the free times pop up when a day is picked, and a confirmed booking bursts out of the check. */
+@keyframes profile-pop {
+  from { opacity: 0; transform: scale(.6) rotate(-12deg); }
+  60% { opacity: 1; transform: scale(1.06) rotate(2deg); }
+  to { opacity: 1; transform: none; }
+}
+.profile-pop { animation: profile-pop .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes rise-in {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in .55s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--rise-delay, 0ms); }
+@keyframes step-in {
+  from { opacity: 0; transform: translate3d(28px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+.step-in { animation: step-in .4s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes slot-pop {
+  from { opacity: 0; transform: scale(.7); }
+  to { opacity: 1; transform: none; }
+}
+.slot-pop { animation: slot-pop .35s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: var(--rise-delay, 0ms); }
+@keyframes confirm-ring {
+  from { opacity: .7; transform: scale(.5); }
+  to { opacity: 0; transform: scale(2.6); }
+}
+.confirm-ring { animation: confirm-ring 1.1s ease-out .15s both; }
+@keyframes confirm-burst {
+  from { opacity: 1; transform: rotate(var(--angle)) translateY(0) scale(1); }
+  to { opacity: 0; transform: rotate(var(--angle)) translateY(-96px) scale(.4); }
+}
+.confirm-burst { animation: confirm-burst .95s cubic-bezier(.2, .8, .2, 1) .2s both; }
+@media (prefers-reduced-motion: reduce) {
+  .profile-pop, .rise-in, .step-in, .slot-pop { animation: none; }
+  .confirm-ring, .confirm-burst { display: none; }
+}
