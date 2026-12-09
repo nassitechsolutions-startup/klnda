@@ -404,7 +404,8 @@
       "notice1": "This isn't a confirmed appointment yet — the business needs to approve your request.",
       "notice2": "You'll get a WhatsApp message as soon as they reply — usually within 2 business hours.",
       "reference": "Reference",
-      "again": "Book another"
+      "again": "Book another",
+      "mySpace": "See my appointments"
     },
     "errors": {
       "slotTaken": "That slot was just taken. Pick another one.",

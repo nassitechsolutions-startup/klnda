@@ -202,6 +202,11 @@ describe('BookingPage', () => {
 
     expect(await screen.findByText('Demande envoyée.')).toBeInTheDocument()
     expect(screen.getByText(/KLN-1000/)).toBeInTheDocument()
+    // The way on after a booking is the client's own space, where the request now waits.
+    expect(screen.getByRole('link', { name: /Voir mes rendez-vous/ })).toHaveAttribute('href', '/mes-rendez-vous')
+    // Booking again stays possible and starts over from the services.
+    await user.click(screen.getByRole('button', { name: 'Réserver à nouveau' }))
+    expect(await screen.findByRole('radiogroup', { name: 'Que réservez-vous ?' })).toBeInTheDocument()
   })
 
   // §9.5 point 2: the page shows the block instead of the Réserver button.

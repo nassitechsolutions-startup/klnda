@@ -404,7 +404,8 @@
       "notice1": "Ce n'est pas encore un rendez-vous confirmé : le salon doit valider votre demande.",
       "notice2": "Vous recevrez un message WhatsApp dès que le salon aura répondu — en général sous 2 heures ouvrées.",
       "reference": "Référence",
-      "again": "Réserver à nouveau"
+      "again": "Réserver à nouveau",
+      "mySpace": "Voir mes rendez-vous"
     },
     "errors": {
       "slotTaken": "Ce créneau vient d'être pris. Choisissez-en un autre.",
