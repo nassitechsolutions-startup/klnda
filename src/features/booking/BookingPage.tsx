@@ -1,12 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { SectionLoading } from '@/components/PageLoading'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
-import { FluidHeroBackground } from '@/components/FluidHeroBackground'
 import { Logo } from '@/components/Logo'
-import { Avatar } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useSession } from '@/hooks/useSession'
@@ -15,13 +12,13 @@ import { ApiRequestError } from '@/lib/api'
 import { BookingConfirmation } from './components/BookingConfirmation'
 import { BookingSummary } from './components/BookingSummary'
 import { MiniCalendar } from './components/MiniCalendar'
+import { ProfileHeader } from './components/ProfileHeader'
 import { ServiceCard } from './components/ServiceCard'
 import { Stepper } from './components/Stepper'
 import { TimeSlots } from './components/TimeSlots'
 import { daysInMonth, formatBookingDate } from './lib/calendar'
 import * as bookingApi from './lib/bookingApi'
 import type { Availability, BusinessProfile, CreatedAppointment } from './lib/bookingApi'
-import { timezoneCity } from './lib/timezoneCity'
 
 // A rotating palette for the service-list accent dot — purely decorative, the API doesn't carry
 // a color per service (klnda-spec.md's services table has no such column).
@@ -212,46 +209,7 @@ export function BookingPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
-      {/* The business's own banner and logo, as uploaded in its profile: this is the page its link
-          and its QR open, so it should look like the business, not like klnda. Without a banner,
-          the brand background stands in. */}
-      {business.bannerUrl && (
-        <div className="relative bg-surface-sunken">
-          <img src={business.bannerUrl} alt="" className="mx-auto block aspect-[16/5] max-h-80 w-full max-w-240 object-cover lg:rounded-b-2xl" />
-        </div>
-      )}
-      <div className="relative overflow-hidden border-b border-border-subtle">
-        {!business.bannerUrl && <FluidHeroBackground />}
-        <div className="relative mx-auto flex max-w-240 items-center gap-3.5 px-4 py-6 sm:gap-5 sm:px-6 sm:py-10">
-          <Avatar name={business.name} src={business.logoUrl ?? undefined} size={64} className="shrink-0 rounded-full ring-4 ring-surface-page" />
-          <div className="min-w-0">
-            <h1 className="font-display text-h2 break-words text-ink-strong sm:text-h1">{business.name}</h1>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-muted">
-              <span className="flex items-center gap-1.5">
-                <Icon name="map-pin" size={15} />
-                {business.address}, {business.area}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Icon name="clock" size={15} />
-                {t('booking.localTime', { city: timezoneCity(business.timezone) })}
-              </span>
-            </div>
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-3 self-start sm:self-center">
-            <Badge tone="success" dot className="hidden sm:inline-flex">
-              {t('booking.badge')}
-            </Badge>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Theme"
-              className="grid size-10 shrink-0 place-items-center rounded-md border border-border-subtle bg-surface-card/80 text-ink-muted backdrop-blur-sm transition-colors hover:border-rose-500 hover:text-rose-500"
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-            </button>
-          </div>
-        </div>
-      </div>
+      <ProfileHeader business={business} theme={theme} onToggleTheme={toggleTheme} />
 
       <div className="mx-auto w-full max-w-240 flex-1 px-3 py-4 pb-16 sm:px-6 sm:py-8">
         {!bookable ? (
@@ -267,17 +225,22 @@ export function BookingPage() {
                 <Stepper step={step} labels={steps} />
               </div>
 
+              {/* Each step slides in as it opens (styles/animations.css, off with reduced motion). */}
+              <div key={step} className="step-in">
               {step === 0 && (
                 <div role="radiogroup" aria-label={t('booking.service.title')} className="flex flex-col gap-3">
                   <h2 className="mb-2 font-display text-h3 text-ink-strong">{t('booking.service.title')}</h2>
                   {business.services.map((s, index) => (
-                    <ServiceCard
-                      key={s.id}
-                      service={s}
-                      selected={s.id === service.id}
-                      accentClassName={SERVICE_ACCENTS[index % SERVICE_ACCENTS.length]}
-                      onSelect={() => setServiceId(s.id)}
-                    />
+                    // The services rise one after another; the delay stops growing after a few, so a
+                    // long list is never left waiting.
+                    <div key={s.id} className="rise-in" style={{ '--rise-delay': `${Math.min(index, 6) * 70}ms` } as CSSProperties}>
+                      <ServiceCard
+                        service={s}
+                        selected={s.id === service.id}
+                        accentClassName={SERVICE_ACCENTS[index % SERVICE_ACCENTS.length]}
+                        onSelect={() => setServiceId(s.id)}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -305,7 +268,7 @@ export function BookingPage() {
                       ) : slots.length === 0 ? (
                         <div className="text-body-sm text-ink-muted">{t('booking.time.noSlots')}</div>
                       ) : (
-                        <TimeSlots slots={slots} value={time ?? ''} onSelect={setTime} columns={3} />
+                        <TimeSlots key={`${month.getMonth()}-${selectedDay}`} animated slots={slots} value={time ?? ''} onSelect={setTime} columns={3} />
                       )}
                     </div>
                   </div>
@@ -318,6 +281,7 @@ export function BookingPage() {
                   <p className="mt-4 text-caption text-ink-subtle">{t('booking.disclaimer')}</p>
                 </div>
               )}
+              </div>
 
               {/* On a phone the next step stays in reach of the thumb: the bar sticks to the bottom of
                   the screen instead of waiting below the whole list of services. */}
