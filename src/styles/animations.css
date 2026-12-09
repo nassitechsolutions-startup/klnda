@@ -335,3 +335,9 @@
   .profile-pop, .rise-in, .step-in, .slot-pop { animation: none; }
   .confirm-ring, .confirm-burst { display: none; }
 }
+
+/* Help topics (features/staticPages): a native <details> answer slides in each time it opens. */
+details[open] > .details-answer { animation: rise-in .4s cubic-bezier(.2, .8, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  details[open] > .details-answer { animation: none; }
+}

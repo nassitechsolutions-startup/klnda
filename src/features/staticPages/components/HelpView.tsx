@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { Card } from '@/components/ui/card'
+import { riseDelay } from '@/lib/motion'
 import { type HelpStep, type HelpTopic } from '../data'
 
 export function HelpView({ steps, topics }: { steps: HelpStep[]; topics: HelpTopic[] }) {
@@ -9,15 +10,15 @@ export function HelpView({ steps, topics }: { steps: HelpStep[]; topics: HelpTop
 
   return (
     <div className="mx-auto max-w-(--container-max) px-6 py-14 pb-22">
-      <p className="font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.forPros')}</p>
-      <h1 className="mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong">
+      <p className="rise-in font-mono text-overline font-medium text-rose-500 uppercase">{t('staticPages.forPros')}</p>
+      <h1 className="rise-in mt-3 font-display text-display-lg font-semibold tracking-tight text-ink-strong" style={riseDelay(1, 80)}>
         {t('staticPages.help.title')}
       </h1>
-      <p className="max-w-[60ch] text-body-lg text-ink-muted">{t('staticPages.help.sub')}</p>
+      <p className="rise-in max-w-[60ch] text-body-lg text-ink-muted" style={riseDelay(2, 80)}>{t('staticPages.help.sub')}</p>
 
       <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {steps.map((step) => (
-          <Card key={step.n} className="relative overflow-hidden p-6">
+        {steps.map((step, i) => (
+          <Card key={step.n} className="rise-in relative overflow-hidden p-6" style={riseDelay(i + 3)}>
             <span className="absolute -top-10 -right-10 size-35 rounded-full bg-rose-500/10 blur-2xl" />
             <div className="relative flex items-center justify-between">
               <span className="animate-gradient grid size-10 place-items-center rounded-md bg-gradient-brand text-ink-on-brand">
@@ -35,11 +36,12 @@ export function HelpView({ steps, topics }: { steps: HelpStep[]; topics: HelpTop
         {t('staticPages.help.topics')}
       </h2>
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        {topics.map((topic) => (
+        {topics.map((topic, i) => (
           // A native disclosure: keyboard and screen readers get it right without any script.
           <details
             key={topic.title}
-            className="group rounded-2xl border border-border-subtle bg-surface-card p-4.5 shadow-sm transition-colors open:border-rose-300 hover:border-rose-300"
+            style={riseDelay(i + 4, 50, 10)}
+            className="rise-in group rounded-2xl border border-border-subtle bg-surface-card p-4.5 shadow-sm transition-colors open:border-rose-300 hover:border-rose-300"
           >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3.5 [&::-webkit-details-marker]:hidden">
               <span>
@@ -50,7 +52,8 @@ export function HelpView({ steps, topics }: { steps: HelpStep[]; topics: HelpTop
                 <Icon name="chevron-right" size={16} />
               </span>
             </summary>
-            <p className="mt-3 text-body-sm text-ink-muted">{topic.answer}</p>
+            {/* Slides in each time the topic opens (details-answer, styles/animations.css). */}
+            <p className="details-answer mt-3 text-body-sm text-ink-muted">{topic.answer}</p>
           </details>
         ))}
       </div>
