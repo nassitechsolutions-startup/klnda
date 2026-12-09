@@ -49,7 +49,7 @@ describe('BusinessesPage', () => {
     expect(screen.getByText('120 000 FCFA')).toBeInTheDocument()
     // Derived from the two prices, not a stored field: twelve months minus the yearly price.
     expect(screen.getByText('Soit 24 000 FCFA économisés')).toBeInTheDocument()
-    // The badge is the admin's own free-text percentage (§10.4), never recomputed from the prices.
+    // The badge comes from the settings row, where the database computes it from the two prices.
     expect(screen.getByText('−17%')).toBeInTheDocument()
   })
 
@@ -104,8 +104,8 @@ describe('BusinessesPage', () => {
 
   it('renders all three "why klnda" argument cards', () => {
     renderPage()
-    expect(screen.getByText('Gestion du planning')).toBeInTheDocument()
-    expect(screen.getByText('Moins de no-shows')).toBeInTheDocument()
-    expect(screen.getByText('Plus de visibilité')).toBeInTheDocument()
+    for (const title of ['Gestion du planning', 'Moins de no-shows', 'Plus de visibilité']) {
+      expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument()
+    }
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp01, easeInOut, frameAt, pinnedProgress, revealProgress, segment, stepAt } from './scrollProgress'
+import { clamp01, easeInOut, frameAt, leaveProgress, pinnedProgress, revealProgress, segment, stepAt } from './scrollProgress'
 
 describe('pinnedProgress', () => {
   // A section 3 viewports tall, the viewport 800 px: 1600 px of travel while its content is pinned.
@@ -54,5 +54,23 @@ describe('easing and clamping', () => {
     expect(easeInOut(0.5)).toBeCloseTo(0.5)
     expect(clamp01(-2)).toBe(0)
     expect(clamp01(3)).toBe(1)
+  })
+})
+
+describe('leaveProgress', () => {
+  it('stays at 0 until the element starts leaving through the top', () => {
+    expect(leaveProgress(120, 800)).toBe(0)
+    expect(leaveProgress(0, 800)).toBe(0)
+  })
+
+  it('runs to 1 as the element scrolls out by its own height', () => {
+    expect(leaveProgress(-400, 800)).toBe(0.5)
+    expect(leaveProgress(-800, 800)).toBe(1)
+    expect(leaveProgress(-2000, 800)).toBe(1)
+  })
+
+  it('does not divide by a zero height', () => {
+    expect(leaveProgress(-1, 0)).toBe(1)
+    expect(leaveProgress(5, 0)).toBe(0)
   })
 })

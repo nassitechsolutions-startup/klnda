@@ -51,3 +51,12 @@ export function easeInOut(t: number): number {
   const x = clamp01(t)
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
 }
+
+/**
+ * How far an element has scrolled out through the top of the viewport: 0 while its top is still
+ * at or below the top edge, 1 once it has gone by its whole height.
+ */
+export function leaveProgress(rectTop: number, elementHeight: number): number {
+  if (elementHeight <= 0) return rectTop < 0 ? 1 : 0
+  return clamp01(-rectTop / elementHeight)
+}
