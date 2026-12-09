@@ -132,6 +132,7 @@
     "bannerTitle": "Frame the banner"
   },
   "landing": {
+    "scrollHint": "Scroll",
     "scene": {
       "lines": [
         {

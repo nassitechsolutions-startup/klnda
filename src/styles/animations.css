@@ -282,3 +282,17 @@
   .animated-text .animated-char,
   .animated-text.in .animated-char { opacity: 1; animation: none; }
 }
+
+/* ScrollHint (components/ScrollHint.tsx): the dot glides down its track and fades, on a loop. */
+@keyframes scroll-hint-glide {
+  0% { transform: translate(-50%, 0); opacity: 0; }
+  20% { opacity: 1; }
+  80% { transform: translate(-50%, 8px); opacity: 1; }
+  100% { transform: translate(-50%, 9px); opacity: 0; }
+}
+.scroll-hint-dot {
+  animation: scroll-hint-glide 1.6s cubic-bezier(.45, 0, .2, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint-dot { animation: none; }
+}

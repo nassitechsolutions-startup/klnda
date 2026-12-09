@@ -112,3 +112,13 @@ describe('Categories on a computer', () => {
     expect(screen.getByTestId('marquee-viewport')).toBeInTheDocument()
   })
 })
+
+describe('scroll hints', () => {
+  it('invites to scroll at the start of the scene, then goes', () => {
+    const lines = [{ title: 'Ligne une', body: 'a' }, { title: 'Ligne deux', body: 'b' }]
+    const { container, rerender } = render(<ImmersiveFrame photos={['/1.jpg', '/2.jpg']} lines={lines} progress={0} />)
+    expect(container.querySelector('.scroll-hint-dot')?.closest('span[aria-hidden]')).toHaveClass('opacity-100')
+    rerender(<ImmersiveFrame photos={['/1.jpg', '/2.jpg']} lines={lines} progress={0.3} />)
+    expect(container.querySelector('.scroll-hint-dot')?.closest('span[aria-hidden]')).toHaveClass('opacity-0')
+  })
+})

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { useImmersiveMotion, useScrollProgress } from '@/hooks/useScrollProgress'
 import { easeInOut, frameAt, segment } from '@/lib/scrollProgress'
+import { ScrollHint } from '@/components/ScrollHint'
 
 interface SceneLine {
   title: string
@@ -77,7 +78,10 @@ export function ImmersiveFrame({ photos, frames, lines, progress }: { photos: st
   ]
 
   return (
-    <div className="sticky top-0 h-svh overflow-hidden bg-ink-strong">
+    // h-dvh, the visible height: with svh the scene kept the height it had while the browser's
+    // address bar showed, and left a white band at the bottom once the bar slid away (seen on an
+    // Android phone, 2026-12-09).
+    <div className="sticky top-0 h-dvh overflow-hidden bg-ink-strong">
       {frames && frames.length > 0 ? (
         <SequenceCanvas frames={frames} progress={progress} />
       ) : (
@@ -129,15 +133,16 @@ export function ImmersiveFrame({ photos, frames, lines, progress }: { photos: st
       <div className="relative mx-auto flex h-full max-w-(--container-max) flex-col justify-center px-6">
         {lines.map((line, i) => {
           const local = segment(progress, i / count, (i + 1) / count)
-          const inAt = i === 0 ? 1 : segment(local, 0, 0.25)
-          const outAt = i === count - 1 ? 1 : 1 - segment(local, 0.75, 1)
+          // Short changeovers: a line stops being sharp only in the last and first eighth of a scene.
+          const inAt = i === 0 ? 1 : segment(local, 0, 0.12)
+          const outAt = i === count - 1 ? 1 : 1 - segment(local, 0.88, 1)
           const shown = Math.min(inAt, outAt)
           return (
             <div
               key={line.title}
               className="absolute inset-x-6 max-w-[22ch]"
               // The blur only while a line comes or goes: a filter left on costs a repaint every frame.
-              style={{ opacity: shown, transform: `translateY(${(1 - inAt) * 40 - (1 - outAt) * 40}px)`, filter: shown > 0.98 || shown < 0.02 ? 'none' : `blur(${(1 - shown) * 8}px)` }}
+              style={{ opacity: shown, transform: `translateY(${(1 - inAt) * 40 - (1 - outAt) * 40}px)`, filter: shown > 0.98 || shown < 0.02 ? 'none' : `blur(${(1 - shown) * 4}px)` }}
               aria-hidden={shown < 0.5}
             >
               <h2 className="font-display text-[2.5rem] font-semibold leading-[1.05] tracking-[-.035em] text-white sm:text-display-xl">{line.title}</h2>
@@ -161,6 +166,9 @@ export function ImmersiveFrame({ photos, frames, lines, progress }: { photos: st
         </div>
       </div>
 
+      <div className="absolute inset-x-0 bottom-16 flex justify-center">
+        <ScrollHint visible={progress < 0.04} />
+      </div>
       <div className="absolute inset-x-0 bottom-6 flex justify-center gap-1.5" aria-hidden="true">
         {lines.map((line, i) => (
           <span key={line.title} className={`h-1 rounded-full transition-all duration-300 ${Math.floor(progress * count - 1e-9) === i || (progress === 1 && i === count - 1) ? 'w-8 bg-white' : 'w-3 bg-white/40'}`} />
