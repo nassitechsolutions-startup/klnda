@@ -77,7 +77,7 @@ export function SearchMap({
           className="absolute inset-0 transition-transform duration-200 ease-out"
           style={{ transform: `scale(${scale})`, transformOrigin: '50% 50%' }}
         >
-          {businesses.map((business) => {
+          {businesses.map((business, index) => {
             if (business.lat === null || business.lng === null) return null
             const { xPercent, yPercent } = projectToMap(business.lat, business.lng, bounds)
             const active = hoveredId === business.id
@@ -89,10 +89,12 @@ export function SearchMap({
                 className="absolute cursor-pointer"
                 style={{ left: `${xPercent}%`, top: `${yPercent}%`, zIndex: active ? 9 : 4 }}
               >
+                {/* The pins drop in one after another; "backwards" keeps each hidden until its turn. */}
                 {active && (
                   <span className="animate-map-ping absolute top-1/2 left-1/2 size-8.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500/45" />
                 )}
                 <span
+                  style={{ animationDelay: `${Math.min(index, 12) * 45}ms`, animationFillMode: 'backwards' }}
                   className={cn(
                     'animate-pin-pop relative flex items-center gap-1.5 rounded-pill border whitespace-nowrap shadow-sm',
                     active

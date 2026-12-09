@@ -332,6 +332,6 @@
 }
 .confirm-burst { animation: confirm-burst .95s cubic-bezier(.2, .8, .2, 1) .2s both; }
 @media (prefers-reduced-motion: reduce) {
-  .profile-pop, .rise-in, .step-in, .slot-pop { animation: none; }
+  .profile-pop, .rise-in, .step-in, .slot-pop, .animate-pin-pop { animation: none; }
   .confirm-ring, .confirm-burst { display: none; }
 }
