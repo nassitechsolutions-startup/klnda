@@ -56,16 +56,22 @@ interface PaymentRow {
   failure_message: string | null
 }
 
-// spec §10.2: "l'essai démarre à la validation du dossier KYC" — the real KYC-validation
-// endpoint (adminBusinesses.ts) is the authoritative caller of ensureTrialSubscription. This is
-// a fallback for a business that reaches this screen without one yet (a row that predates that
-// endpoint, or any other edge case) — ensureTrialSubscription itself is idempotent, so calling
-// it here even when a row already exists is always safe.
-async function loadOrInitSubscription(db: Queryable, businessId: string): Promise<SubscriptionRow> {
+// spec §10.2: "l'essai démarre à la validation du dossier KYC" — the KYC-validation endpoint
+// (adminBusinesses.ts) is the authoritative caller of ensureTrialSubscription. This is a fallback
+// for a validated business that reaches this screen without one (a row that predates that
+// endpoint, or any other edge case); ensureTrialSubscription is idempotent.
+//
+// Only for a validated business. It used to run for any business, so one whose file was still
+// under review started its trial by opening this screen, and the validation, finding a row
+// already there, changed nothing: the days of the review came off the trial. Before validation
+// there is no subscription (null), nothing runs and nothing can be paid.
+async function loadOrInitSubscription(db: Queryable, business: { id: string; kyc_status: string }): Promise<SubscriptionRow | null> {
+  const businessId = business.id
   const existing = await db.query<SubscriptionRow>('SELECT * FROM subscriptions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 1', [
     businessId,
   ])
   if (existing.rows[0]) return existing.rows[0]
+  if (business.kyc_status !== 'VALIDE') return null
 
   await ensureTrialSubscription(db, businessId)
   const inserted = await db.query<SubscriptionRow>('SELECT * FROM subscriptions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 1', [
@@ -147,7 +153,22 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.get('/subscription', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id)
+    const subscription = await loadOrInitSubscription(db, business)
+    if (!subscription) {
+      // §10.2: the file is not validated yet. No trial runs and nothing can be paid; the screen says
+      // when the trial will start, and how long it will last.
+      reply.send({
+        awaitingValidation: true,
+        // Under review, rejected (to correct and resubmit) or suspended: the screen words each.
+        kycStatus: business.kyc_status,
+        plan: 'trial',
+        hasAccess: false,
+        trialLengthDays: trialDaysFromUnit(prices.trialLength, prices.trialUnit),
+        prices: { monthlyXaf: prices.monthlyXaf, yearlyXaf: prices.yearlyXaf, yearlyDiscountPct: prices.yearlyDiscountPct },
+        paymentsMode,
+      })
+      return
+    }
     // paymentsMode travels with the subscription itself, so the test-mode banner does not depend on
     // the public settings having loaded.
     reply.send({ ...serializeSubscription(subscription, prices), paymentsMode })
@@ -170,6 +191,9 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.post('/subscription/activate', async (request: FastifyRequest, reply: FastifyReply) => {
     const { user, business } = await requirePro(db, request)
     if (business.kyc_status === 'SUSPENDU') throw Errors.readOnly()
+    // §10.2: no payment before validation, whatever rows exist (one the old fallback created during
+    // the review, or one kept by a business rejected after being validated).
+    if (business.kyc_status !== 'VALIDE') throw Errors.kycNotValidated()
     const body = activateSubscriptionBodySchema.parse(request.body)
     if (body.plan !== 'monthly' && body.plan !== 'yearly') throw Errors.validation('plan', 'INVALID')
 
@@ -178,7 +202,9 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     if (!paymentGateway) throw Errors.paymentsNotConfigured()
 
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id)
+    const subscription = await loadOrInitSubscription(db, business)
+    // §10.2: no payment before validation. A rejected file would leave money to refund by hand.
+    if (!subscription) throw Errors.kycNotValidated()
     const amountXaf = body.plan === 'yearly' ? prices.yearlyXaf : prices.monthlyXaf
 
     // One collection at a time. A second push for the same period would ask the subscriber to
@@ -266,7 +292,11 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       throw Errors.paymentInitFailed()
     }
 
-    const updated = await loadOrInitSubscription(db, business.id)
+    // A plain read: the row was there before the collection, and nothing after a Mobile Money
+    // request has gone out may answer as if the payment had been refused.
+    const reread = await db.query<SubscriptionRow>('SELECT * FROM subscriptions WHERE id = $1', [subscription.id])
+    const updated = reread.rows[0]
+    if (!updated) throw new Error('subscription vanished during an activation')
     // 202, not 200: the request was accepted and is awaiting the subscriber's approval. The
     // pending payment is returned so the screen can say which number to approve it on.
     reply.code(202).send({
@@ -282,7 +312,8 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.post('/subscription/cancel', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id)
+    const subscription = await loadOrInitSubscription(db, business)
+    if (!subscription) throw Errors.kycNotValidated()
     if (subscription.status !== 'ACTIF') throw Errors.invalidTransition()
 
     const updated = await db.query<SubscriptionRow>(
@@ -301,7 +332,8 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.post('/subscription/reactivate', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
-    const subscription = await loadOrInitSubscription(db, business.id)
+    const subscription = await loadOrInitSubscription(db, business)
+    if (!subscription) throw Errors.kycNotValidated()
     if (subscription.status !== 'RESILIE') throw Errors.invalidTransition()
 
     const updated = await db.query<SubscriptionRow>(

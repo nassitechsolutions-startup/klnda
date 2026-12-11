@@ -1,4 +1,4 @@
-import type { ProProfile, ProService, ProSubscription, ProVerification } from '@/features/pro/lib/proApi'
+import type { ProProfile, ProService, ProSubscriptionView, ProVerification } from '@/features/pro/lib/proApi'
 import type { GuideStatuses } from './guidesApi'
 
 /**
@@ -22,7 +22,7 @@ export interface ChecklistInput {
   verification: Pick<ProVerification, 'status'>
   profile: Pick<ProProfile, 'logoUrl' | 'bannerUrl'>
   services: Pick<ProService, 'id'>[]
-  subscription: Pick<ProSubscription, 'plan' | 'hasAccess'>
+  subscription: Pick<ProSubscriptionView, 'plan' | 'hasAccess'>
   guides: GuideStatuses
 }
 

@@ -151,8 +151,29 @@ export interface ProSubscription {
   hasAccess: boolean
 }
 
+/**
+ * A business whose file is not validated yet (§10.2): no trial runs and nothing can be paid, so
+ * there is no subscription to show, only when the trial will start and how long it will last.
+ */
+export interface AwaitingValidation {
+  awaitingValidation: true
+  /** ATTENTE (under review), REJETE (to correct and resubmit), SUSPENDU or BANNI. */
+  kycStatus: string
+  plan: 'trial'
+  hasAccess: false
+  trialLengthDays: number
+  prices: { monthlyXaf: number; yearlyXaf: number; yearlyDiscountPct: number }
+  paymentsMode?: 'live' | 'test'
+}
+
+export type ProSubscriptionView = ProSubscription | AwaitingValidation
+
+export function isAwaitingValidation(view: ProSubscriptionView): view is AwaitingValidation {
+  return 'awaitingValidation' in view && view.awaitingValidation === true
+}
+
 export function getSubscription() {
-  return apiFetch<ProSubscription>('/api/pro/subscription')
+  return apiFetch<ProSubscriptionView>('/api/pro/subscription')
 }
 
 /**

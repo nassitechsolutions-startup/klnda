@@ -41,14 +41,21 @@ export function ProSubscriptionPage() {
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [cancelSubmitting, setCancelSubmitting] = useState(false)
   const [toast, setToast] = useState<{ icon: IconName; title: string; body: string } | null>(null)
+  /** The file is not validated yet: no subscription exists, the trial starts at validation (§10.2). */
+  const [awaiting, setAwaiting] = useState<proApi.AwaitingValidation | null>(null)
 
   function load() {
     setLoading(true)
     setLoadError(false)
     Promise.all([proApi.getSubscription(), proApi.getPayments()])
       .then(([sub, pay]) => {
-        setSubscription(sub)
         setPayments(pay.payments)
+        if (proApi.isAwaitingValidation(sub)) {
+          setAwaiting(sub)
+          return
+        }
+        setAwaiting(null)
+        setSubscription(sub)
         if (sub.plan === 'monthly' || sub.plan === 'yearly') setSelectedPlan(sub.plan)
       })
       .catch(() => setLoadError(true))
@@ -106,7 +113,7 @@ export function ProSubscriptionPage() {
       await new Promise((resolve) => window.setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS))
 
       let payments: proApi.ProPayment[]
-      let subscriptionNow: proApi.ProSubscription
+      let subscriptionNow: proApi.ProSubscriptionView
       try {
         ;[subscriptionNow, payments] = await Promise.all([
           proApi.getSubscription(),
@@ -117,6 +124,11 @@ export function ProSubscriptionPage() {
         continue
       }
 
+      // The file left VALIDE during the payment (rejected, suspended): stop and show the screen as it is.
+      if (proApi.isAwaitingValidation(subscriptionNow)) {
+        load()
+        return
+      }
       setSubscription(subscriptionNow)
       setPayments(payments)
 
@@ -212,6 +224,28 @@ export function ProSubscriptionPage() {
 
   const gate = spaceGate('pro', session, location.pathname)
   if (gate !== null || !session.user) return gate
+
+  if (!loading && awaiting) {
+    const wording = awaiting.kycStatus === 'REJETE' ? 'rejected' : awaiting.kycStatus === 'ATTENTE' ? 'pending' : 'suspended'
+    return (
+      <ProLayout>
+        <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
+        <section className="mt-6 max-w-150 rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-pill bg-surface-brand-soft px-3 py-1 text-caption font-semibold text-rose-500">
+            <Icon name="clock" size={14} aria-hidden="true" />
+            {t(`pro.subscription.awaiting.${wording}.badge`)}
+          </span>
+          <h2 className="mt-4 font-display text-h3 font-semibold text-ink-strong">
+            {t(`pro.subscription.awaiting.${wording}.title`, { count: awaiting.trialLengthDays })}
+          </h2>
+          <p className="mt-2 text-body text-ink-muted">{t(`pro.subscription.awaiting.${wording}.body`)}</p>
+          <p className="mt-4 text-body-sm text-ink-muted">
+            {t('pro.subscription.awaiting.prices', { monthly: formatFcfa(awaiting.prices.monthlyXaf), yearly: formatFcfa(awaiting.prices.yearlyXaf) })}
+          </p>
+        </section>
+      </ProLayout>
+    )
+  }
 
   if (loading || !subscription) {
     return (

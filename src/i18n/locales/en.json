@@ -1452,6 +1452,12 @@
     },
     "subscription": {
       "title": "My subscription",
+      "awaiting": {
+        "pending": { "badge": "File under review", "title_one": "Your {{count}}-day free trial will start once your file is validated.", "title_other": "Your {{count}}-day free trial will start once your file is validated.", "body": "No payment is asked until then. You will choose your plan once the business is validated." },
+        "rejected": { "badge": "File to correct", "title_one": "Your {{count}}-day free trial will start once your file is validated.", "title_other": "Your {{count}}-day free trial will start once your file is validated.", "body": "Your file was rejected: correct it from Profile › Verification status, then resubmit it. No payment is asked until then." },
+        "suspended": { "badge": "Account suspended", "title_one": "Your subscription is not available while the account is suspended.", "title_other": "Your subscription is not available while the account is suspended.", "body": "No payment is asked while the account is suspended. Contact support if needed." },
+        "prices": "For information: {{monthly}} a month or {{yearly}} a year."
+      },
       "testMode": { "title": "Test mode.", "body": "Payments go through KPay's test environment: no real money is taken. Use the test numbers KPay provides." },
       "statusLabels": {
         "ESSAI": "Free trial",

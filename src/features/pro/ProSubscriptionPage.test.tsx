@@ -120,6 +120,48 @@ function renderPage(handlers: Record<string, RouteHandler>) {
 }
 
 describe('ProSubscriptionPage', () => {
+  // §10.2: before the file is validated no trial runs and nothing can be paid; the screen says when
+  // the trial will start rather than offering plans that the API would refuse.
+  it('tells a business under review that its trial starts at validation, with nothing to pay', async () => {
+    renderPage({
+      '/api/pro/subscription': () =>
+        jsonResponse(200, {
+          awaitingValidation: true,
+          kycStatus: 'ATTENTE',
+          plan: 'trial',
+          hasAccess: false,
+          trialLengthDays: 14,
+          prices: { monthlyXaf: 12000, yearlyXaf: 120000, yearlyDiscountPct: 17 },
+          paymentsMode: 'live',
+        }),
+    })
+
+    expect(await screen.findByText('Votre essai gratuit de 14 jours démarrera à la validation de votre dossier.')).toBeInTheDocument()
+    expect(screen.getByText('Dossier en vérification')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Payer par Mobile Money/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Essai gratuit en cours')).not.toBeInTheDocument()
+  })
+
+  // A rejected file is not under review: it waits for the owner to correct and resubmit it.
+  it('tells a rejected business to correct its file, not that it is under review', async () => {
+    renderPage({
+      '/api/pro/subscription': () =>
+        jsonResponse(200, {
+          awaitingValidation: true,
+          kycStatus: 'REJETE',
+          plan: 'trial',
+          hasAccess: false,
+          trialLengthDays: 14,
+          prices: { monthlyXaf: 12000, yearlyXaf: 120000, yearlyDiscountPct: 17 },
+          paymentsMode: 'live',
+        }),
+    })
+
+    expect(await screen.findByText('Dossier à corriger')).toBeInTheDocument()
+    expect(screen.getByText(/corrigez-le depuis Profil/)).toBeInTheDocument()
+    expect(screen.queryByText('Dossier en vérification')).not.toBeInTheDocument()
+  })
+
   // PAYMENTS_MODE=test: nobody should take a sandbox subscription for a paid one.
   it('says payments are test payments while KPay runs in test mode', async () => {
     renderPage({ '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, paymentsMode: 'test' }) })
