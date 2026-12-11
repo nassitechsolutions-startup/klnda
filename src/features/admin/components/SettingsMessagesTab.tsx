@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { formatApptWhen } from '@/lib/formatting'
 import type { ContactMessage, ContactMessageStatus } from '../lib/adminSettingsApi'
 
 export type MessageFilter = ContactMessageStatus | 'all'
@@ -66,7 +67,7 @@ export function SettingsMessagesTab({
   onMarkRead,
   onMarkHandled,
 }: SettingsMessagesTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   if (openMessage) {
     return (
@@ -85,7 +86,7 @@ export function SettingsMessagesTab({
               <div className="min-w-0">
                 <div className="truncate text-body font-semibold text-ink-strong">{openMessage.name}</div>
                 <div className="truncate text-body-sm text-ink-muted">
-                  {openMessage.email} · {openMessage.receivedAt}
+                  {openMessage.email} · {formatApptWhen(openMessage.receivedAt, i18n.language)}
                 </div>
               </div>
             </div>
@@ -185,7 +186,7 @@ export function SettingsMessagesTab({
                   <span className={cn('rounded-pill border px-2.5 py-1 text-caption font-semibold', STATUS_CLASSES[message.status])}>
                     {t(`admin.settings.messages.statuses.${message.status}`)}
                   </span>
-                  <span className="text-caption text-ink-muted">{message.receivedAt}</span>
+                  <span className="text-caption text-ink-muted">{formatApptWhen(message.receivedAt, i18n.language)}</span>
                   <Icon name="chevron-right" size={16} className="text-ink-subtle" aria-hidden="true" />
                 </span>
               </button>

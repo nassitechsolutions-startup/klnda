@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
+import { formatDate } from '@/lib/formatting'
 import { cn } from '@/lib/utils'
 import type { ProVerification } from '../lib/proApi'
 import { verificationStateView } from '../lib/verificationStatus'
@@ -20,7 +21,7 @@ interface VerificationPanelProps {
  * a state switcher. See lib/verificationStatus.ts for why that difference matters.
  */
 export function VerificationPanel({ verification, onResubmit }: VerificationPanelProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [resubmitting, setResubmitting] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState(false)
 
@@ -50,7 +51,8 @@ export function VerificationPanel({ verification, onResubmit }: VerificationPane
             <span className={cn('rounded-pill px-2.5 py-1 text-caption font-semibold', view.badgeClassName)}>
               {t(`pro.profile.verification.states.${statusKey}.label`)}
             </span>
-            {verification.statusDate && <span className="text-caption text-ink-muted">{verification.statusDate}</span>}
+            {/* The API sends an ISO instant; shown as a date in the platform's time zone. */}
+            {verification.statusDate && <span className="text-caption text-ink-muted">{formatDate(verification.statusDate, i18n.language)}</span>}
           </div>
 
           <p className="mt-2.5 max-w-[64ch] text-body-sm text-ink-muted">

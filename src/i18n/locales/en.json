@@ -912,7 +912,8 @@
       },
       "team": {
         "title": "Administrators",
-        "count": "{{count}} admins",
+        "count_one": "{{count}} admin",
+        "count_other": "{{count}} admins",
         "add": "Add an admin",
         "submit": "Create the admin account",
         "creating": "Creating…",
@@ -1099,6 +1100,7 @@
       "ban": "Ban",
       "reactivate": "Lift suspension",
       "changeSuspension": "Change suspension",
+      "activeClient": "Active",
       "doneLabel": "account removed",
       "empty": { "title": "No account found", "body": "Check the spelling or search by phone number." },
       "logTitle": "Moderation log",
@@ -1163,7 +1165,8 @@
         "pendingKycSub": "files to review",
         "appointments": "Bookings in period",
         "mobileMoney": "Mobile Money collected",
-        "mobileMoneySub": "overdue open"
+        "mobileMoneySub_one": "unpaid subscription",
+        "mobileMoneySub_other": "unpaid subscriptions"
       },
       "chartTitle": "Bookings over time",
       "legendRdv": "Bookings",

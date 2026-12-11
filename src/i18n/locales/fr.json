@@ -918,7 +918,8 @@
       },
       "team": {
         "title": "Administrateurs",
-        "count": "{{count}} admins",
+        "count_one": "{{count}} admin",
+        "count_other": "{{count}} admins",
         "add": "Ajouter un admin",
         "submit": "Créer le compte admin",
         "creating": "Création…",
@@ -1105,6 +1106,7 @@
       "ban": "Bannir",
       "reactivate": "Lever la suspension",
       "changeSuspension": "Modifier la suspension",
+      "activeClient": "Actif",
       "doneLabel": "compte supprimé",
       "empty": { "title": "Aucun compte trouvé", "body": "Vérifiez l'orthographe ou cherchez par numéro de téléphone." },
       "logTitle": "Journal des actions",
@@ -1169,7 +1171,8 @@
         "pendingKycSub": "dossiers à traiter",
         "appointments": "RDV sur la période",
         "mobileMoney": "Encaissé Mobile Money",
-        "mobileMoneySub": "impayés en cours"
+        "mobileMoneySub_one": "impayé en cours",
+        "mobileMoneySub_other": "impayés en cours"
       },
       "chartTitle": "Évolution des RDV",
       "legendRdv": "RDV",

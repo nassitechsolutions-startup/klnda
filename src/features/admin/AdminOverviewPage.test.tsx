@@ -77,6 +77,13 @@ describe('AdminOverviewPage', () => {
     expect(screen.getByText('84 000 FCFA')).toBeInTheDocument()
     expect(screen.getByText('Le plus ancien attend depuis 5 jours.')).toBeInTheDocument()
     expect(screen.getByText('Le plus ancien est en retard depuis 3 jours.')).toBeInTheDocument()
+    expect(screen.getByText('2 impayés en cours')).toBeInTheDocument()
+  })
+
+  it('counts a single unpaid subscription in the singular', async () => {
+    renderPage({ '/api/admin/overview': () => jsonResponse(200, { ...OVERVIEW_DAY, kpis: { ...OVERVIEW_DAY.kpis, impayeCount: 1 } }) })
+
+    expect(await screen.findByText('1 impayé en cours')).toBeInTheDocument()
   })
 
   it('switches the period and refetches the chart', async () => {
