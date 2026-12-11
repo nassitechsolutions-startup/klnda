@@ -246,12 +246,17 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
     const business = result.rows[0]
     if (!business) throw Errors.notFound()
 
-    await db.query(
+    // Only a file under review can be rejected (decision of 2026-12-11). A validated business keeps
+    // its subscription and its clients; taking it off the platform is a suspension, which says how
+    // long and can be lifted. Rejecting one used to leave a REJETE business whose paid subscription
+    // still ran. The status is checked in the UPDATE itself, so two clicks cannot both pass.
+    const rejected = await db.query(
       `UPDATE businesses SET kyc_status = 'REJETE', kyc_reviewed_at = now(), kyc_reviewed_by = $1, kyc_reason = $2,
               suspended_until = NULL, updated_at = now()
-       WHERE id = $3`,
+       WHERE id = $3 AND kyc_status = 'ATTENTE'`,
       [admin.id, body.reason.trim(), business.id],
     )
+    if (rejected.rowCount !== 1) throw Errors.invalidTransition()
     await logModerationAction(db, admin.id, 'reject', business.id, business.legal_name, body.reason.trim())
 
     // §15/§9.4: the reason is mandatory precisely so the owner knows what to fix before

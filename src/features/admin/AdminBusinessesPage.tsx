@@ -352,7 +352,8 @@ export function AdminBusinessesPage() {
                   <Button
                     variant="outline"
                     onClick={() => setModalKind('reject')}
-                    disabled={submitting}
+                    // Only a file under review is rejected; a validated business is suspended instead.
+                    disabled={submitting || detail.kycStatus !== 'ATTENTE'}
                     className="flex-1 border-status-danger-fg text-status-danger-fg hover:bg-status-danger-bg"
                   >
                     <Icon name="x" size={16} />
