@@ -527,9 +527,9 @@
       "overline": "klnda · Cameroon",
       "title": "Beauty appointments, booked without a single call.",
       "stats": [
-        { "value": "680+", "label": "businesses" },
-        { "value": "−31%", "label": "no-shows" },
-        { "value": "2 min", "label": "to book" }
+        { "value": "2 min", "label": "to book" },
+        { "value": "24/7", "label": "online booking" },
+        { "value": "0 F", "label": "booking fee for clients" }
       ]
     }
   },

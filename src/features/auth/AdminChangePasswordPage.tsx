@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
+import { useSession } from '@/hooks/useSession'
 import { ApiRequestError } from '@/lib/api'
 import { PasswordRulesChecklist } from './components/PasswordRulesChecklist'
 import * as authApi from './lib/authApi'
@@ -26,6 +27,7 @@ type FieldName = 'current' | 'password' | 'passwordConfirm'
 export function AdminChangePasswordPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const session = useSession()
 
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
@@ -83,6 +85,11 @@ export function AdminChangePasswordPage() {
     setSaving(true)
     try {
       await authApi.changePassword({ currentPassword: current, newPassword: password, newPasswordConfirm: passwordConfirm })
+      // The API ended every session and opened a fresh one for this tab. Read it now: the app still
+      // held the account as it was before (forced change pending, or none at all once the old session
+      // ended), and the back-office's gate sent the admin to the change page or the login page
+      // instead of in.
+      await session.refresh()
       setDone(true)
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === 'UNAUTHENTICATED') {
