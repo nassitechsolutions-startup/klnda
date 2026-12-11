@@ -154,6 +154,42 @@ describe('POST /api/admin/businesses/:id/reject', () => {
   })
 })
 
+// Decision of 2026-12-11: only a file under review can be rejected. A validated business that pays
+// is suspended instead; rejecting it used to leave a REJETE business whose subscription still ran.
+describe('rejecting anything but a file under review', () => {
+  it.each(['VALIDE', 'SUSPENDU', 'REJETE'] as const)('is refused for a %s business, which keeps its status', async (status) => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const { businessId } = await createTestBusiness({ kycStatus: status })
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/admin/businesses/${businessId}/reject`,
+      headers: { cookie },
+      payload: { reason: 'Motif' },
+    })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'INVALID_TRANSITION' } })
+    const row = await testDb().query<{ kyc_status: string }>('SELECT kyc_status FROM businesses WHERE id = $1', [businessId])
+    expect(row.rows[0]?.kyc_status).toBe(status)
+    const logged = await testDb().query("SELECT 1 FROM moderation_log WHERE action = 'reject' AND target_id = $1", [businessId])
+    expect(logged.rowCount).toBe(0)
+  })
+
+  it('lets only one of two simultaneous rejections through', async () => {
+    const { app } = buildTestApp()
+    const { cookie } = await createAdminSession(app)
+    const { businessId } = await createTestBusiness({ kycStatus: 'ATTENTE' })
+    const reject = () =>
+      app.inject({ method: 'POST', url: `/api/admin/businesses/${businessId}/reject`, headers: { cookie }, payload: { reason: 'Motif' } })
+
+    const results = await Promise.all([reject(), reject()])
+
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409])
+  })
+})
+
 describe('POST /api/admin/businesses/:id/suspend', () => {
   it('sets suspended_until 30 days out for a "30" duration', async () => {
     const { app } = buildTestApp()

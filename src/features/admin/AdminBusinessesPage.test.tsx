@@ -264,6 +264,14 @@ describe('AdminBusinessesPage', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Valider' })).toBeDisabled())
   })
 
+  // Decision of 2026-12-11: only a file under review is rejected; the API refuses the rest.
+  it.each(['VALIDE', 'SUSPENDU', 'REJETE'] as const)('offers no rejection for a %s business', async (status) => {
+    renderPage('/admin/entreprises/b1', { '/api/admin/businesses/b1': () => jsonResponse(200, detailFor(status)) })
+
+    expect(await screen.findByRole('button', { name: 'Rejeter' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Suspendre' })).toBeEnabled()
+  })
+
   it('requires a reason before rejecting, then submits it (spec §9.4)', async () => {
     const user = userEvent.setup()
     const rejectSpy = vi.fn((info: RequestInfo_) => jsonResponse(200, { id: 'b1', kycStatus: 'REJETE', ...(info.body as object) }))
