@@ -68,7 +68,7 @@ const BOOKING_LINK = {
 const VERIFICATION: ProVerification = {
   status: 'VALIDE',
   reason: null,
-  statusDate: '12 juin 2026',
+  statusDate: '2026-06-12T09:00:00.000Z',
   documents: [
     { kind: 'RCCM', filename: 'rccm-salon-eclat.pdf', url: 'https://storage.test/rccm?sig=abc' },
     { kind: 'NIU', filename: 'niu-salon-eclat.pdf', url: 'https://storage.test/niu?sig=def' },
@@ -431,7 +431,9 @@ describe('ProProfilePage', () => {
       renderPage()
 
       expect(await screen.findByText('Validé')).toBeInTheDocument()
+      // The API's ISO instant, shown as a date in the platform's time zone.
       expect(screen.getByText('12 juin 2026')).toBeInTheDocument()
+      expect(screen.queryByText(/2026-06-12T/)).not.toBeInTheDocument()
       expect(screen.getByText(/Votre entreprise est vérifiée/)).toBeInTheDocument()
       expect(screen.queryByText('Motif du rejet')).not.toBeInTheDocument()
     })
