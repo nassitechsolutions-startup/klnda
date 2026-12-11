@@ -45,7 +45,7 @@ const SETTINGS: AdminSettings = {
 }
 
 const ADMINS: AdminAccount[] = [
-  { id: 'a1', fullName: 'Celestine Abena', email: 'celestine@klnda.cm', role: 'superadmin', lastLoginAt: '12 juil. 2026', invitePending: false },
+  { id: 'a1', fullName: 'Celestine Abena', email: 'celestine@klnda.cm', role: 'superadmin', lastLoginAt: '2026-07-12T09:30:00.000Z', invitePending: false },
   { id: 'a2', fullName: 'Marthe Eyenga', email: 'marthe@klnda.cm', role: 'admin', lastLoginAt: null, invitePending: false },
 ]
 
@@ -430,6 +430,18 @@ describe('AdminSettingsPage', () => {
       expect(screen.getByText('Superadmin')).toBeInTheDocument()
       expect(screen.getByText('Marthe Eyenga')).toBeInTheDocument()
       expect(screen.getByText('2 admins')).toBeInTheDocument()
+      // The API's ISO instant, shown readable in the platform's time zone (Douala, UTC+1).
+      expect(screen.getByText(/Dernière connexion : dim\. 12 juil\. · 10:30/)).toBeInTheDocument()
+      expect(screen.queryByText(/2026-07-12T/)).not.toBeInTheDocument()
+    })
+
+    it('counts a single admin in the singular', async () => {
+      vi.stubGlobal('fetch', mockApi(defaultHandlers({ '/api/admin/admins': () => jsonResponse(200, { admins: [ADMINS[0]!] }) })))
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByText('1 admin')).toBeInTheDocument()
     })
 
     // §6.5: a new admin shows as "jamais connecté" until their first sign-in.

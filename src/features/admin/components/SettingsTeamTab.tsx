@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ApiRequestError } from '@/lib/api'
 import { validateEmail } from '@/lib/email'
+import { formatApptWhen } from '@/lib/formatting'
 import { cn } from '@/lib/utils'
 import type { AdminAccount } from '../lib/adminSettingsApi'
 
@@ -52,7 +53,7 @@ function initials(fullName: string): string {
  * never leaves this component except in the create request, and it is cleared on every outcome.
  */
 export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite, canManage }: SettingsTeamTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -141,7 +142,8 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite, canMan
                 {t(`admin.settings.team.roles.${admin.role}`)}
               </span>
               <span className="shrink-0 text-caption text-ink-muted">
-                {t('admin.settings.team.lastLogin')} {admin.lastLoginAt ?? t('admin.settings.team.neverLoggedIn')}
+                {/* The API sends an ISO instant; shown in the platform's time zone, like every date here. */}
+                {t('admin.settings.team.lastLogin')} {admin.lastLoginAt ? formatApptWhen(admin.lastLoginAt, i18n.language) : t('admin.settings.team.neverLoggedIn')}
                 {admin.invitePending && ` · ${t('admin.settings.team.invitePending')}`}
               </span>
               {canManage && admin.invitePending && (

@@ -912,7 +912,8 @@
       },
       "team": {
         "title": "Administrators",
-        "count": "{{count}} admins",
+        "count_one": "{{count}} admin",
+        "count_other": "{{count}} admins",
         "add": "Add an admin",
         "submit": "Create the admin account",
         "creating": "Creating…",

@@ -918,7 +918,8 @@
       },
       "team": {
         "title": "Administrateurs",
-        "count": "{{count}} admins",
+        "count_one": "{{count}} admin",
+        "count_other": "{{count}} admins",
         "add": "Ajouter un admin",
         "submit": "Créer le compte admin",
         "creating": "Création…",
