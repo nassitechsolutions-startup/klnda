@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import '../../i18n'
+import { SpaceGateProbe } from './testGateProbe'
+import { SessionProvider } from '../../providers/SessionProvider'
 import { ThemeProvider } from '../../providers/ThemeProvider'
 import { AdminChangePasswordPage } from './AdminChangePasswordPage'
 
@@ -23,8 +25,11 @@ function mockApi(handlers: Record<string, RouteHandler>) {
   })
 }
 
+/** The admin as /api/me reports them: on a temporary password until the change goes through. */
+const ADMIN = { id: 'a1', role: 'admin', fullName: 'Marthe Eyenga', email: 'marthe@klnda.cm', phoneVerifiedAt: null, mustChangePassword: true }
+
 beforeEach(() => {
-  vi.stubGlobal('fetch', mockApi({}))
+  vi.stubGlobal('fetch', mockApi({ '/api/me': () => jsonResponse(200, ADMIN) }))
 })
 
 afterEach(() => {
@@ -34,13 +39,16 @@ afterEach(() => {
 function renderPage() {
   return render(
     <ThemeProvider>
-      <MemoryRouter initialEntries={['/admin/changement-mot-de-passe']}>
-        <Routes>
-          <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
-          <Route path="/admin" element={<div>Back-office</div>} />
-          <Route path="/connexion" element={<div>Écran de connexion</div>} />
-        </Routes>
-      </MemoryRouter>
+      <SessionProvider retryDelaysMs={[]}>
+        <MemoryRouter initialEntries={['/admin/changement-mot-de-passe']}>
+          <Routes>
+            <Route path="/admin/changement-mot-de-passe" element={<AdminChangePasswordPage />} />
+            {/* Behind the real back-office gate, as in the app: a stale session is bounced from it. */}
+            <Route path="/admin" element={<SpaceGateProbe />} />
+            <Route path="/connexion" element={<div>Écran de connexion</div>} />
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
     </ThemeProvider>,
   )
 }
@@ -100,18 +108,30 @@ describe('AdminChangePasswordPage', () => {
 
   it('rejects a new password matching the current one, client-side, without calling the API', async () => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn()
+    const fetchMock = mockApi({ '/api/me': () => jsonResponse(200, ADMIN) })
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
 
     await fillForm(user, { current: 'Klnda-7F2K9Q', password: 'Klnda-7F2K9Q', confirm: 'Klnda-7F2K9Q' })
     expect(screen.getByRole('button', { name: 'Enregistrer et accéder au back-office' })).toBeDisabled()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // The session is read on load; the change itself never reaches the API.
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/api/auth/change-password'))).toBe(false)
   })
 
   it('accepts a valid change and reaches the success screen linking to /admin', async () => {
     const user = userEvent.setup()
-    vi.stubGlobal('fetch', mockApi({ '/api/auth/change-password': () => jsonResponse(200, { ok: true }) }))
+    // /api/me answers with the account as it is at each moment: forced change pending, then done.
+    let changed = false
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        '/api/me': () => jsonResponse(200, { ...ADMIN, mustChangePassword: !changed }),
+        '/api/auth/change-password': () => {
+          changed = true
+          return jsonResponse(200, { ok: true })
+        },
+      }),
+    )
     renderPage()
 
     await fillForm(user, { current: 'Klnda-7F2K9Q', password: 'GoodPassw0rd12', confirm: 'GoodPassw0rd12' })

@@ -527,9 +527,9 @@
       "overline": "klnda · Cameroun",
       "title": "Vos RDV beauté, réservés sans un seul appel.",
       "stats": [
-        { "value": "680+", "label": "entreprises" },
-        { "value": "−31%", "label": "no-shows" },
-        { "value": "2 min", "label": "pour réserver" }
+        { "value": "2 min", "label": "pour réserver" },
+        { "value": "24 h/24", "label": "réservation en ligne" },
+        { "value": "0 F", "label": "de frais pour les clients" }
       ]
     }
   },
