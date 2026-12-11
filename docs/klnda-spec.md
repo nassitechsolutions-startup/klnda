@@ -55,7 +55,7 @@ klnda est une **place de marché de prise de rendez-vous** au Cameroun (beauté,
 | `client` | recherche, fiche entreprise, réservation, « Mes rendez-vous », favoris | auto-inscription (email/mot de passe ou Google) |
 | `business_owner` | espace pro : agenda, demandes, services, planning, profil public, abonnement | auto-inscription pro, puis validation KYC par un admin |
 | `admin` | back-office : entreprises/KYC, abonnements, modération, paramètres, messages contact | créé par un `superadmin` avec le code superadmin |
-| `superadmin` | idem `admin` + création/suppression d'admins + détention du code superadmin | amorçage (seed / variable d'environnement) |
+| `superadmin` | idem `admin` + création, renvoi d'invitation et suppression d'admins (rôle vérifié côté serveur, décision du 2026-12-11) + détention du code superadmin | amorçage (seed / variable d'environnement) |
 
 Un `business_owner` **est** un utilisateur ; l'entreprise est une entité distincte rattachée à lui. **V1 : 1 compte = 1 entreprise.** Le schéma autorise `owner → n businesses` pour éviter une migration plus tard, mais **aucune UI multi-entreprise n'est implémentée** : pas de sélecteur d'établissement, pas de création d'un second établissement depuis l'espace pro (§18.4). Un propriétaire qui ouvre un second point de vente ouvre un second compte.
 
@@ -714,7 +714,7 @@ Un numéro déjà vérifié sur un autre compte est refusé (`users_phone_uniq`)
   5. les deux saisies identiques
 - Le mot de passe temporaire devient invalide immédiatement après (`Le mot de passe temporaire est désormais invalide.`).
 - « Retirer » un admin **révoque son accès immédiatement** (sessions comprises). Un `superadmin` **ne peut pas être retiré** depuis l'UI.
-- Le mot de passe temporaire est valable **72 heures**. Tant qu'un admin n'a pas choisi son propre mot de passe (« invitation en attente »), un admin muni du code superadmin peut **renvoyer l'invitation** : nouveau mot de passe temporaire par e-mail, l'ancien et ses sessions cessent de fonctionner, une invitation encore en file est annulée. Au plus une par minute. Un admin déjà activé utilise « Mot de passe oublié ».
+- Le mot de passe temporaire est valable **72 heures**. Tant qu'un admin n'a pas choisi son propre mot de passe (« invitation en attente »), le **superadmin**, muni du code superadmin, peut **renvoyer l'invitation** (un admin ordinaire voit l'équipe mais ne peut ni ajouter, ni réinviter, ni retirer : décision du 2026-12-11) : nouveau mot de passe temporaire par e-mail, l'ancien et ses sessions cessent de fonctionner, une invitation encore en file est annulée. Au plus une par minute. Un admin déjà activé utilise « Mot de passe oublié ».
 - Le code superadmin se verrouille **15 minutes après 5 essais faux** pour l'admin qui le saisit (création comme renvoi) : `Trop d'essais. Réessayez dans 15 minutes.`
 
 ---

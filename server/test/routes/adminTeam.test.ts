@@ -263,14 +263,26 @@ describe('DELETE /api/admin/admins/:id', () => {
   })
 
   // Would lock the session out mid-request and, if they were the last one, lock everyone out of
-  // the back-office.
-  it('refuses to remove oneself', async () => {
+  // the back-office. Since §2 is enforced only a superadmin reaches this route's body, and a
+  // superadmin cannot be removed: the route's own self-check stays as a last line behind those.
+  it('refuses an ordinary admin removing themselves', async () => {
     const { app } = buildTestApp()
     const admin = await createAdminSession(app, 'admin')
 
     const response = await app.inject({ method: 'DELETE', url: `/api/admin/admins/${admin.id}`, headers: { cookie: admin.cookie } })
 
     expect(response.statusCode).toBe(403)
+  })
+
+  it('refuses a superadmin removing themselves, and leaves the account in place', async () => {
+    const { app } = buildTestApp()
+    const superadmin = await createAdminSession(app, 'superadmin')
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/admin/admins/${superadmin.id}`, headers: { cookie: superadmin.cookie } })
+
+    expect(response.statusCode).toBe(403)
+    const stored = await testDb().query<{ deleted_at: Date | null }>('SELECT deleted_at FROM users WHERE id = $1', [superadmin.id])
+    expect(stored.rows[0]?.deleted_at).toBeNull()
   })
 
   it('404s on an unknown account and on a non-admin one', async () => {
@@ -777,13 +789,16 @@ describe('the superadmin code throttle', () => {
     expect(results.filter((r) => r.statusCode === 429)).toHaveLength(5)
   })
 
+  // Both superadmins: since §2 is enforced an ordinary admin is refused before the code is even
+  // read, so it would never reach the count this checks.
   it('counts each admin separately', async () => {
     const { app } = buildTestApp()
-    const guesser = await createAdminSession(app, 'admin')
+    const guesser = await createAdminSession(app, 'superadmin')
     const other = await createAdminSession(app, 'superadmin')
     await setSuperadminCode(SUPERADMIN_CODE)
 
-    for (let i = 0; i < 5; i++) await attempt(app, guesser.cookie, 'MAUVAIS-CODE')
+    for (let i = 0; i < 5; i++) expect((await attempt(app, guesser.cookie, 'MAUVAIS-CODE')).statusCode).toBe(400)
+    expect((await attempt(app, guesser.cookie, SUPERADMIN_CODE)).statusCode).toBe(429)
 
     expect((await attempt(app, other.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
   })
@@ -797,5 +812,83 @@ describe('the superadmin code throttle', () => {
     expect((await attempt(app, admin.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
     for (let i = 0; i < 4; i++) await attempt(app, admin.cookie, 'MAUVAIS-CODE')
     expect((await attempt(app, admin.cookie, SUPERADMIN_CODE)).statusCode).toBe(201)
+  })
+})
+
+// §2: managing the admin team is the superadmin's. Before this, creating needed only the code,
+// re-inviting likewise, and removing nothing at all: any admin could cut off a colleague's access.
+describe('the admin team is managed by the superadmin only (spec §2)', () => {
+  type App = ReturnType<typeof buildTestApp>['app']
+
+  /** A superadmin, an ordinary admin who knows the right code, and a third admin to act on. */
+  async function setup(app: App) {
+    const superadmin = await createAdminSession(app, 'superadmin')
+    const admin = await createAdminSession(app, 'admin')
+    await setSuperadminCode(SUPERADMIN_CODE)
+    const created = await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: superadmin.cookie }, payload: newAdminPayload() })
+    const targetId = created.json().admin.id as string
+    await testDb().query('INSERT INTO sessions (user_id, refresh_hash) VALUES ($1, $2)', [targetId, `hash-${targetId}`])
+    return { superadmin, admin, targetId }
+  }
+
+  it('refuses an ordinary admin creating an admin, even with the right code, and creates nothing', async () => {
+    const { app } = buildTestApp()
+    const { admin } = await setup(app)
+    const payload = newAdminPayload()
+
+    const response = await app.inject({ method: 'POST', url: '/api/admin/admins', headers: { cookie: admin.cookie }, payload })
+
+    expect(response.statusCode).toBe(403)
+    const stored = await testDb().query('SELECT 1 FROM users WHERE email = $1', [payload.email])
+    expect(stored.rowCount).toBe(0)
+  })
+
+  it('refuses an ordinary admin removing another admin, and leaves that admin and their sessions intact', async () => {
+    const { app } = buildTestApp()
+    const { admin, targetId } = await setup(app)
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/admin/admins/${targetId}`, headers: { cookie: admin.cookie } })
+
+    expect(response.statusCode).toBe(403)
+    const stored = await testDb().query<{ deleted_at: Date | null }>('SELECT deleted_at FROM users WHERE id = $1', [targetId])
+    expect(stored.rows[0]?.deleted_at).toBeNull()
+    const sessions = await testDb().query('SELECT 1 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [targetId])
+    expect(sessions.rowCount).toBe(1)
+  })
+
+  it('refuses an ordinary admin re-sending an invitation, even with the right code', async () => {
+    const { app } = buildTestApp()
+    const { admin, targetId } = await setup(app)
+    await testDb().query(`UPDATE users SET temp_password_expires_at = temp_password_expires_at - interval '1 hour' WHERE id = $1`, [targetId])
+    const before = await testDb().query<{ temp_password_hash: string }>('SELECT temp_password_hash FROM users WHERE id = $1', [targetId])
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/admin/admins/${targetId}/reinvite`,
+      headers: { cookie: admin.cookie },
+      payload: { superadminCode: SUPERADMIN_CODE },
+    })
+
+    expect(response.statusCode).toBe(403)
+    const after = await testDb().query<{ temp_password_hash: string }>('SELECT temp_password_hash FROM users WHERE id = $1', [targetId])
+    expect(after.rows[0]?.temp_password_hash).toBe(before.rows[0]?.temp_password_hash)
+  })
+
+  it('still lets an ordinary admin see the team', async () => {
+    const { app } = buildTestApp()
+    const { admin } = await setup(app)
+
+    const response = await app.inject({ method: 'GET', url: '/api/admin/admins', headers: { cookie: admin.cookie } })
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  it('lets the superadmin remove an admin', async () => {
+    const { app } = buildTestApp()
+    const { superadmin, targetId } = await setup(app)
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/admin/admins/${targetId}`, headers: { cookie: superadmin.cookie } })
+
+    expect(response.statusCode).toBe(204)
   })
 })

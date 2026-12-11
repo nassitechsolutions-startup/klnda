@@ -27,6 +27,11 @@ interface SettingsTeamTabProps {
   onRemove: (admin: AdminAccount) => Promise<void>
   /** Rejects with the API error so a refused code can be shown on the field. */
   onReinvite: (admin: AdminAccount, superadminCode: string) => Promise<void>
+  /**
+   * Whether the signed-in admin may add, re-invite and remove admins: the superadmin only (§2). The
+   * API enforces it; an ordinary admin sees the team and a note instead of controls that would fail.
+   */
+  canManage: boolean
 }
 
 function initials(fullName: string): string {
@@ -46,7 +51,7 @@ function initials(fullName: string): string {
  * superadmin code. The code is a platform secret, so the field is a password input, its value
  * never leaves this component except in the create request, and it is cleared on every outcome.
  */
-export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: SettingsTeamTabProps) {
+export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite, canManage }: SettingsTeamTabProps) {
   const { t } = useTranslation()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -139,7 +144,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
                 {t('admin.settings.team.lastLogin')} {admin.lastLoginAt ?? t('admin.settings.team.neverLoggedIn')}
                 {admin.invitePending && ` · ${t('admin.settings.team.invitePending')}`}
               </span>
-              {admin.invitePending && (
+              {canManage && admin.invitePending && (
                 <button
                   type="button"
                   onClick={() => setReinviting(reinviting === admin.id ? null : admin.id)}
@@ -152,7 +157,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
               )}
               {/* §6.5: a superadmin cannot be removed from the UI, so the control is absent
                   rather than present-and-disabled. */}
-              {admin.role !== 'superadmin' && (
+              {canManage && admin.role !== 'superadmin' && (
                 <button
                   type="button"
                   onClick={() => setToRemove(admin)}
@@ -163,7 +168,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
                 </button>
               )}
               {/* Gone with the pending state: an admin who activated meanwhile has nothing to resend. */}
-              {admin.invitePending && reinviting === admin.id && (
+              {canManage && admin.invitePending && reinviting === admin.id && (
                 <ReinvitePanel admin={admin} onReinvite={onReinvite} onClose={() => setReinviting(null)} />
               )}
             </li>
@@ -171,6 +176,13 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
         </ul>
       </section>
 
+      {!canManage && (
+        <p className="flex items-center gap-2.5 rounded-2xl border border-border-subtle bg-surface-sunken p-4 text-body-sm text-ink-muted">
+          <Icon name="shield-alert" size={17} className="shrink-0 text-rose-500" aria-hidden="true" />
+          {t('admin.settings.team.superadminOnly')}
+        </p>
+      )}
+      {canManage && (
       <section className="rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-sm">
         <h2 className="font-mono text-overline font-medium uppercase text-rose-500">{t('admin.settings.team.add')}</h2>
 
@@ -251,6 +263,7 @@ export function SettingsTeamTab({ admins, onCreate, onRemove, onReinvite }: Sett
           </Button>
         </form>
       </section>
+      )}
       <Dialog open={toRemove !== null} onOpenChange={(open) => !open && !removing && setToRemove(null)}>
         <DialogContent className="max-w-md">
           <DialogTitle>{t('admin.settings.team.confirmRemove.title', { name: toRemove?.fullName ?? '' })}</DialogTitle>

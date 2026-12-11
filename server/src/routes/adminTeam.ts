@@ -12,6 +12,7 @@ import {
   type AdminAccountRow,
 } from '../lib/adminTeam.js'
 import { clearThrottle, loginEmailThrottleRule, reserveAttempt, superadminCodeThrottleRules } from '../lib/authThrottle.js'
+import { requireSuperadmin } from '../lib/adminAuth.js'
 import { Errors } from '../lib/errors.js'
 import { enqueue } from '../lib/notifications/queue.js'
 import { hashPassword } from '../lib/passwords.js'
@@ -61,13 +62,15 @@ async function verifySuperadminCode(db: Queryable, actorId: string, code: string
 
 export interface AdminTeamRoutesOptions extends FastifyPluginOptions {
   db: Queryable
-  requireAdmin: (db: Queryable, request: FastifyRequest) => Promise<{ id: string }>
+  requireAdmin: (db: Queryable, request: FastifyRequest) => Promise<{ id: string; role: string }>
 }
 
 /**
  * Back-office › Paramètres › Équipe Admin (spec §6.5, §13.3, §16).
  *
- * An admin never self-registers. Creation needs the superadmin code, which is a platform secret:
+ * An admin never self-registers. Creating, re-inviting and removing admins are the superadmin's
+ * (§2): the role is checked on each, and creating and re-inviting also need the superadmin code,
+ * which is a platform secret:
  * it lives hashed in `platform_settings`, is never returned by any endpoint, and is compared here
  * with bcrypt rather than a string equality that would leak its length through timing.
  */
@@ -89,6 +92,10 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
 
   fastify.post('/admins', async (request: FastifyRequest, reply: FastifyReply) => {
     const actor = await requireAdmin(db, request)
+    // §2: creating, re-inviting and removing admins are the superadmin's. The code proves the
+    // secret is known; the role proves who acts. Before this, any admin who learnt the code could
+    // create one, and any admin at all could remove one.
+    requireSuperadmin(actor)
     const body = createAdminSchema.parse(request.body)
 
     // §6.5 checks identity before the code, and the frontend shows the three errors in that same
@@ -167,16 +174,17 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
    * the only way back was to archive the account and create another under a different address.
    *
    * Only an account that never chose its own password qualifies. Once it has one, a new temporary
-   * password would be a way for any admin holding the code to take over a colleague's working
-   * account; that admin uses "mot de passe oublié" instead, which goes to their own mailbox.
+   * password would be a way to take over a colleague's working account; that admin uses "mot de
+   * passe oublié" instead, which goes to their own mailbox.
    *
-   * The superadmin code is required, as for the creation: issuing a back-office credential is the
-   * same act whether the account is new or not.
+   * The superadmin role and code are both required, as for the creation: issuing a back-office
+   * credential is the same act whether the account is new or not.
    */
   fastify.post(
     '/admins/:id/reinvite',
     async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
       const actor = await requireAdmin(db, request)
+      requireSuperadmin(actor)
       const body = reinviteSchema.parse(request.body)
 
       const existing = await db.query<{ role: string; activated: boolean }>(
@@ -273,6 +281,7 @@ export async function adminTeamRoutes(fastify: FastifyInstance, opts: AdminTeamR
 
   fastify.delete('/admins/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const actor = await requireAdmin(db, request)
+    requireSuperadmin(actor)
 
     const existing = await db.query<{ id: string; role: string; full_name: string; email: string }>(
       "SELECT id, role::text AS role, full_name, email FROM users WHERE id = $1 AND role IN ('admin','superadmin') AND deleted_at IS NULL",

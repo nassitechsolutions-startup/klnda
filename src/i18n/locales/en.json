@@ -922,6 +922,7 @@
         "neverLoggedIn": "never signed in",
         "codeHint": "Required for every admin account creation. Known to superadmins only.",
         "invitePending": "invitation pending",
+        "superadminOnly": "Only the superadmin can add, re-invite or remove an admin.",
         "reinvite": {
           "open": "Resend the invitation to {{name}}",
           "body": "A new temporary password, valid for 72 hours, will be emailed to {{email}}. The previous one will stop working.",
