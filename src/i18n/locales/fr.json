@@ -1470,6 +1470,12 @@
     },
     "subscription": {
       "title": "Mon abonnement",
+      "awaiting": {
+        "pending": { "badge": "Dossier en vérification", "title_one": "Votre essai gratuit de {{count}} jour démarrera à la validation de votre dossier.", "title_other": "Votre essai gratuit de {{count}} jours démarrera à la validation de votre dossier.", "body": "Aucun paiement n'est demandé d'ici là. Vous choisirez votre formule une fois l'entreprise validée." },
+        "rejected": { "badge": "Dossier à corriger", "title_one": "Votre essai gratuit de {{count}} jour démarrera à la validation de votre dossier.", "title_other": "Votre essai gratuit de {{count}} jours démarrera à la validation de votre dossier.", "body": "Votre dossier a été refusé : corrigez-le depuis Profil › Statut de vérification, puis renvoyez-le. Aucun paiement n'est demandé d'ici là." },
+        "suspended": { "badge": "Compte suspendu", "title_one": "Votre abonnement n'est pas disponible pendant la suspension.", "title_other": "Votre abonnement n'est pas disponible pendant la suspension.", "body": "Aucun paiement n'est demandé tant que le compte est suspendu. Contactez le support si besoin." },
+        "prices": "Pour information : {{monthly}} par mois ou {{yearly}} par an."
+      },
       "testMode": { "title": "Mode test.", "body": "Les paiements passent par l'environnement de test de KPay : aucun argent réel n'est débité. Utilisez les numéros de test fournis par KPay." },
       "statusLabels": {
         "ESSAI": "Essai gratuit",

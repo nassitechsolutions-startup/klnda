@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOwnerSession, createTestBusiness } from '../helpers/fixtures.js'
+import { createAdminSession, createOwnerSession, createTestBusiness } from '../helpers/fixtures.js'
 import { testDb } from '../helpers/testDb.js'
 import { createHmac } from 'node:crypto'
 import { buildTestApp, buildTestAppWithoutPayments, TEST_KPAY_WEBHOOK_SECRET } from '../helpers/testApp.js'
@@ -384,5 +384,121 @@ describe('GET /api/pro/payments/:id/receipt', () => {
     const subscription = (await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })).json()
     expect(subscription.status).toBe('ACTIF')
     expect(subscription.nextDueOn).toBeTruthy()
+  })
+})
+
+// §10.2: "l'essai démarre à la validation du dossier KYC". Opening Mon abonnement while the file was
+// under review used to start the trial there and then, and the validation, finding a row already
+// there, changed nothing: the days of the review came off the trial.
+describe('a business whose file is not validated yet (§10.2)', () => {
+  async function pendingBusiness() {
+    const { app, paymentGateway } = buildTestApp()
+    const { businessId, ownerEmail } = await createTestBusiness({ kycStatus: 'ATTENTE', skipSubscription: true })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    return { app, paymentGateway, businessId, cookie }
+  }
+  const subscriptionsOf = async (businessId: string) =>
+    (await testDb().query<{ trial_started_at: Date | null; trial_ends_at: Date | null }>('SELECT trial_started_at, trial_ends_at FROM subscriptions WHERE business_id = $1', [businessId])).rows
+
+  it('sees when the trial will start, and no trial starts', async () => {
+    const { app, businessId, cookie } = await pendingBusiness()
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ awaitingValidation: true, plan: 'trial', hasAccess: false, trialLengthDays: 14 })
+    expect(await subscriptionsOf(businessId)).toHaveLength(0)
+  })
+
+  it('cannot pay before the validation, and nothing is collected', async () => {
+    const { app, paymentGateway, businessId, cookie } = await pendingBusiness()
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'KYC_NOT_VALIDATED' } })
+    expect(await subscriptionsOf(businessId)).toHaveLength(0)
+    const payments = await testDb().query('SELECT 1 FROM payments WHERE business_id = $1', [businessId])
+    expect(payments.rowCount).toBe(0)
+    expect(paymentGateway.collections).toHaveLength(0)
+  })
+
+  it('can neither cancel nor reactivate what does not exist', async () => {
+    const { app, cookie } = await pendingBusiness()
+
+    for (const url of ['/api/pro/subscription/cancel', '/api/pro/subscription/reactivate']) {
+      const response = await app.inject({ method: 'POST', url, headers: { cookie }, payload: { confirmation: 'RESILIER' } })
+      expect(response.statusCode, url).toBe(409)
+    }
+  })
+
+  it('gets the whole trial from the validation, however long the review took', async () => {
+    const { app, businessId, cookie } = await pendingBusiness()
+    // The owner looks at the screen during the review, as the defect needed, and the review then
+    // takes three days: any trial started by that look would have lost them.
+    await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+    await testDb().query(
+      `UPDATE subscriptions SET trial_started_at = trial_started_at - interval '3 days', trial_ends_at = trial_ends_at - interval '3 days' WHERE business_id = $1`,
+      [businessId],
+    )
+    const admin = await createAdminSession(app, 'admin')
+
+    const validated = await app.inject({ method: 'POST', url: `/api/admin/businesses/${businessId}/validate`, headers: { cookie: admin.cookie } })
+
+    expect(validated.statusCode).toBe(200)
+    const [trial] = await subscriptionsOf(businessId)
+    const days = (trial!.trial_ends_at!.getTime() - Date.now()) / 86_400_000
+    expect(days).toBeGreaterThan(13.9)
+    expect(days).toBeLessThanOrEqual(14)
+  })
+})
+
+// The review's findings: rows the old fallback already created, in production, before this fix.
+describe('subscriptions the old fallback started too early (§10.2)', () => {
+  it('cannot pay before validation even with a subscription row already there', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    // The fixture's default: an ATTENTE business that already has an ESSAI row.
+    const { businessId, ownerEmail } = await createTestBusiness({ kycStatus: 'ATTENTE', subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'yearly' } })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({ error: { code: 'KYC_NOT_VALIDATED' } })
+    const payments = await testDb().query('SELECT 1 FROM payments WHERE business_id = $1', [businessId])
+    expect(payments.rowCount).toBe(0)
+    expect(paymentGateway.collections).toHaveLength(0)
+  })
+
+  it('restarts a trial begun during the review, at the first validation', async () => {
+    const { app } = buildTestApp()
+    const { businessId } = await createTestBusiness({
+      kycStatus: 'ATTENTE',
+      subscriptionStatus: 'ESSAI',
+      subscriptionDates: { trialEndsAt: new Date(Date.now() + 9 * 86_400_000) },
+    })
+    const admin = await createAdminSession(app, 'admin')
+
+    await app.inject({ method: 'POST', url: `/api/admin/businesses/${businessId}/validate`, headers: { cookie: admin.cookie } })
+
+    const row = await testDb().query<{ trial_ends_at: Date }>('SELECT trial_ends_at FROM subscriptions WHERE business_id = $1', [businessId])
+    expect((row.rows[0]!.trial_ends_at.getTime() - Date.now()) / 86_400_000).toBeGreaterThan(13.9)
+  })
+
+  it('keeps the trial a business already had when it is validated again', async () => {
+    const { app } = buildTestApp()
+    const { businessId } = await createTestBusiness({
+      kycStatus: 'REJETE',
+      subscriptionStatus: 'ESSAI',
+      subscriptionDates: { trialEndsAt: new Date(Date.now() + 5 * 86_400_000) },
+    })
+    const admin = await createAdminSession(app, 'admin')
+    // It was validated once before, then rejected.
+    await testDb().query(`INSERT INTO moderation_log (actor_user_id, action, target_type, target_id, target_label) VALUES ($1, 'validate', 'business', $2, 'Test')`, [admin.id, businessId])
+
+    await app.inject({ method: 'POST', url: `/api/admin/businesses/${businessId}/validate`, headers: { cookie: admin.cookie } })
+
+    const row = await testDb().query<{ trial_ends_at: Date }>('SELECT trial_ends_at FROM subscriptions WHERE business_id = $1', [businessId])
+    expect((row.rows[0]!.trial_ends_at.getTime() - Date.now()) / 86_400_000).toBeLessThan(5.1)
   })
 })

@@ -12,7 +12,7 @@ import {
   notifyKycRejected,
 } from '../lib/notifications/businessNotices.js'
 import type { KycDocumentStore } from '../lib/kycDocuments.js'
-import { ensureTrialSubscription } from '../lib/subscriptions.js'
+import { ensureTrialSubscription, startTrialAtValidation } from '../lib/subscriptions.js'
 import { rejectBusinessBodySchema, suspendBusinessBodySchema } from '../lib/validation.js'
 
 interface AdminBusinessRoutesOptions extends FastifyPluginOptions {
@@ -217,7 +217,11 @@ export async function adminBusinessRoutes(fastify: FastifyInstance, opts: AdminB
        WHERE id = $2`,
       [admin.id, business.id],
     )
-    await ensureTrialSubscription(db, business.id)
+    // §10.2: the trial starts at the first validation, in full. A later one (a business validated,
+    // rejected, then validated again) keeps the trial it already had.
+    const validatedBefore = await db.query("SELECT 1 FROM moderation_log WHERE action = 'validate' AND target_id = $1 LIMIT 1", [business.id])
+    if (validatedBefore.rowCount === 0) await startTrialAtValidation(db, business.id)
+    else await ensureTrialSubscription(db, business.id)
     await logModerationAction(db, admin.id, 'validate', business.id, business.legal_name, 'RCCM et NIU conformes.')
 
     // §15: the owner is told the trial has started and the page can be published (§10.2).

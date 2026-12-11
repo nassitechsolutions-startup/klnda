@@ -75,6 +75,8 @@ export const Errors = {
   /** An invitation went to this admin less than a minute ago (REINVITE_COOLDOWN_SECONDS). */
   adminInviteTooSoon: () => new ApiError(429, 'ADMIN_INVITE_TOO_SOON'),
   paymentsNotConfigured: () => new ApiError(503, 'PAYMENTS_NOT_CONFIGURED'),
+  /** §10.2: nothing about a subscription can be done before the business's file is validated. */
+  kycNotValidated: () => new ApiError(409, 'KYC_NOT_VALIDATED'),
   /** Two categories must not read the same to a visitor (migration 0025's unique index). */
   categoryNameTaken: () => new ApiError(409, 'CATEGORY_NAME_TAKEN', { field: 'nameFr' }),
   /** A category some business belongs to cannot be deleted, only hidden. */
