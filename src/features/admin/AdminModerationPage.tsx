@@ -203,7 +203,9 @@ export function AdminModerationPage() {
                   </div>
                   <span className="hidden text-caption text-ink-muted sm:block">{t(`admin.moderation.typeLabels.${a.accountType}`)}</span>
                   <span className={cn('rounded-pill px-2.5 py-1 text-caption font-semibold', kycStatusClassName(a.status))}>
-                    {t(`admin.businesses.statusLabels.${a.status}`)}
+                    {/* The API reports an active client as VALIDE, to share the chip colours; the word
+                        is a business's KYC word, so a client gets its own. */}
+                    {a.accountType === 'client' && a.status === 'VALIDE' ? t('admin.moderation.activeClient') : t(`admin.businesses.statusLabels.${a.status}`)}
                   </span>
                   {banned ? (
                     <span className="font-mono text-caption text-ink-muted">{t('admin.moderation.doneLabel')}</span>

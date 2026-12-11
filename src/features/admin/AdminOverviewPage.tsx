@@ -80,7 +80,7 @@ export function AdminOverviewPage() {
           icon: 'credit-card',
           label: t('admin.overview.kpis.mobileMoney'),
           value: formatFcfa(overview.kpis.mobileMoneyCollectedXaf),
-          sub: `${overview.kpis.impayeCount} ${t('admin.overview.kpis.mobileMoneySub')}`,
+          sub: `${overview.kpis.impayeCount} ${t('admin.overview.kpis.mobileMoneySub', { count: overview.kpis.impayeCount })}`,
           tone: 'muted',
         },
       ]

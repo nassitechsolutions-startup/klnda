@@ -56,7 +56,7 @@ const MESSAGES: ContactMessage[] = [
     email: 'aline@exemple.cm',
     body: 'Bonjour,\nJe ne retrouve plus mon rendez-vous de jeudi.\nMerci.',
     status: 'new',
-    receivedAt: '14 juil. 2026',
+    receivedAt: '2026-07-14T08:05:00.000Z',
   },
   {
     id: 'm2',
@@ -64,7 +64,7 @@ const MESSAGES: ContactMessage[] = [
     email: 'paul@exemple.cm',
     body: 'Bonjour,\nComment inscrire mon salon ?\nCordialement.',
     status: 'done',
-    receivedAt: '10 juil. 2026',
+    receivedAt: '2026-07-10T15:40:00.000Z',
   },
 ]
 
@@ -825,6 +825,9 @@ describe('AdminSettingsPage', () => {
       expect(screen.getByText('Je ne retrouve plus mon rendez-vous de jeudi.')).toBeInTheDocument()
       expect(screen.getByText('Nouveau')).toBeInTheDocument()
       expect(screen.getByText('Traité')).toBeInTheDocument()
+      // The API's ISO instant, shown readable in the platform's time zone.
+      expect(screen.getByText('mar. 14 juil. · 09:05')).toBeInTheDocument()
+      expect(screen.queryByText(/2026-07-14T/)).not.toBeInTheDocument()
     })
 
     it('filters down to the unread messages', async () => {

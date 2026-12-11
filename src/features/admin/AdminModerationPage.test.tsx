@@ -79,6 +79,9 @@ describe('AdminModerationPage', () => {
     expect(await screen.findByText('Bertrand Owona')).toBeInTheDocument()
     expect(screen.getByText('Barber House Bonamoussadi')).toBeInTheDocument()
     expect(screen.getByText('Suspendu')).toBeInTheDocument()
+    // An active client is "Actif": "Validé" is a business's KYC word.
+    expect(screen.getByText('Actif')).toBeInTheDocument()
+    expect(screen.queryByText('Validé')).not.toBeInTheDocument()
   })
 
   it('requires a reason before suspending an account', async () => {
