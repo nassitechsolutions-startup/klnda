@@ -14,6 +14,7 @@ export async function requireAdmin(db: Queryable, request: FastifyRequest): Prom
   return user
 }
 
-export function requireSuperadmin(user: SessionUser): void {
+/** §2: managing the admin team (create, re-invite, remove) is the superadmin's alone. */
+export function requireSuperadmin(user: Pick<SessionUser, 'role'>): void {
   if (user.role !== 'superadmin') throw Errors.forbidden()
 }

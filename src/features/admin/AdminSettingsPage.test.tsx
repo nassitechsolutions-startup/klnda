@@ -26,6 +26,8 @@ function mockApi(handlers: Record<string, RouteHandler>) {
 }
 
 const ADMIN = { id: 'a1', role: 'admin', fullName: 'Arnaud Ngassa', email: 'arnaud@klnda.cm', phoneVerifiedAt: null }
+/** The account /api/me answers with; the team tab's tests sign in as the superadmin who manages it (§2). */
+let signedIn: typeof ADMIN = ADMIN
 
 const SETTINGS: AdminSettings = {
   priceMonthlyXaf: 12000,
@@ -68,7 +70,7 @@ const MESSAGES: ContactMessage[] = [
 
 function defaultHandlers(overrides: Record<string, RouteHandler> = {}): Record<string, RouteHandler> {
   return {
-    '/api/me': () => jsonResponse(200, ADMIN),
+    '/api/me': () => jsonResponse(200, signedIn),
     '/api/admin/settings': (info) =>
       info.method === 'PUT' ? jsonResponse(200, { ...SETTINGS, ...(info.body as object) }) : jsonResponse(200, SETTINGS),
     '/api/admin/admins': () => jsonResponse(200, { admins: ADMINS }),
@@ -386,6 +388,34 @@ describe('AdminSettingsPage', () => {
   })
 
   describe('Équipe Admin tab', () => {
+    beforeEach(() => {
+      signedIn = { ...ADMIN, role: 'superadmin' }
+    })
+    afterEach(() => {
+      signedIn = ADMIN
+    })
+
+    // §2: an ordinary admin sees the team, not the controls to change it. The API refuses those
+    // actions anyway; offering them would only lead to an error.
+    it('shows an ordinary admin the team without the controls to change it', async () => {
+      signedIn = ADMIN
+      // A pending invitation, so the re-invite control would have something to show.
+      vi.stubGlobal(
+        'fetch',
+        mockApi(defaultHandlers({ '/api/admin/admins': () => jsonResponse(200, { admins: [ADMINS[0]!, { ...ADMINS[1]!, invitePending: true }] }) })),
+      )
+      const user = userEvent.setup()
+      renderPage()
+      await openTeam(user)
+
+      expect(screen.getByText('Marthe Eyenga')).toBeInTheDocument()
+      expect(screen.getByText('Seul le superadmin peut ajouter, réinviter ou retirer un admin.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Retirer/ })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/Code superadmin/)).not.toBeInTheDocument()
+      expect(screen.getByText(/invitation en attente/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Renvoyer l'invitation/ })).not.toBeInTheDocument()
+    })
+
     async function openTeam(user: ReturnType<typeof userEvent.setup>) {
       await screen.findByLabelText('Prix mensuel')
       await user.click(screen.getByRole('tab', { name: /Équipe Admin/ }))

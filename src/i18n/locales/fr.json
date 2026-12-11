@@ -928,6 +928,7 @@
         "neverLoggedIn": "jamais connecté",
         "codeHint": "Requis pour toute création de compte admin. Connu des superadmins uniquement.",
         "invitePending": "invitation en attente",
+        "superadminOnly": "Seul le superadmin peut ajouter, réinviter ou retirer un admin.",
         "reinvite": {
           "open": "Renvoyer l'invitation à {{name}}",
           "body": "Un nouveau mot de passe temporaire, valable 72 heures, sera envoyé à {{email}}. L'ancien cessera de fonctionner.",

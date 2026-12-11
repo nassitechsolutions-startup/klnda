@@ -205,6 +205,7 @@ export function AdminSettingsPage() {
             {tab === 'team' && (
               <SettingsTeamTab
                 admins={admins}
+                canManage={session.user.role === 'superadmin'}
                 onCreate={async (input) => {
                   try {
                     const { admin } = await settingsApi.createAdmin(input)
