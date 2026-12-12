@@ -212,7 +212,7 @@ describe('POST /internal/tasks/:name', () => {
   it('keeps the API up and the task runnable again when the task fails or cannot run', async () => {
     const runners = fakeRunners({
       payments: vi.fn(async () => {
-        throw new TaskUnavailableError('KPAY_API_KEY and KPAY_SECRET_KEY are both required')
+        throw new TaskUnavailableError('SASPAY_API_KEY is required')
       }),
       jobs: vi.fn(async () => {
         throw new Error('database unreachable')
@@ -243,13 +243,13 @@ describe('POST /internal/tasks/:name', () => {
   // A 202 for a task that can only fail would read as success in the caller's log.
   it('refuses with 503 a task its configuration does not allow to run, and runs nothing', async () => {
     const runners = fakeRunners()
-    const { app } = appWith(runners, { unavailableReason: (name) => (name === 'payments' ? 'KPAY_SECRET_KEY is missing' : undefined) })
+    const { app } = appWith(runners, { unavailableReason: (name) => (name === 'payments' ? 'SASPAY_API_KEY is missing' : undefined) })
 
     const refused = await call(app, 'payments', `Bearer ${SECRET}`)
 
     expect(refused.statusCode).toBe(503)
     expect(refused.json()).toEqual({ error: { code: 'TASK_UNAVAILABLE' } })
-    expect(refused.payload).not.toContain('KPAY')
+    expect(refused.payload).not.toContain('SASPAY')
     expect(runners.payments).not.toHaveBeenCalled()
     expect((await call(app, 'jobs', `Bearer ${SECRET}`)).statusCode).toBe(202)
   })

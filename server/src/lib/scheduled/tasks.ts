@@ -6,7 +6,7 @@ import { runScheduledJobs } from '../jobs/runJobs.js'
 import { reconcilePendingPayments } from '../jobs/reconcilePayments.js'
 import { kycDocumentStoreFor } from '../kycDocuments.js'
 import { drainQueue } from '../notifications/worker.js'
-import { configuredGateways } from '../providers/gateways.js'
+import { configuredGateway } from '../providers/gateways.js'
 import { MboaSmsClient } from '../providers/mboaSms.js'
 import { ZinduaClient } from '../providers/zindua.js'
 import { ZinduaEmailProvider } from '../providers/zinduaEmail.js'
@@ -67,11 +67,11 @@ export interface TaskConfig {
     | 'timeoutMs'
     | 'zinduaPasswordResetTemplate'
   >
-  kpay: Pick<typeof env.kpay, 'apiKey' | 'secretKey' | 'baseUrl' | 'mode'>
-  /** SasPay, which replaces KPay for new payments; optional so a config without it means KPay only. */
-  saspay?: Pick<typeof env.saspay, 'apiKey' | 'baseUrl'>
+  /** PAYMENTS_MODE (lib/paymentsMode.ts). */
+  payments: Pick<typeof env.payments, 'mode'>
+  saspay: Pick<typeof env.saspay, 'apiKey' | 'baseUrl'>
   /**
-   * Whether this is production: the KPay key must then match PAYMENTS_MODE (lib/paymentsMode.ts).
+   * Whether this is production: the SasPay key must then match PAYMENTS_MODE (lib/paymentsMode.ts).
    * Required, not defaulted: a forgotten value must not silently skip that check.
    */
   isProduction: boolean
@@ -96,7 +96,7 @@ export function environmentTaskConfig(): TaskConfig {
   return {
     storage: () => env.storage,
     messaging: env.messaging,
-    kpay: env.kpay,
+    payments: env.payments,
     saspay: env.saspay,
     calendar: defaultCalendarFeature,
     isProduction: env.isProduction,
@@ -128,13 +128,12 @@ export function unavailableReason(name: TaskName, config: TaskConfig): string | 
       }
       return undefined
     case 'payments': {
-      // The reconciliation settles whatever the gateway reports and never sees isTest: a key of the
-      // wrong kind for PAYMENTS_MODE is excluded (lib/providers/gateways.ts), and with no usable
-      // gateway at all there is nothing to reconcile with.
-      const { reconcilers, problems } = configuredGateways(gatewayConfig(config))
-      if (reconcilers.length > 0) return undefined
-      if (problems.length > 0) return problems.join(' ')
-      return 'SASPAY_API_KEY, or KPAY_API_KEY and KPAY_SECRET_KEY together, are required: without them every lookup answers 401.'
+      // The reconciliation settles whatever SasPay reports through this key: a key of the wrong kind
+      // for PAYMENTS_MODE would settle sandbox payments as real ones, or the reverse, so it is
+      // refused (lib/providers/gateways.ts).
+      const { gateway, problem } = configuredGateway(gatewayConfig(config))
+      if (gateway) return undefined
+      return problem ?? 'SASPAY_API_KEY is required: without it every lookup answers 401.'
     }
     // Without the calendar configuration there is nothing to sync, which is not a failure: a
     // deployment that does not offer the sync can still schedule it harmlessly.
@@ -175,7 +174,7 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
       ensureAvailable('jobs')
       const started = Date.now()
       // Payments live: whatever a sandbox payment granted ends now (lib/jobs/endTestPeriod.ts).
-      const testPeriodEnded = config.kpay.mode === 'live' ? await endTestPeriodSubscriptions(db) : 0
+      const testPeriodEnded = config.payments.mode === 'live' ? await endTestPeriodSubscriptions(db) : 0
       const results = await runScheduledJobs(db, kycDocumentStoreFor(config.storage()))
       // After the work succeeded, never before: the heartbeat means "the jobs ran". A failed ping is
       // logged and does not fail the run; the monitor then alerts on the missing beat, as it should.
@@ -197,12 +196,8 @@ export function defaultTaskRunners(db: Queryable, logger: TaskLogger, config: Ta
 
     async payments() {
       ensureAvailable('payments')
-      // Every gateway that can still hold pending rows: SasPay's, and KPay's from before the switch.
-      const { reconcilers, problems } = configuredGateways(gatewayConfig(config))
-      for (const problem of problems) logger.warn({ problem }, 'payment gateway left out of the reconciliation')
-      const results = []
-      for (const gateway of reconcilers) results.push(await reconcilePendingPayments({ db, gateway, logger }))
-      return { gateways: results }
+      const { gateway } = configuredGateway(gatewayConfig(config))
+      return { ...(await reconcilePendingPayments({ db, gateway: gateway!, logger })) }
     },
 
     async calendar() {
@@ -227,5 +222,5 @@ export const stdoutLogger: TaskLogger = {
 }
 
 function gatewayConfig(config: TaskConfig) {
-  return { mode: config.kpay.mode, isProduction: config.isProduction, kpay: config.kpay, saspay: config.saspay }
+  return { mode: config.payments.mode, isProduction: config.isProduction, saspay: config.saspay }
 }

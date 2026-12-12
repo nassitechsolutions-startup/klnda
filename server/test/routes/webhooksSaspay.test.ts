@@ -1,26 +1,24 @@
 import { createHmac } from 'node:crypto'
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
-import type { PaymentSnapshot } from '../../src/lib/providers/kpay.js'
+import type { PaymentSnapshot } from '../../src/lib/providers/paymentGateway.js'
 import { webhookRoutes } from '../../src/routes/webhooks.js'
 import { createTestBusiness, unique } from '../helpers/fixtures.js'
-import { RecordingPaymentGateway, TEST_KPAY_WEBHOOK_SECRET, TEST_SASPAY_WEBHOOK_SECRET, TEST_ZINDUA_WEBHOOK_SECRET } from '../helpers/testApp.js'
+import { RecordingPaymentGateway, TEST_SASPAY_WEBHOOK_SECRET, TEST_ZINDUA_WEBHOOK_SECRET } from '../helpers/testApp.js'
 import { testDb } from '../helpers/testDb.js'
 
 const SASPAY_ID = () => crypto.randomUUID()
 
 /** The webhook routes alone, with a SasPay gateway the test controls. */
 async function saspayApp(opts: { secret?: string; gateway?: RecordingPaymentGateway | null } = {}) {
-  const gateway = opts.gateway === undefined ? Object.assign(new RecordingPaymentGateway(), { name: 'saspay' as const }) : opts.gateway
+  const gateway = opts.gateway === undefined ? new RecordingPaymentGateway() : opts.gateway
   const app = Fastify()
   await app.register(webhookRoutes, {
     prefix: '/api/webhooks',
     db: testDb(),
-    kpayWebhookSecret: TEST_KPAY_WEBHOOK_SECRET,
     saspayWebhookSecret: opts.secret ?? TEST_SASPAY_WEBHOOK_SECRET,
     whatsappWebhookSecret: TEST_ZINDUA_WEBHOOK_SECRET,
     paymentGateway: gateway ?? undefined,
-    isProduction: true,
   })
   return { app, gateway }
 }
@@ -73,7 +71,6 @@ async function aPendingSaspayPayment(opts: { amountXaf?: number; status?: 'PENDI
 function snapshot(saspayId: string, overrides: Partial<PaymentSnapshot> = {}): PaymentSnapshot {
   return {
     providerRef: saspayId,
-    kpayId: null,
     status: 'paid',
     netAmountXaf: 4900,
     feeAmountXaf: 100,
@@ -299,8 +296,8 @@ describe('POST /api/webhooks/saspay — inert cases', () => {
     expect(response.json()).toEqual({ status: 'ignored' })
   })
 
-  // A KPay row with the same reference must never be settled by a SasPay event.
-  it('does not touch a KPay payment', async () => {
+  // A payment of the retired provider, even with the same reference, is never settled by a SasPay event.
+  it('does not touch a payment of the retired provider', async () => {
     const { app, gateway } = await saspayApp()
     const { saspayId, paymentId } = await aPendingSaspayPayment({ provider: 'kpay' })
     gateway!.snapshot = snapshot(saspayId)
@@ -318,7 +315,7 @@ describe('POST /api/webhooks/saspay — inert cases', () => {
   })
 
   it('answers 503 so SasPay retries when verify cannot be reached', async () => {
-    const gateway = Object.assign(new RecordingPaymentGateway(), { name: 'saspay' as const })
+    const gateway = new RecordingPaymentGateway()
     gateway.getPayment = async () => {
       throw new Error('SasPay did not answer')
     }

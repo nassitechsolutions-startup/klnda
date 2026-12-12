@@ -7,7 +7,7 @@ function aReceipt(overrides: Partial<ReceiptData> = {}): ReceiptData {
     periodLabel: 'juil. 2026',
     amountXaf: 12000,
     paidAt: new Date('2026-07-15T09:30:00Z'),
-    providerRef: 'KPAY-20260715-ABC123',
+    providerRef: 'TXN-20260715-000512',
     publicRef: 'KL-1042',
     msisdn: '+237655001122',
     ...overrides,
@@ -73,7 +73,7 @@ describe('buildReceiptPdf', () => {
     expect(pdf).toContain('KL-1042')
     expect(pdf).toContain('juil. 2026')
     expect(pdf).toContain('12 000 FCFA')
-    expect(pdf).toContain('KPAY-20260715-ABC123')
+    expect(pdf).toContain('TXN-20260715-000512')
     expect(pdf).toContain('+237655001122')
   })
 

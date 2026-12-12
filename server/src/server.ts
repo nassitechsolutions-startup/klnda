@@ -86,7 +86,7 @@ if (otpProvider instanceof WhatsAppFirstOtpProvider) otpProvider.useLogger(app.l
 
 // Payments live: whatever a sandbox payment granted during the test period ends at once, not at the
 // next jobs run (lib/jobs/endTestPeriod.ts). A failure is logged and retried by the jobs task.
-if (env.kpay.mode === 'live') {
+if (env.payments.mode === 'live') {
   endTestPeriodSubscriptions(pool)
     .then((ended) => {
       if (ended > 0) app.log.warn({ ended }, 'ended subscriptions granted by test payments')

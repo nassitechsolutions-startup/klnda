@@ -11,13 +11,13 @@ import { periodFor, periodLabel } from '../lib/payments.js'
 import { buildReceiptPdf, receiptFilename } from '../lib/receiptPdf.js'
 import { applyPaymentFailure, loadSettleablePayment } from '../lib/paymentsStore.js'
 import { FAILURE_CODES } from '../lib/payments.js'
-import { PaymentGatewayError, type PaymentGateway } from '../lib/providers/kpay.js'
+import { PaymentGatewayError, type PaymentGateway } from '../lib/providers/paymentGateway.js'
 
 interface ProSubscriptionRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   /** PAYMENTS_MODE: recorded on every payment, and told to the page (lib/paymentsMode.ts). */
   paymentsMode?: PaymentsMode
-  /** Absent when KPay is not configured: /subscription/activate then answers 503. */
+  /** Absent when SasPay is not configured: /subscription/activate then answers 503. */
   paymentGateway?: PaymentGateway
 }
 
@@ -88,7 +88,7 @@ async function loadOrInitSubscription(db: Queryable, business: { id: string; kyc
  *
  * The same leniency as the onboarding phone field: nine digits, the same with a leading zero, or
  * already carrying the country code. Returns null for anything that is not a Cameroonian mobile
- * number, so the caller refuses it with a field error rather than sending it to KPay.
+ * number, so the caller refuses it with a field error rather than sending it to the provider.
  */
 function normalizeMsisdn(raw: string | undefined): string | null {
   if (!raw?.trim()) return null
@@ -178,14 +178,15 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   })
 
   /**
-   * §10.5: starts a real Mobile Money collection through the configured gateway (SasPay, or KPay).
+   * §10.5: starts a real Mobile Money collection through SasPay.
    *
    * This endpoint used to synthesize an immediately-successful payment — it inserted a PAYE row
    * and activated the subscription without any money moving. That was a deliberate stopgap while
-   * KPay was unreachable, and in production it would have handed out free subscriptions.
+   * no provider was reachable, and in production it would have handed out free subscriptions.
    *
    * The real flow is asynchronous and cannot be otherwise: the subscriber has to approve the debit
-   * on their own handset. So this creates a PENDING payment, asks KPay to push the request, and
+   * on their own handset or on the Orange Money page. So this creates a PENDING payment, asks
+   * SasPay to start the collection, and
    * returns. The subscription is *not* activated here — that happens when the signed webhook
    * arrives (routes/webhooks.ts) or when the reconciliation job sees the result
    * (lib/jobs/reconcilePayments.ts). Activating optimistically would be the same bug in a new
@@ -211,10 +212,12 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     const amountXaf = body.plan === 'yearly' ? prices.yearlyXaf : prices.monthlyXaf
 
     // One collection at a time. A second push for the same period would ask the subscriber to
-    // approve two debits, and §10.5 counts every attempt as its own payments row.
+    // approve two debits, and §10.5 counts every attempt as its own payments row. Only the current
+    // gateway's rows count: a row left PENDING by a retired provider can never settle (nothing asks
+    // that provider any more), and must not block the business for good.
     const pending = await db.query<{ id: string }>(
-      "SELECT id FROM payments WHERE subscription_id = $1 AND status = 'PENDING' LIMIT 1",
-      [subscription.id],
+      "SELECT id FROM payments WHERE subscription_id = $1 AND status = 'PENDING' AND provider = $2 LIMIT 1",
+      [subscription.id, paymentGateway.name],
     )
     if (pending.rows[0]) throw Errors.paymentAlreadyPending()
 
@@ -229,17 +232,17 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     const msisdn = normalizeMsisdn(body.msisdn) ?? owner.rows[0]?.phone ?? null
     if (!msisdn) throw Errors.validation('msisdn', 'REQUIRED')
 
-    // The operator has to be known before the amount is sent: the debit goes down that rail. KPay
-    // answers from its own lookup (robust to a ported number); SasPay has none, so its client reads
-    // the number's prefix and refuses an unknown one (lib/providers/saspay.ts).
-    const provider = await paymentGateway.predictProvider(msisdn).catch(() => null)
-    if (!provider) throw Errors.validation('msisdn', 'PHONE_INVALID')
+    // The operator has to be known before the amount is sent: the debit goes down that rail. SasPay
+    // has no lookup, so its client reads the number's prefix and refuses an unknown one
+    // (lib/providers/saspay.ts) rather than guessing.
+    const operator = await paymentGateway.operatorOf(msisdn).catch(() => null)
+    if (!operator) throw Errors.validation('msisdn', 'PHONE_INVALID')
 
     const now = new Date()
     const { periodStart, periodEnd } = periodFor(body.plan, now)
 
-    // The row exists before the provider is called, and its id is what travels as KPay's
-    // externalId. That ordering matters: a callback can arrive before our own HTTP response does,
+    // The row exists before the provider is called, and its id is what travels as SasPay's
+    // idempotency key and metadata. That ordering matters: a callback can arrive before our own HTTP response does,
     // and it has to find a row to settle.
     const paymentResult = await db.query<{ id: string }>(
       `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label,
@@ -276,7 +279,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         externalId: paymentId,
         amountXaf,
         msisdn,
-        provider,
+        operator,
         description: `klnda — abonnement ${body.plan === 'yearly' ? 'annuel' : 'mensuel'}`,
         // SasPay requires the payer on the collection; the account owner is who is paying.
         customer: owner.rows[0] ? { email: owner.rows[0].email, fullName: owner.rows[0].full_name } : undefined,
@@ -395,7 +398,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     if (!payment || payment.status !== 'PAYE') throw Errors.notFound()
 
     // §10.5: "Reçu PDF téléchargeable pour chaque paiement réussi." A plain-text file stood in
-    // here while the KPay integration was the open question; it is neither what the spec asks for
+    // here while the payment integration was the open question; it is neither what the spec asks for
     // nor what a business hands to its accountant.
     const pdf = buildReceiptPdf({
       businessName: business.legal_name,

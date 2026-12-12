@@ -1,5 +1,5 @@
 /**
- * SasPay — the Mobile Money aggregator that replaces KPay (klnda-spec.md §10.5).
+ * SasPay — the Mobile Money aggregator (klnda-spec.md §10.5).
  *
  * Written against SasPay's published OpenAPI reference (https://docs.saspay.me/api-reference/
  * openapi.json, base URL https://api.saspay.me/api/v1). What shapes the code below:
@@ -8,7 +8,7 @@
  *     The key never leaves this module: not in a log line, not in an error message.
  *  2. **Amounts are decimal strings** ("5000.00"). XAF has no minor unit in practice, so the
  *     amount we send is always a whole number of francs rendered with two decimals.
- *  3. **`network` is required and there is no lookup endpoint** like KPay's predict-provider:
+ *  3. **`network` is required and there is no operator lookup endpoint**:
  *     Cameroon's operator is read from the number's prefix (operatorFromCameroonMsisdn below).
  *  4. **Orange Money answers with a `checkout_url`**: no push is sent, the payer has to open that
  *     page to approve the debit. The URL is returned to the caller, which hands it to the browser.
@@ -25,10 +25,10 @@ import {
   type CollectionRequest,
   type CollectionResult,
   type GatewayStatus,
-  type KpayProvider,
+  type MobileOperator,
   type PaymentGateway,
   type PaymentSnapshot,
-} from './kpay.js'
+} from './paymentGateway.js'
 
 export const SASPAY_DEFAULT_BASE_URL = 'https://api.saspay.me/api/v1'
 export const SASPAY_SIGNATURE_HEADER = 'x-webhook-signature'
@@ -47,9 +47,9 @@ export const SASPAY_WEBHOOK_TOLERANCE_SECONDS = 300
 export const SASPAY_FEE_CHARGE_MODE = 'DEDUCTED'
 
 /** Our operator identifiers mapped to SasPay's network codes for Cameroon (docs: formats). */
-const NETWORK_BY_OPERATOR: Record<KpayProvider, string> = {
-  MTN_MOMO_CMR: 'mtn_cm',
-  ORANGE_CMR: 'orange_cm',
+const NETWORK_BY_OPERATOR: Record<MobileOperator, string> = {
+  MTN: 'mtn_cm',
+  ORANGE: 'orange_cm',
 }
 
 export interface SaspayClientOptions {
@@ -106,7 +106,7 @@ export class SaspayClient implements PaymentGateway {
         amount: toDecimalString(request.amountXaf),
         currency: 'XAF',
         country: 'CM',
-        network: NETWORK_BY_OPERATOR[request.provider],
+        network: NETWORK_BY_OPERATOR[request.operator],
         description: request.description,
         fee_charge_mode: SASPAY_FEE_CHARGE_MODE,
         customer: {
@@ -130,9 +130,7 @@ export class SaspayClient implements PaymentGateway {
     const checkoutUrl = safeCheckoutUrl(body.checkout_url)
     return {
       providerRef: body.id,
-      kpayId: null,
       status: gatewayStatus,
-      alreadyExists: false,
       checkoutUrl,
       ...(gatewayStatus === 'failed' ? { failureCode: normalizeFailureCode(body.failure_reason ?? body.message) } : {}),
     }
@@ -148,7 +146,6 @@ export class SaspayClient implements PaymentGateway {
     const failureMessage = gatewayStatus === 'failed' ? (body.failure_reason ?? null) : null
     return {
       providerRef: body.id ?? paymentId,
-      kpayId: null,
       status: gatewayStatus,
       netAmountXaf: amountOf(body.net_amount),
       feeAmountXaf: amountOf(body.client_fee),
@@ -161,7 +158,7 @@ export class SaspayClient implements PaymentGateway {
   }
 
   /** SasPay has no lookup: Cameroon's operator is read from the number (see below). */
-  async predictProvider(msisdn: string): Promise<KpayProvider | null> {
+  async operatorOf(msisdn: string): Promise<MobileOperator | null> {
     return operatorFromCameroonMsisdn(msisdn)
   }
 
@@ -250,14 +247,14 @@ export function normalizeSaspayStatus(raw: string | undefined | null): GatewaySt
  * Anything else (Nexttel 66x, Camtel 62x, a landline, a foreign number) is null, and the caller
  * refuses the payment with a field error rather than sending the debit down a guessed rail.
  */
-export function operatorFromCameroonMsisdn(msisdn: string): KpayProvider | null {
+export function operatorFromCameroonMsisdn(msisdn: string): MobileOperator | null {
   const digits = msisdn.replace(/\D/g, '')
   const national = digits.startsWith('237') && digits.length === 12 ? digits.slice(3) : digits
   if (!/^6\d{8}$/.test(national)) return null
   const p2 = national.slice(0, 2)
   const p3 = Number(national.slice(0, 3))
-  if (p2 === '67' || (p3 >= 650 && p3 <= 654) || (p3 >= 680 && p3 <= 684)) return 'MTN_MOMO_CMR'
-  if (p2 === '69' || (p3 >= 655 && p3 <= 659) || (p3 >= 685 && p3 <= 689) || p3 === 640) return 'ORANGE_CMR'
+  if (p2 === '67' || (p3 >= 650 && p3 <= 654) || (p3 >= 680 && p3 <= 684)) return 'MTN'
+  if (p2 === '69' || (p3 >= 655 && p3 <= 659) || (p3 >= 685 && p3 <= 689) || p3 === 640) return 'ORANGE'
   return null
 }
 

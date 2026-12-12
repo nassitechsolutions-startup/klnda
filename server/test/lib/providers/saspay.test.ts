@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PaymentGatewayError, snapshotMatchesAmount, type PaymentSnapshot } from '../../../src/lib/providers/kpay.js'
+import { PaymentGatewayError, snapshotMatchesAmount, type PaymentSnapshot } from '../../../src/lib/providers/paymentGateway.js'
 import {
   isSaspayTransactionEvent,
   normalizeSaspayStatus,
@@ -63,12 +63,12 @@ describe('verifySaspaySignature', () => {
 
 describe('operatorFromCameroonMsisdn', () => {
   it.each([
-    ['+237670000000', 'MTN_MOMO_CMR'],
-    ['237650123456', 'MTN_MOMO_CMR'],
-    ['683123456', 'MTN_MOMO_CMR'],
-    ['+237690000000', 'ORANGE_CMR'],
-    ['+237655000000', 'ORANGE_CMR'],
-    ['+237686000000', 'ORANGE_CMR'],
+    ['+237670000000', 'MTN'],
+    ['237650123456', 'MTN'],
+    ['683123456', 'MTN'],
+    ['+237690000000', 'ORANGE'],
+    ['+237655000000', 'ORANGE'],
+    ['+237686000000', 'ORANGE'],
   ])('%s is %s', (msisdn, operator) => {
     expect(operatorFromCameroonMsisdn(msisdn)).toBe(operator)
   })
@@ -150,7 +150,7 @@ describe('SaspayClient', () => {
     externalId: OUR_ID,
     amountXaf: 5000,
     msisdn: '+237670000000',
-    provider: 'MTN_MOMO_CMR' as const,
+    operator: 'MTN' as const,
     description: 'klnda — abonnement mensuel',
     customer: { email: 'owner@example.com', fullName: 'Aïcha Ngo' },
   }
@@ -180,7 +180,7 @@ describe('SaspayClient', () => {
   it('returns an Orange Money checkout URL, but only an https one', async () => {
     stubFetch(201, { id: PAYMENT_ID, status: 'PENDING', checkout_url: 'https://pay.saspay.me/c/abc' })
     const client = new SaspayClient({ apiKey: 'sk_test_x' })
-    expect((await client.initiateCollection({ ...request, provider: 'ORANGE_CMR' })).checkoutUrl).toBe('https://pay.saspay.me/c/abc')
+    expect((await client.initiateCollection({ ...request, operator: 'ORANGE' })).checkoutUrl).toBe('https://pay.saspay.me/c/abc')
 
     stubFetch(201, { id: PAYMENT_ID, status: 'PENDING', checkout_url: 'javascript:alert(1)' })
     expect((await client.initiateCollection(request)).checkoutUrl).toBeNull()
@@ -240,7 +240,7 @@ describe('SaspayClient', () => {
 })
 
 describe('snapshotMatchesAmount', () => {
-  const base: PaymentSnapshot = { providerRef: 'x', kpayId: null, status: 'paid', netAmountXaf: 4900, feeAmountXaf: 100, msisdn: null, failureCode: null, failureMessage: null }
+  const base: PaymentSnapshot = { providerRef: 'x', status: 'paid', netAmountXaf: 4900, feeAmountXaf: 100, requestedAmountXaf: null, currency: null, msisdn: null, failureCode: null, failureMessage: null }
 
   it('accepts a SasPay report of exactly the price, in XAF', () => {
     expect(snapshotMatchesAmount({ ...base, requestedAmountXaf: 5000, currency: 'XAF' }, 5000)).toBe(true)
@@ -252,8 +252,8 @@ describe('snapshotMatchesAmount', () => {
     expect(snapshotMatchesAmount({ ...base, requestedAmountXaf: null, currency: 'XAF' }, 5000)).toBe(false)
   })
 
-  // KPay's GET reports no gross amount: its own webhook checks the figure instead.
-  it('does not apply to a provider that reports no gross amount', () => {
-    expect(snapshotMatchesAmount(base, 5000)).toBe(true)
+  // A paid status alone is not enough to grant a period.
+  it('refuses a report that carries no figures at all', () => {
+    expect(snapshotMatchesAmount(base, 5000)).toBe(false)
   })
 })

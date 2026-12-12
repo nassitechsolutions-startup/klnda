@@ -18,8 +18,8 @@ import { kycDocumentStoreFor, type KycDocumentStore } from './lib/kycDocuments.j
 import { R2ObjectStore } from './lib/objectStorage.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
-import type { PaymentGateway } from './lib/providers/kpay.js'
-import { configuredGateways } from './lib/providers/gateways.js'
+import type { PaymentGateway } from './lib/providers/paymentGateway.js'
+import { configuredGateway } from './lib/providers/gateways.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminCategoryRoutes } from './routes/adminCategories.js'
@@ -76,7 +76,7 @@ export interface BuildAppOptions {
    * a signature check that is never exercised against a real signature is not a verified control,
    * and this is the control standing between a stranger's POST and a free subscription.
    */
-  webhookSecrets?: { kpay?: string; zindua?: string; saspay?: string }
+  webhookSecrets?: { zindua?: string; saspay?: string }
   /** SMS_ENABLED. Injectable so a test can turn SMS off. */
   smsEnabled?: boolean
   /** PAYMENTS_MODE. Injectable so a test can run in test mode. */
@@ -98,17 +98,17 @@ export interface BuildAppOptions {
   /**
    * Mobile Money gateway (§10.5).
    *
-   * Omitted means "use the configured default": a real KPay client when both keys are present, and
+   * Omitted means "use the configured default": a real SasPay client when its key is present, and
    * none otherwise. `null` means "explicitly none", which is how a test asserts that a deployment
    * without credentials refuses to take payments.
    *
    * The distinction is not pedantry. `undefined` is what an omitted argument looks like, so a
    * single optional field cannot express "no gateway" — passing undefined silently fell back to
-   * the real client, and the test meant to prove the endpoint refuses instead called KPay's
-   * sandbox for real.
+   * the real client, and the test meant to prove the endpoint refuses instead called the
+   * provider's sandbox for real.
    *
    * Injectable so the subscription tests can drive the whole flow against a fake. They have to:
-   * the alternative is hitting KPay from the test suite, or leaving the most money-sensitive
+   * the alternative is hitting SasPay from the test suite, or leaving the most money-sensitive
    * endpoint in the application untested.
    */
   paymentGateway?: PaymentGateway | null
@@ -141,16 +141,16 @@ function defaultGoogleSignIn(): GoogleSignIn | undefined {
 }
 
 /**
- * The gateway new payments go through (SasPay when configured, KPay otherwise), or nothing.
+ * The SasPay gateway when it is configured, or nothing.
  *
  * Nothing is the safe answer: a deployment without credentials, or with a key that does not match
  * PAYMENTS_MODE, refuses to take payments (activate answers 503) instead of pretending they
  * succeeded. Bookings and sign-in are unaffected.
  */
 function defaultPaymentGateway(log: { error: (details: Record<string, unknown>, message: string) => void }): PaymentGateway | undefined {
-  const { collector, problems } = configuredGateways({ mode: env.kpay.mode, isProduction: env.isProduction, kpay: env.kpay, saspay: env.saspay })
-  for (const problem of problems) log.error({ paymentsMode: env.kpay.mode, error: problem }, 'payment gateway disabled: key does not match PAYMENTS_MODE')
-  return collector
+  const { gateway, problem } = configuredGateway({ mode: env.payments.mode, isProduction: env.isProduction, saspay: env.saspay })
+  if (problem) log.error({ paymentsMode: env.payments.mode, error: problem }, 'payments disabled: SasPay key does not match PAYMENTS_MODE')
+  return gateway
 }
 
 /**
@@ -199,7 +199,7 @@ export function buildApp({
   kycDocumentStore = defaultKycDocumentStore(),
   webhookSecrets,
   smsEnabled = env.messaging.smsEnabled,
-  paymentsMode = env.kpay.mode,
+  paymentsMode = env.payments.mode,
   paymentGateway,
   trustedProxyHops = env.trustedProxyHops,
   originAuthSecret: originAuthSecretOption,
@@ -355,13 +355,10 @@ export function buildApp({
     scope.register(webhookRoutes, {
       prefix: '/api/webhooks',
       db,
-      kpayWebhookSecret: webhookSecrets?.kpay ?? env.kpay.webhookSecret,
       saspayWebhookSecret: webhookSecrets?.saspay ?? env.saspay.webhookSecret,
       paymentGateway: gateway,
       whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
-      isProduction: env.isProduction,
       smsEnabled,
-      paymentsMode,
     })
     scope.register(publicSettingsRoutes, { prefix: '/api/settings', db, paymentsMode })
     scope.register(searchRoutes, { prefix: '/api/search', db })

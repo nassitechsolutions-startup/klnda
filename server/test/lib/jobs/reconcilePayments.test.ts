@@ -4,7 +4,7 @@ import {
   RECONCILE_AFTER_SECONDS,
   reconcilePendingPayments,
 } from '../../../src/lib/jobs/reconcilePayments.js'
-import { PaymentGatewayError, type PaymentGateway, type PaymentSnapshot } from '../../../src/lib/providers/kpay.js'
+import { PaymentGatewayError, type PaymentGateway, type PaymentSnapshot } from '../../../src/lib/providers/paymentGateway.js'
 import { createTestBusiness, unique } from '../../helpers/fixtures.js'
 import { testDb } from '../../helpers/testDb.js'
 
@@ -12,19 +12,19 @@ import { testDb } from '../../helpers/testDb.js'
  * A gateway that answers from a map, so the job can be driven through every branch without a
  * network. It also records what it was asked, which is how the "asks by reference" test works.
  */
-function fakeGateway(answers: Record<string, PaymentSnapshot | null>, opts: { throwFor?: string; name?: 'kpay' | 'saspay' } = {}) {
+function fakeGateway(answers: Record<string, PaymentSnapshot | null>, opts: { throwFor?: string } = {}) {
   const asked: string[] = []
   const gateway: PaymentGateway = {
-    name: opts.name ?? 'kpay',
+    name: 'saspay',
     async getPayment(idOrReference) {
       asked.push(idOrReference)
-      if (opts.throwFor === idOrReference) throw new PaymentGatewayError('KPay is unreachable')
+      if (opts.throwFor === idOrReference) throw new PaymentGatewayError('SasPay is unreachable')
       return answers[idOrReference] ?? null
     },
     async initiateCollection() {
       throw new Error('reconciliation must never initiate a collection')
     },
-    async predictProvider() {
+    async operatorOf() {
       return null
     },
   }
@@ -33,19 +33,20 @@ function fakeGateway(answers: Record<string, PaymentSnapshot | null>, opts: { th
 
 function snapshot(overrides: Partial<PaymentSnapshot> = {}): PaymentSnapshot {
   return {
-    providerRef: 'KPAY-1',
-    kpayId: 'pay_1',
+    providerRef: '7c1a0000-0000-4000-8000-000000000001',
     status: 'pending',
     netAmountXaf: null,
     feeAmountXaf: null,
     msisdn: null,
     failureCode: null,
     failureMessage: null,
+    requestedAmountXaf: 5000,
+    currency: 'XAF',
     ...overrides,
   }
 }
 
-/** A PENDING kpay payment whose attempt is `ageSeconds` old. */
+/** A PENDING SasPay payment whose attempt is `ageSeconds` old. */
 async function aPendingPayment(opts: { ageSeconds: number; providerRef?: string | null; failedAttempts?: number; provider?: string }) {
   const db = testDb()
   const { businessId } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
@@ -56,13 +57,13 @@ async function aPendingPayment(opts: { ageSeconds: number; providerRef?: string 
   const subscriptionId = subscription.rows[0]?.id
   if (!subscriptionId) throw new Error('subscription update returned no row')
 
-  const providerRef = opts.providerRef === undefined ? `KPAY-${unique()}` : opts.providerRef
+  const providerRef = opts.providerRef === undefined ? crypto.randomUUID() : opts.providerRef
   const payment = await db.query<{ id: string }>(
     `INSERT INTO payments (subscription_id, business_id, provider, provider_ref, amount_xaf, period_label,
                            status, idempotency_key, attempted_at)
      VALUES ($1, $2, $6, $3, 5000, 'test', 'PENDING', $4, now() - ($5 || ' seconds')::interval)
      RETURNING id`,
-    [subscriptionId, businessId, providerRef, unique(), String(opts.ageSeconds), opts.provider ?? 'kpay'],
+    [subscriptionId, businessId, providerRef, unique(), String(opts.ageSeconds), opts.provider ?? 'saspay'],
   )
   const paymentId = payment.rows[0]?.id
   if (!paymentId) throw new Error('payment insert returned no row')
@@ -90,8 +91,8 @@ async function subscriptionStatusOf(subscriptionId: string) {
 }
 
 describe('reconcilePendingPayments (§10.5)', () => {
-  // KPay polls the provider itself for 90 seconds and its webhook arrives within seconds, so a
-  // young payment is simply still in flight. Asking earlier means asking about payments that are
+  // A payer approves within a minute or two and the webhook follows within seconds, so a young
+  // payment is simply still in flight. Asking earlier means asking about payments that are
   // about to answer on their own.
   it('leaves a payment younger than the delay alone', async () => {
     const { paymentId, providerRef } = await aPendingPayment({ ageSeconds: 10 })
@@ -104,8 +105,8 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect(result.name).toBe('reconcilePendingPayments')
   })
 
-  // provider_ref is KPay's own handle on the transaction, so it is preferred when we have it.
-  it('asks by KPay reference when the row has one', async () => {
+  // provider_ref is SasPay's own id for the transaction, what its verify endpoint takes.
+  it('asks by SasPay id when the row has one', async () => {
     const { providerRef } = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
     const { gateway, asked } = fakeGateway({ [providerRef!]: snapshot() })
 
@@ -114,9 +115,9 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect(asked).toContain(providerRef)
   })
 
-  // The init call can fail after the row exists; our own payments.id went out as externalId, and
-  // KPay's GET accepts either identifier.
-  it('falls back to our own id when no reference was recorded', async () => {
+  // The init call can fail after the row exists. SasPay does not know our id, so this asks, gets no
+  // answer, and the row is abandoned once old enough (see below).
+  it('falls back to our own id when no SasPay id was recorded', async () => {
     const { paymentId } = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, providerRef: null })
     const { gateway, asked } = fakeGateway({ [paymentId]: snapshot() })
 
@@ -127,7 +128,7 @@ describe('reconcilePendingPayments (§10.5)', () => {
 
   // The case the webhook cannot cover on its own: it settles the normal path, this settles the
   // one whose callback never arrived.
-  it('settles a payment KPay reports as completed', async () => {
+  it('settles a payment SasPay reports as completed', async () => {
     const { paymentId, subscriptionId, providerRef } = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
     const { gateway } = fakeGateway({ [providerRef!]: snapshot({ status: 'paid', msisdn: '237653456789' }) })
 
@@ -144,25 +145,22 @@ describe('reconcilePendingPayments (§10.5)', () => {
   it('settles a SasPay payment only when SasPay reports the full price in XAF', async () => {
     const right = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, provider: 'saspay', providerRef: crypto.randomUUID() })
     const wrong = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, provider: 'saspay', providerRef: crypto.randomUUID() })
-    const kpayRow = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
-    const { gateway, asked } = fakeGateway(
-      {
-        [right.providerRef!]: snapshot({ providerRef: right.providerRef, status: 'paid', requestedAmountXaf: 5000, currency: 'XAF' }),
-        [wrong.providerRef!]: snapshot({ providerRef: wrong.providerRef, status: 'paid', requestedAmountXaf: 100, currency: 'XAF' }),
-      },
-      { name: 'saspay' },
-    )
+    const oldProviderRow = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, provider: 'kpay' })
+    const { gateway, asked } = fakeGateway({
+      [right.providerRef!]: snapshot({ providerRef: right.providerRef, status: 'paid', requestedAmountXaf: 5000, currency: 'XAF' }),
+      [wrong.providerRef!]: snapshot({ providerRef: wrong.providerRef, status: 'paid', requestedAmountXaf: 100, currency: 'XAF' }),
+    })
 
     await reconcilePendingPayments({ db: testDb(), gateway, batchSize: 500 })
 
     expect((await statusOf(right.paymentId)).status).toBe('PAYE')
     expect((await statusOf(wrong.paymentId)).status).toBe('PENDING')
-    // A SasPay gateway never asks about a KPay row.
-    expect(asked).not.toContain(kpayRow.providerRef)
-    expect((await statusOf(kpayRow.paymentId)).status).toBe('PENDING')
+    // A row of the retired provider is never sent to SasPay.
+    expect(asked).not.toContain(oldProviderRow.providerRef)
+    expect((await statusOf(oldProviderRow.paymentId)).status).toBe('PENDING')
   })
 
-  it('records a failure KPay reports, and counts the attempt', async () => {
+  it('records a failure SasPay reports, and counts the attempt', async () => {
     const { paymentId, subscriptionId, providerRef } = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
     const { gateway } = fakeGateway({
       [providerRef!]: snapshot({ status: 'failed', failureCode: 'INSUFFICIENT_FUNDS', failureMessage: 'low balance' }),
@@ -179,7 +177,7 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect((await subscriptionStatusOf(subscriptionId)).failed_attempts).toBe(1)
   })
 
-  // Still pending at KPay, and not yet old enough to give up on. Counted, not touched.
+  // Still pending at SasPay, and not yet old enough to give up on. Counted, not touched.
   it('leaves a still-pending payment pending', async () => {
     const { paymentId, providerRef } = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
     const { gateway } = fakeGateway({ [providerRef!]: snapshot({ status: 'pending' }) })
@@ -190,7 +188,7 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect((await statusOf(paymentId)).status).toBe('PENDING')
   })
 
-  // The reason this job is not optional: KPay documents that an abandoned transaction stays
+  // The reason this job is not optional: a collection nobody approves stays
   // pending and sends no webhook at all. Without this the row would sit PENDING forever, and
   // §10.5 allows only one collection in flight, so the business could never try again.
   it('gives up on a payment nobody ever approved', async () => {
@@ -216,9 +214,9 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect((await subscriptionStatusOf(subscriptionId)).failed_attempts).toBe(0)
   })
 
-  // KPay has no such transaction: the init call probably failed before creating one. Only given up
+  // SasPay has no such transaction: the init call probably failed before creating one. Only given up
   // on once the row is old, so a transient lookup failure is not mistaken for a missing payment.
-  it('waits before writing off a payment KPay has never heard of', async () => {
+  it('waits before writing off a payment SasPay has never heard of', async () => {
     const young = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
     const { gateway } = fakeGateway({})
 
@@ -228,7 +226,7 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect((await statusOf(young.paymentId)).status).toBe('PENDING')
   })
 
-  it('writes off an old payment KPay has never heard of', async () => {
+  it('writes off an old payment SasPay has never heard of', async () => {
     const old = await aPendingPayment({ ageSeconds: ABANDON_AFTER_HOURS * 3600 + 600 })
     const { gateway } = fakeGateway({})
 
@@ -236,6 +234,22 @@ describe('reconcilePendingPayments (§10.5)', () => {
 
     expect(result.abandoned).toBe(1)
     expect((await statusOf(old.paymentId)).status).toBe('ECHEC')
+  })
+
+  // Without SasPay's id the row cannot be asked about: SasPay may hold a payment we never learned
+  // of. Writing it off is right, but silently is not: a human must look for it.
+  it('raises an error-level alert when it writes off a payment whose SasPay id never arrived', async () => {
+    const lost = await aPendingPayment({ ageSeconds: ABANDON_AFTER_HOURS * 3600 + 600, providerRef: null })
+    const known = await aPendingPayment({ ageSeconds: ABANDON_AFTER_HOURS * 3600 + 600 })
+    const { gateway } = fakeGateway({})
+    const errors: Record<string, unknown>[] = []
+    const logger = { info: () => {}, warn: () => {}, error: (details: Record<string, unknown>) => { errors.push(details) } }
+
+    const result = await reconcilePendingPayments({ db: testDb(), gateway, logger })
+
+    expect(result.abandoned).toBe(2)
+    expect(errors.map((e) => e.paymentId)).toEqual([lost.paymentId])
+    expect(errors.map((e) => e.paymentId)).not.toContain(known.paymentId)
   })
 
   // One unreachable provider must not stop the batch, and must not settle anything: the payment

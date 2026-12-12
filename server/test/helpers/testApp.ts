@@ -3,7 +3,7 @@ import type { Queryable } from '../../src/db.js'
 import { DataUrlImageStore, ObjectImageStore } from '../../src/lib/imageStore.js'
 import { InlineKycDocumentStore, ObjectKycDocumentStore } from '../../src/lib/kycDocuments.js'
 import { MemoryObjectStore } from './memoryObjectStore.js'
-import type { CollectionRequest, CollectionResult, KpayProvider, PaymentGateway, PaymentSnapshot } from '../../src/lib/providers/kpay.js'
+import type { CollectionRequest, CollectionResult, MobileOperator, PaymentGateway, PaymentSnapshot } from '../../src/lib/providers/paymentGateway.js'
 import type { OtpProvider, OtpSendRequest, OtpSendResult } from '../../src/lib/otp.js'
 import { testDb } from './testDb.js'
 import type { GoogleSignIn } from '../../src/routes/googleAuth.js'
@@ -57,25 +57,24 @@ function queuedResetEmails() {
  * pass over the exact bug this replaced — a subscription granted without money moving.
  */
 export class RecordingPaymentGateway implements PaymentGateway {
-  /** Which provider this stands in for; the SasPay webhook only trusts a 'saspay' gateway. */
-  name: 'kpay' | 'saspay' = 'kpay'
+  readonly name = 'saspay' as const
   collections: CollectionRequest[] = []
   /** What a collection answers as checkout_url (SasPay on Orange Money). */
   nextCheckoutUrl: string | null = null
   /** The ids getPayment was asked about, so a test can prove the webhook verified. */
   verified: string[] = []
-  /** Set to null to simulate a number KPay cannot route. */
-  provider: KpayProvider | null = 'MTN_MOMO_CMR'
+  /** Set to null to simulate a number the provider cannot route. */
+  operator: MobileOperator | null = 'MTN'
   /** Set to make initiateCollection throw, for the provider-unreachable path. */
   failInitiation: Error | null = null
   /** What getPayment answers, for the reconciliation path. */
   snapshot: PaymentSnapshot | null = null
-  nextProviderRef = 'KPAY-TEST-1'
+  nextProviderRef = '0b6f4c1e-7d2a-4e8b-9c3f-1a2b3c4d5e6f'
 
   async initiateCollection(request: CollectionRequest): Promise<CollectionResult> {
     if (this.failInitiation) throw this.failInitiation
     this.collections.push(request)
-    return { providerRef: this.nextProviderRef, kpayId: 'pay_test_1', status: 'pending', alreadyExists: false, checkoutUrl: this.nextCheckoutUrl }
+    return { providerRef: this.nextProviderRef, status: 'pending', checkoutUrl: this.nextCheckoutUrl }
   }
 
   async getPayment(id: string): Promise<PaymentSnapshot | null> {
@@ -83,8 +82,8 @@ export class RecordingPaymentGateway implements PaymentGateway {
     return this.snapshot
   }
 
-  async predictProvider(): Promise<KpayProvider | null> {
-    return this.provider
+  async operatorOf(): Promise<MobileOperator | null> {
+    return this.operator
   }
 
   lastCollection(): CollectionRequest {
@@ -95,7 +94,6 @@ export class RecordingPaymentGateway implements PaymentGateway {
 }
 
 /** Known secrets so a test can produce a genuinely valid webhook signature. */
-export const TEST_KPAY_WEBHOOK_SECRET = 'test-kpay-webhook-secret'
 export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
 export const TEST_SASPAY_WEBHOOK_SECRET = 'test-saspay-webhook-secret'
 
@@ -175,7 +173,7 @@ export function buildTestApp({
     paymentGateway,
     imageStore,
     kycDocumentStore,
-    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET, saspay: TEST_SASPAY_WEBHOOK_SECRET },
+    webhookSecrets: { zindua: TEST_ZINDUA_WEBHOOK_SECRET, saspay: TEST_SASPAY_WEBHOOK_SECRET },
     trustedProxyHops,
     originAuthSecret: originAuthSecret ?? null,
     googleSignIn,
@@ -191,7 +189,7 @@ export function buildTestApp({
 }
 
 /**
- * The same app with no Mobile Money gateway, as a deployment without KPay credentials is.
+ * The same app with no Mobile Money gateway, as a deployment without SasPay credentials is.
  *
  * Its own test: a missing gateway must make the endpoint refuse, not fall back to granting the
  * subscription.
@@ -205,7 +203,7 @@ export function buildTestAppWithoutPayments() {
     otpProvider: new RecordingOtpProvider(),
     paymentGateway: null,
     ...testStores(false),
-    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+    webhookSecrets: { zindua: TEST_ZINDUA_WEBHOOK_SECRET, saspay: TEST_SASPAY_WEBHOOK_SECRET },
     trustedProxyHops: TEST_TRUSTED_PROXY_HOPS,
     originAuthSecret: null,
     scheduledTasks: null,

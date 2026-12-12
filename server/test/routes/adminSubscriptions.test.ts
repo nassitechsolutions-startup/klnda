@@ -60,7 +60,7 @@ describe('GET /api/admin/subscriptions/:id', () => {
     const subId = await subscriptionIdFor(businessId)
     await testDb().query(
       `INSERT INTO payments (subscription_id, business_id, provider, provider_ref, amount_xaf, period_label, status, paid_at, idempotency_key)
-       VALUES ($1, $2, 'kpay', 'MM-1234567', 12000, 'août 2026', 'PAYE', now(), gen_random_uuid())`,
+       VALUES ($1, $2, 'saspay', '9c3f2a10-4b7e-4f1a-9d2e-9b6a7c1e4a02', 12000, 'août 2026', 'PAYE', now(), gen_random_uuid())`,
       [subId, businessId],
     )
 
@@ -69,7 +69,7 @@ describe('GET /api/admin/subscriptions/:id', () => {
     const body = response.json()
     expect(body.businessId).toBe(businessId)
     expect(body.payments).toHaveLength(1)
-    expect(body.payments[0]).toMatchObject({ ref: 'MM-1234567', amountXaf: 12000, status: 'PAYE' })
+    expect(body.payments[0]).toMatchObject({ ref: '9c3f2a10-4b7e-4f1a-9d2e-9b6a7c1e4a02', amountXaf: 12000, status: 'PAYE' })
   })
 
   it('404s for an unknown subscription', async () => {

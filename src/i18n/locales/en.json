@@ -1461,7 +1461,7 @@
         "suspended": { "badge": "Account suspended", "title_one": "Your subscription is not available while the account is suspended.", "title_other": "Your subscription is not available while the account is suspended.", "body": "No payment is asked while the account is suspended. Contact support if needed." },
         "prices": "For information: {{monthly}} a month or {{yearly}} a year."
       },
-      "testMode": { "title": "Test mode.", "body": "Payments go through KPay's test environment: no real money is taken. Use the test numbers KPay provides." },
+      "testMode": { "title": "Test mode.", "body": "Payments go through SasPay's test environment: no real money is taken." },
       "statusLabels": {
         "ESSAI": "Free trial",
         "ACTIF": "Active",

@@ -100,7 +100,7 @@ export function initSentry(env: NodeJS.ProcessEnv = process.env, transport?: Sen
     dataCollection: NO_DATA_COLLECTION,
     // Errors only: no tracing, no profiling, no logs (those stay in Cloud Logging). tracesSampleRate is
     // left unset on purpose: even 0 counts as "tracing on" for the SDK. And no trace headers on
-    // outgoing calls: by default they go to every host, telling KPay, Zindua or Google our release.
+    // outgoing calls: by default they go to every host, telling SasPay, Zindua or Google our release.
     tracePropagationTargets: [],
     // Only what the API answers 5xx (lib/errorStatus.ts): a refused request is the API working, and
     // reporting every malformed body would let anyone flood the error quota and bury real failures.

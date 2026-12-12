@@ -20,7 +20,7 @@ function daysBetween(fromKey: string, toKey: string): number {
   return Math.round((new Date(`${toKey}T00:00:00Z`).getTime() - new Date(`${fromKey}T00:00:00Z`).getTime()) / 86_400_000)
 }
 
-/** KPay's own recommended polling interval, and a ceiling of about four minutes. */
+/** Every five seconds, for about four minutes: long enough for a payer to find their phone. */
 const PAYMENT_POLL_INTERVAL_MS = 5_000
 const PAYMENT_POLL_ATTEMPTS = 48
 
@@ -88,7 +88,7 @@ export function ProSubscriptionPage() {
    * §10.5: starting a collection is not paying for it.
    *
    * The server pushes a Mobile Money request to the subscriber's handset and answers 202. The
-   * subscription becomes ACTIF only when KPay's signed webhook settles the payment, so this waits
+   * subscription becomes ACTIF only when SasPay's signed webhook settles the payment, so this waits
    * for that rather than showing success the moment the request was accepted — which is what the
    * screen did while the backend synthesised an instant payment.
    */
@@ -111,9 +111,9 @@ export function ProSubscriptionPage() {
   /**
    * Polls until the payment settles.
    *
-   * Five seconds is KPay's own recommended interval, and it tracks the provider for ninety seconds
-   * after init; the ceiling here is generous enough to cover a subscriber who takes a while to find
-   * their phone. Giving up only stops the polling — the payment itself is still settled by the
+   * Every five seconds: often enough to feel immediate without hammering the API. The ceiling is
+   * generous enough to cover a subscriber who takes a while to approve on their phone (MTN) or on
+   * SasPay's payment page (Orange Money). Giving up only stops the polling — the payment itself is still settled by the
    * webhook or by the reconciliation job, so the next page load shows the truth either way.
    */
   async function waitForPayment(paymentId: string) {
@@ -347,7 +347,7 @@ export function ProSubscriptionPage() {
     <ProLayout>
       <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
 
-      {/* PAYMENTS_MODE=test: KPay's sandbox, no real money. Said where payment happens, so nobody
+      {/* PAYMENTS_MODE=test: SasPay's sandbox, no real money. Said where payment happens, so nobody
           takes a test subscription for a paid one. */}
       {sub.paymentsMode === 'test' && (
         <div role="note" className="mt-4 flex items-start gap-3 rounded-xl border border-status-warning-fg/30 bg-status-warning-bg p-4 text-body-sm text-status-warning-fg">

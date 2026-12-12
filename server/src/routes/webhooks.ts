@@ -1,9 +1,9 @@
 /**
  * Provider callbacks (klnda-spec.md §16).
  *
- *   POST /api/webhooks/mobile-money  -- KPay: signature verified, idempotent (§10.5)
- *   POST /api/webhooks/saspay        -- SasPay: signature + timestamp verified, then verify (§10.5)
- *   POST /api/webhooks/whatsapp      -- WhatsApp delivery statuses; arms the SMS fallback (§15)
+ *   POST /api/webhooks/saspay    -- SasPay payments: signature + timestamp verified, then the status
+ *                                   is read back from SasPay before anything settles (§10.5)
+ *   POST /api/webhooks/whatsapp  -- WhatsApp delivery statuses; arms the SMS fallback (§15)
  *
  * These are the only endpoints in the application that are both unauthenticated and able to change
  * money or notification state, so three properties matter more than anything else here:
@@ -19,19 +19,17 @@
  * They are also exempt from the global rate limit (lib/security.ts): a burst of payment callbacks
  * after an outage is exactly when every one of them must arrive.
  *
- * Note on KPay: its status webhooks are still "en cours d'intégration" per its own reference, so
- * today payments are settled by lib/jobs/reconcilePayments.ts polling the API. This endpoint is
- * what §16 requires and is ready for the day KPay delivers; both paths write through
- * lib/paymentsStore.ts, so whichever arrives first settles the payment and the other is a no-op.
+ * A lost or late SasPay callback is covered by lib/jobs/reconcilePayments.ts, which asks SasPay
+ * directly. Both paths write through lib/paymentsStore.ts, so whichever arrives first settles the
+ * payment and the other is a no-op.
  */
-import { acceptsPaymentEvent, type PaymentsMode } from '../lib/paymentsMode.js'
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import type { Queryable } from '../db.js'
 import { enqueueFallback, loadPreferences } from '../lib/notifications/queue.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from '../lib/notifications/matrix.js'
 import { isSettled } from '../lib/payments.js'
 import { applyPaymentFailure, applyPaymentSuccess, loadSettleablePayment } from '../lib/paymentsStore.js'
-import { isPaymentEvent, KPAY_EVENT_HEADER, KPAY_SIGNATURE_HEADER, parseCallback, snapshotMatchesAmount, verifyWebhookSignature, type PaymentGateway } from '../lib/providers/kpay.js'
+import { snapshotMatchesAmount, type PaymentGateway } from '../lib/providers/paymentGateway.js'
 import {
   isSaspayTransactionEvent,
   parseSaspayEvent,
@@ -40,27 +38,17 @@ import {
   SASPAY_TIMESTAMP_HEADER,
   verifySaspaySignature,
 } from '../lib/providers/saspay.js'
+import { verifyWebhookSignature } from '../lib/webhookSignature.js'
 
 export interface WebhookRoutesOptions extends FastifyPluginOptions {
   db: Queryable
   /** SMS_ENABLED: when off, a failed WhatsApp delivery arms no SMS fallback (matrix.ts). */
   smsEnabled?: boolean
-  /** PAYMENTS_MODE: which payment events may settle anything (lib/paymentsMode.ts). */
-  paymentsMode?: PaymentsMode
-  kpayWebhookSecret: string | undefined
   /** SASPAY_WEBHOOK_SECRET: the signing secret the SasPay dashboard showed once. */
-  saspayWebhookSecret?: string | undefined
+  saspayWebhookSecret: string | undefined
   /** The configured gateway. The SasPay webhook asks it for the payment's real status. */
   paymentGateway?: PaymentGateway | undefined
   whatsappWebhookSecret: string | undefined
-  /**
-   * Whether this deployment is production.
-   *
-   * KPay's sandbox and live environments share one base URL and one webhook endpoint, and every
-   * transaction carries `isTest` through to the callback. A production deployment must therefore
-   * refuse a test event: crediting a subscription from a simulated payment is a free subscription.
-   */
-  isProduction: boolean
 }
 
 /** Fastify discards the raw body once it has parsed JSON; HMAC needs the original bytes. */
@@ -82,7 +70,7 @@ interface NotificationRow {
 }
 
 export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoutesOptions) {
-  const { db, kpayWebhookSecret, saspayWebhookSecret, paymentGateway, whatsappWebhookSecret, isProduction, smsEnabled = true, paymentsMode = 'live' } = opts
+  const { db, saspayWebhookSecret, paymentGateway, whatsappWebhookSecret, smsEnabled = true } = opts
 
   // Keeps the body as received, for the signature. Re-serialising the parsed object would change
   // key order and whitespace and invalidate every signature. Scoped to this plugin, so the rest
@@ -105,139 +93,6 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
   })
 
   /**
-   * §10.5 / §16: "KPay : idempotent, signature vérifiée".
-   *
-   * The signature is verified before anything is read out of the payload, because an unverified
-   * payload is an unauthenticated stranger's input and this endpoint can mark a subscription paid.
-   */
-  fastify.post('/mobile-money', async (request: FastifyRequest, reply: FastifyReply) => {
-    const rawBody = (request as RawBodyRequest).rawBody ?? ''
-
-    // No secret configured means no request can be verified, so none is accepted. Failing closed
-    // is the only safe reading: the alternative is an open endpoint that grants subscriptions
-    // (ASVS L3 V13 — no insecure default).
-    if (!kpayWebhookSecret) {
-      request.log.error({ webhook: 'mobile-money' }, 'KPAY_WEBHOOK_SECRET is not configured; refusing the callback')
-      reply.code(503).send({ error: { code: 'WEBHOOK_NOT_CONFIGURED' } })
-      return
-    }
-
-    const signature = request.headers[KPAY_SIGNATURE_HEADER]
-    if (!verifyWebhookSignature(rawBody, typeof signature === 'string' ? signature : undefined, kpayWebhookSecret)) {
-      // 401 and nothing more. The response says nothing about what was wrong with the signature,
-      // and the log carries no part of the payload — it is unauthenticated input (V14).
-      request.log.warn({ webhook: 'mobile-money' }, 'Rejected a callback with an invalid signature')
-      reply.code(401).send({ error: { code: 'INVALID_SIGNATURE' } })
-      return
-    }
-
-    const eventHeader = request.headers[KPAY_EVENT_HEADER]
-    const callback = parseCallback(request.body, typeof eventHeader === 'string' ? eventHeader : null)
-
-    // payout.* and refund.* reach this endpoint whenever no type-specific callback URL is
-    // configured in the dashboard. Neither settles a subscription payment, and acting on one
-    // would move the wrong row. 200, because retrying will not change what the event is.
-    if (!isPaymentEvent(callback.event)) {
-      reply.code(200).send({ status: 'ignored', reason: 'not-a-payment-event' })
-      return
-    }
-
-    // A simulated payment must never credit a real subscription, and in test mode (PAYMENTS_MODE=
-    // test) a real one must not settle a test period either: each mode settles its own kind only
-    // (lib/paymentsMode.ts). Outside production both are accepted, so the sandbox stays usable.
-    if (!acceptsPaymentEvent(callback.isTest, paymentsMode, isProduction)) {
-      request.log.error({ webhook: 'mobile-money', paymentsMode, isTest: callback.isTest }, 'Refused a payment event of the wrong kind for this mode')
-      reply.code(200).send({ status: 'ignored', reason: paymentsMode === 'test' ? 'live-event' : 'test-event' })
-      return
-    }
-
-    if (!callback.externalId && !callback.providerRef) {
-      request.log.warn({ webhook: 'mobile-money' }, 'Signed callback carried no identifier')
-      reply.code(200).send({ status: 'ignored' })
-      return
-    }
-
-    const payment = await loadSettleablePayment(db, callback.externalId, callback.providerRef)
-    if (!payment) {
-      // Signed, so it is from KPay, but about a payment we do not have. 200: retrying will not
-      // make the row appear, and a 404 would loop forever.
-      request.log.warn({ webhook: 'mobile-money' }, 'Signed callback for an unknown payment')
-      reply.code(200).send({ status: 'ignored' })
-      return
-    }
-
-    // The raw body is always recorded — including for a redelivery and for a status not acted on
-    // — so a provider-shape mismatch is diagnosable from the database instead of invisible.
-    await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
-
-    if (isSettled(payment.status)) {
-      // Money taken for a payment we already wrote off. The reconciliation job gives up on a
-      // collection nobody approved after ABANDON_AFTER_HOURS and records it as ECHEC; if the
-      // subscriber then approves it, KPay reports it paid and the row is no longer PENDING, so
-      // nothing applies it. The business has paid and received nothing.
-      //
-      // This is deliberately not auto-settled: reversing a written-off payment hours later would
-      // start a subscription period from the wrong instant, and the attempt has already been
-      // counted against the two-strikes rule. It is logged at error level instead, because the
-      // one thing that must not happen is for it to pass unnoticed — it needs a human to refund
-      // or to credit the period.
-      if (callback.status === 'paid' && payment.status === 'ECHEC') {
-        request.log.error(
-          { webhook: 'mobile-money', paymentId: payment.id, businessId: payment.business_id, amountXaf: payment.amount_xaf },
-          'KPay settled a payment this deployment had already written off — needs manual reconciliation',
-        )
-        reply.code(200).send({ status: 'already-settled', reason: 'settled-after-write-off' })
-        return
-      }
-
-      // Otherwise: redelivery of a callback already applied. Normal provider behaviour, accepted
-      // and changing nothing. This is the idempotency §119 asks for.
-      reply.code(200).send({ status: 'already-settled' })
-      return
-    }
-
-    if (callback.status === 'pending') {
-      reply.code(200).send({ status: 'pending' })
-      return
-    }
-
-    if (callback.status === 'paid') {
-      // The amount is checked against what was asked for, not taken on trust.
-      //
-      // The payload is signed, so this is not about a forged callback in the ordinary case — it is
-      // defence in depth for the two ways the figures can still diverge: a leaked webhook secret
-      // letting someone claim a token payment settles a yearly plan, and a provider-side error
-      // reporting a partial collection as complete. Granting a full period for less than the full
-      // amount is the kind of mistake that is only noticed at reconciliation.
-      //
-      // `amount` is the gross figure KPay was asked to collect, not the net it credits after its
-      // commission, so it matches payments.amount_xaf exactly. A callback that omits it entirely
-      // is accepted: there is nothing to disagree with.
-      if (callback.amountXaf !== null && callback.amountXaf !== payment.amount_xaf) {
-        request.log.error(
-          { webhook: 'mobile-money', paymentId: payment.id, expected: payment.amount_xaf, reported: callback.amountXaf },
-          'Refused a settlement whose amount does not match the payment',
-        )
-        // 200: retrying will not make the figures agree, and the payment stays PENDING so the
-        // reconciliation job asks KPay directly rather than this being silently dropped.
-        reply.code(200).send({ status: 'ignored', reason: 'amount-mismatch' })
-        return
-      }
-
-      const applied = await applyPaymentSuccess(db, payment, { msisdn: callback.msisdn, providerRef: callback.providerRef })
-      reply.code(200).send({ status: applied ? 'paid' : 'already-settled' })
-      return
-    }
-
-    const applied = await applyPaymentFailure(db, payment, {
-      code: callback.failureCode,
-      message: callback.failureMessage,
-      msisdn: callback.msisdn,
-    })
-    reply.code(200).send({ status: applied ? 'failed' : 'already-settled' })
-  })
-
-  /**
    * §10.5 / §16: SasPay's payment events.
    *
    * Authenticated twice. First the signature: an HMAC over `timestamp.rawBody`, with the timestamp
@@ -246,7 +101,7 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
    * back from SasPay's own verify endpoint with our API key. A leaked webhook secret therefore
    * cannot settle anything SasPay itself does not report as paid.
    *
-   * That read-back is also why there is no isTest check here, unlike KPay: in production the API key
+   * That read-back is also why there is no separate test-or-live flag to check: in production the API key
    * is a test key in test mode and a live key in live mode (lib/providers/gateways.ts refuses any
    * other pairing), and a payment that verify returns through that key belongs to that environment.
    * Outside production either key is accepted on purpose (the sandbox must stay usable), so a
@@ -329,10 +184,10 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
     // success) must not overwrite the callback that actually settled it.
     await db.query("UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2 AND status = 'PENDING'", [rawBody || '{}', payment.id])
 
-    if (!paymentGateway || paymentGateway.name !== 'saspay') {
+    if (!paymentGateway) {
       // The status cannot be confirmed without the SasPay client. 503 so SasPay retries once the
       // deployment is configured; the reconciliation job does not cover this case either.
-      request.log.error({ webhook: 'saspay', paymentId: payment.id }, 'SasPay callback received but SasPay is not the configured gateway')
+      request.log.error({ webhook: 'saspay', paymentId: payment.id }, 'SasPay callback received but no payment gateway is configured')
       reply.code(503).send({ error: { code: 'PAYMENTS_NOT_CONFIGURED' } })
       return
     }
@@ -356,7 +211,9 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
 
     if (isSettled(payment.status)) {
       if (snapshot.status === 'paid' && payment.status === 'ECHEC') {
-        // Same case as KPay's: money taken for a payment already written off. Needs a human.
+        // Money taken for a payment already written off (the collection timed out on our side and
+        // was recorded as failed). Not settled automatically: the attempt is closed and a period
+        // starting now would be wrong. Logged at error level, because a human must refund or credit.
         request.log.error(
           { webhook: 'saspay', paymentId: payment.id, businessId: payment.business_id, amountXaf: payment.amount_xaf },
           'SasPay settled a payment this deployment had already written off — needs manual reconciliation',

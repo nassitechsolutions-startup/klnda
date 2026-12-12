@@ -1476,7 +1476,7 @@
         "suspended": { "badge": "Compte suspendu", "title_one": "Votre abonnement n'est pas disponible pendant la suspension.", "title_other": "Votre abonnement n'est pas disponible pendant la suspension.", "body": "Aucun paiement n'est demandé tant que le compte est suspendu. Contactez le support si besoin." },
         "prices": "Pour information : {{monthly}} par mois ou {{yearly}} par an."
       },
-      "testMode": { "title": "Mode test.", "body": "Les paiements passent par l'environnement de test de KPay : aucun argent réel n'est débité. Utilisez les numéros de test fournis par KPay." },
+      "testMode": { "title": "Mode test.", "body": "Les paiements passent par l'environnement de test de SasPay : aucun argent réel n'est débité." },
       "statusLabels": {
         "ESSAI": "Essai gratuit",
         "ACTIF": "Actif",

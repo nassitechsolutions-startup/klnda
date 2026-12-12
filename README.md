@@ -25,7 +25,7 @@ services, hours and requests, and get discovered on the marketplace.
 - **Frontend**: React 19 + TypeScript, Vite, Tailwind CSS v4 (`src/styles/theme.css` holds the
   klnda design system, light and dark), React Router, i18next (French default, English complete).
 - **Backend**: Node + Fastify, Postgres 18 on Neon, Cloudflare R2 for files.
-- **Providers**: Zindua (WhatsApp, e-mail), MboaSMS (SMS), KPay (Mobile Money).
+- **Providers**: Zindua (WhatsApp, e-mail), MboaSMS (SMS), SasPay (Mobile Money).
 - **Testing**: Vitest and React Testing Library; the API tests run against a real Postgres.
 
 The reasoning behind each choice, and the rules every change follows, are in

@@ -26,7 +26,7 @@ import { isTaskName, TaskUnavailableError, type TaskName, type TaskRunners } fro
  * 500 when the task failed. For Cloud Run billed per request, which takes the CPU away from an
  * instance once its response is sent: work started after a 202 would stall there until the next
  * request. The scheduler then calls the run.app address directly, which has no 100-second limit.
- * A task its configuration does not allow to run (no KPay keys, console delivery) is refused with
+ * A task its configuration does not allow to run (no SasPay key, console delivery) is refused with
  * 503 up front, so the caller's log shows it rather than a 202 for work that can only fail.
  *
  * A second call for a task still running in this process is refused with 409. Two instances running

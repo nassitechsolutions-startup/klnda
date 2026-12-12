@@ -1,10 +1,10 @@
 /**
- * One-off runner that reconciles pending Mobile Money payments against KPay.
+ * One-off runner that reconciles pending Mobile Money payments against SasPay.
  *
  *   npm run reconcile
  *
- * Why this exists alongside the webhook: KPay's own documentation states that a transaction the
- * subscriber never acts on stays pending and sends no webhook at all. Without this pass, such a
+ * Why this exists alongside the webhook: a collection the payer never approves stays pending and
+ * sends no outcome at all. Without this pass, such a
  * payment would sit PENDING forever — never counting as a failed attempt, never letting the
  * business try again. It also catches a webhook that genuinely never arrived.
  *

@@ -163,7 +163,7 @@ describe('ProSubscriptionPage', () => {
   })
 
   // PAYMENTS_MODE=test: nobody should take a sandbox subscription for a paid one.
-  it('says payments are test payments while KPay runs in test mode', async () => {
+  it('says payments are test payments while SasPay runs in test mode', async () => {
     renderPage({ '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, paymentsMode: 'test' }) })
 
     expect(await screen.findByText('Mode test.')).toBeInTheDocument()
@@ -197,7 +197,7 @@ describe('ProSubscriptionPage', () => {
   })
 
   // §10.5: starting a collection is not paying for it. The server pushes a Mobile Money request to
-  // the subscriber's handset and answers 202; the subscription becomes ACTIF only once KPay's
+  // the subscriber's handset and answers 202; the subscription becomes ACTIF only once SasPay's
   // signed webhook settles the payment. The screen must say that rather than claim success.
   it('asks the professional to approve the request on their phone', async () => {
     const user = userEvent.setup()
@@ -331,7 +331,7 @@ describe('ProSubscriptionPage', () => {
     await screen.findByText('Essai gratuit en cours')
     await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
 
-    // Polls on KPay's own recommended five-second interval, so this genuinely waits for one tick.
+    // Polls every five seconds, so this genuinely waits for one tick.
     expect(await screen.findByText('Abonnement activé.', undefined, { timeout: 15_000 })).toBeInTheDocument()
   })
 
@@ -363,7 +363,7 @@ describe('ProSubscriptionPage', () => {
     expect(await screen.findByRole('alert', undefined, { timeout: 15_000 })).toHaveTextContent("Le paiement n'a pas abouti")
   })
 
-  // A deployment without KPay credentials refuses rather than granting the subscription. The screen
+  // A deployment without SasPay credentials refuses rather than granting the subscription. The screen
   // has to explain that instead of showing a generic error.
   it('explains that Mobile Money is unavailable', async () => {
     const user = userEvent.setup()

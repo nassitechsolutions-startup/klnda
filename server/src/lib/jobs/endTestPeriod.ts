@@ -1,7 +1,7 @@
 import type { Queryable } from '../../db.js'
 
 /**
- * Ends every subscription a KPay sandbox payment paid for (PAYMENTS_MODE=test), once payments are
+ * Ends every subscription a SasPay sandbox payment paid for (PAYMENTS_MODE=test), once payments are
  * live (lib/paymentsMode.ts).
  *
  * The test period exists so the client can try subscriptions without real money. What it granted

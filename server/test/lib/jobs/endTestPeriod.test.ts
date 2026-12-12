@@ -3,7 +3,7 @@ import { endTestPeriodSubscriptions } from '../../../src/lib/jobs/endTestPeriod.
 import { createTestBusiness } from '../../helpers/fixtures.js'
 import { testDb } from '../../helpers/testDb.js'
 
-// What a KPay sandbox payment granted ends when payments go live (lib/paymentsMode.ts): nothing that
+// What a SasPay sandbox payment granted ends when payments go live (lib/paymentsMode.ts): nothing that
 // was never paid for may outlive the test period.
 async function aSubscription(opts: { grantedByTest: boolean; trialLeftDays: number }) {
   const { businessId } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })

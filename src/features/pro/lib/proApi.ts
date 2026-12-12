@@ -128,7 +128,7 @@ export type SubscriptionStatus = 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESIL
 export type SubscriptionPlan = 'trial' | 'monthly' | 'yearly'
 
 export interface ProSubscription {
-  /** "test" while payments go through KPay's sandbox (server lib/paymentsMode.ts). */
+  /** "test" while payments go through SasPay's sandbox (server lib/paymentsMode.ts). */
   paymentsMode?: 'live' | 'test'
   status: SubscriptionStatus
   plan: SubscriptionPlan
