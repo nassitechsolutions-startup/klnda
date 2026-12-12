@@ -1507,6 +1507,8 @@
       "lateDays_other": "{{count}} jours",
       "payMobileMoney": "Payer par Mobile Money",
       "payment": {
+        "numberLabel": "Numéro Mobile Money à débiter",
+        "numberHint": "MTN MoMo ou Orange Money. Par défaut, celui de votre compte : vous pouvez payer depuis n'importe quel autre numéro.",
         "checkoutTitle": "Finalisez le paiement Orange Money",
         "checkoutBody": "Ouvrez la page de paiement sécurisée pour approuver la demande. Cette page se mettra à jour toute seule une fois le paiement confirmé.",
         "checkoutOpen": "Ouvrir la page de paiement",
@@ -1518,7 +1520,7 @@
         "notConfigured": "Le paiement Mobile Money n'est pas disponible pour le moment.",
         "initFailed": "Impossible de joindre l'opérateur Mobile Money. Réessayez dans un instant.",
         "alreadyPending": "Une demande de paiement attend déjà votre validation sur votre téléphone.",
-        "phoneInvalid": "Ce numéro n'est pas reconnu comme un numéro Mobile Money."
+        "phoneInvalid": "Ce numéro n'est pas un numéro MTN MoMo ou Orange Money valide : 9 chiffres commençant par 6, par exemple 6 77 12 34 56."
       },
       "reactivate": "Réactiver l'abonnement",
       "cancelCta": "Résilier mon abonnement",

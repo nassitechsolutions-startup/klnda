@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { useSession } from '@/hooks/useSession'
 import { formatFcfa } from '@/lib/currency'
 import { ApiRequestError } from '@/lib/api'
@@ -24,6 +26,12 @@ function daysBetween(fromKey: string, toKey: string): number {
 const PAYMENT_POLL_INTERVAL_MS = 5_000
 const PAYMENT_POLL_ATTEMPTS = 48
 
+/** +237677123456 -> "677 12 34 56": the way a Cameroonian number is read and typed. */
+function localNumber(e164: string | null | undefined): string {
+  const digits = (e164 ?? '').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, '')
+  return digits.length === 9 ? `${digits.slice(0, 3)} ${digits.slice(3, 5)} ${digits.slice(5, 7)} ${digits.slice(7)}` : ''
+}
+
 export function ProSubscriptionPage() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
@@ -37,6 +45,8 @@ export function ProSubscriptionPage() {
   const [activating, setActivating] = useState(false)
   const [pendingPayment, setPendingPayment] = useState<proApi.PendingPayment | null>(null)
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  /** The Mobile Money number to debit: the account's by default, any MTN or Orange number the payer types. */
+  const [msisdn, setMsisdn] = useState('')
   const [reactivating, setReactivating] = useState(false)
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [cancelSubmitting, setCancelSubmitting] = useState(false)
@@ -56,6 +66,7 @@ export function ProSubscriptionPage() {
         }
         setAwaiting(null)
         setSubscription(sub)
+        setMsisdn((current) => current || localNumber(sub.defaultMsisdn))
         if (sub.plan === 'monthly' || sub.plan === 'yearly') setSelectedPlan(sub.plan)
         // A payment still waiting for approval (page reloaded, tab reopened): show it again, with
         // the Orange Money page when there is one, and keep watching it. Without this the button
@@ -96,7 +107,7 @@ export function ProSubscriptionPage() {
     setActivating(true)
     setPaymentError(null)
     try {
-      const started = await proApi.activateSubscription(selectedPlan)
+      const started = await proApi.activateSubscription(selectedPlan, msisdn.trim() || undefined)
       setSubscription(started.subscription)
       setPendingPayment(started.pendingPayment)
       proApi.getPayments().then((p) => setPayments(p.payments))
@@ -423,6 +434,26 @@ export function ProSubscriptionPage() {
                 <div role="alert" className="mt-5 rounded-lg border border-rose-300 bg-surface-brand-soft px-4 py-3.5 text-body-sm text-rose-600">
                   {paymentError}
                 </div>
+              )}
+
+              {sub.status !== 'RESILIE' && !pendingPayment && (
+                <Field
+                  htmlFor="payment-msisdn"
+                  label={t('pro.subscription.payment.numberLabel')}
+                  hint={t('pro.subscription.payment.numberHint')}
+                  className="mt-5 max-w-sm"
+                >
+                  <Input
+                    id="payment-msisdn"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="6XX XX XX XX"
+                    value={msisdn}
+                    onChange={(e) => setMsisdn(e.target.value)}
+                    maxLength={20}
+                  />
+                </Field>
               )}
 
               <div className="mt-5 flex flex-wrap gap-2.5">

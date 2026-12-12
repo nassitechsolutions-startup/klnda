@@ -365,6 +365,44 @@ describe('ProSubscriptionPage', () => {
 
   // A deployment without SasPay credentials refuses rather than granting the subscription. The screen
   // has to explain that instead of showing a generic error.
+  // The account number is only a default: a subscriber often pays from another phone or operator.
+  it('starts from the account number and debits the one the payer types instead', async () => {
+    const user = userEvent.setup()
+    const bodies: unknown[] = []
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, defaultMsisdn: '+237677123456' }),
+      '/api/pro/subscription/activate': (info) => {
+        bodies.push(info.body)
+        return jsonResponse(202, { subscription: SUB_ESSAI, pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237699001122', status: 'PENDING' } })
+      },
+    })
+
+    const field = await screen.findByLabelText('Numéro Mobile Money à débiter')
+    expect(field).toHaveValue('677 12 34 56')
+    await user.clear(field)
+    await user.type(field, '699 00 11 22')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ plan: 'monthly', msisdn: '699 00 11 22' })
+    expect(await screen.findByText(/\+237699001122/)).toBeInTheDocument()
+  })
+
+  it('says so when the typed number is not an MTN or Orange number', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, defaultMsisdn: '+237677123456' }),
+      '/api/pro/subscription/activate': () => jsonResponse(400, { error: { code: 'PHONE_INVALID', field: 'msisdn' } }),
+    })
+
+    const field = await screen.findByLabelText('Numéro Mobile Money à débiter')
+    await user.clear(field)
+    await user.type(field, '612')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("n'est pas un numéro MTN MoMo ou Orange Money valide")
+  })
+
   it('explains that Mobile Money is unavailable', async () => {
     const user = userEvent.setup()
     renderPage({
