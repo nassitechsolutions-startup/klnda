@@ -1492,6 +1492,9 @@
       "lateDays_other": "{{count}} days",
       "payMobileMoney": "Pay by Mobile Money",
       "payment": {
+        "checkoutTitle": "Complete the Orange Money payment",
+        "checkoutBody": "Open the secure payment page to approve the request. This page updates by itself once the payment is confirmed.",
+        "checkoutOpen": "Open the payment page",
         "pendingTitle": "Approve the payment on your phone",
         "pendingBody": "A Mobile Money request was sent to {{msisdn}}. Approve it to activate your subscription.",
         "waiting": "Waiting for approval…",

@@ -1507,6 +1507,9 @@
       "lateDays_other": "{{count}} jours",
       "payMobileMoney": "Payer par Mobile Money",
       "payment": {
+        "checkoutTitle": "Finalisez le paiement Orange Money",
+        "checkoutBody": "Ouvrez la page de paiement sécurisée pour approuver la demande. Cette page se mettra à jour toute seule une fois le paiement confirmé.",
+        "checkoutOpen": "Ouvrir la page de paiement",
         "pendingTitle": "Validez le paiement sur votre téléphone",
         "pendingBody": "Une demande Mobile Money a été envoyée au {{msisdn}}. Approuvez-la pour activer votre abonnement.",
         "waiting": "En attente de validation…",

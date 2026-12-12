@@ -189,6 +189,11 @@ export interface PendingPayment {
   /** The number the request was pushed to, so the screen can say which handset to look at. */
   msisdn: string
   status: 'PENDING'
+  /**
+   * Orange Money through SasPay sends no push: the payer approves on this page instead. Null when
+   * the request went to the handset. Always https (checked by the server).
+   */
+  checkoutUrl?: string | null
 }
 
 export interface ActivateSubscriptionResult {

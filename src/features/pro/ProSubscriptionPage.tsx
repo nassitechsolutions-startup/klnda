@@ -384,12 +384,30 @@ export function ProSubscriptionPage() {
                   className="mt-5 flex items-start gap-3 rounded-lg border border-rose-300 bg-surface-brand-soft px-4 py-3.5"
                 >
                   <Icon name="smartphone" size={18} className="mt-0.5 shrink-0 text-rose-500" />
-                  <div>
-                    <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.pendingTitle')}</div>
-                    <div className="mt-0.5 text-body-sm text-ink-muted">
-                      {t('pro.subscription.payment.pendingBody', { msisdn: pendingPayment.msisdn })}
+                  {pendingPayment.checkoutUrl?.startsWith('https://') ? (
+                    <div>
+                      <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.checkoutTitle')}</div>
+                      <div className="mt-0.5 text-body-sm text-ink-muted">{t('pro.subscription.payment.checkoutBody')}</div>
+                      {/* A link the user clicks, not an automatic redirect: this page keeps watching
+                          the payment while the approval happens in the other tab. */}
+                      <a
+                        href={pendingPayment.checkoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-2 rounded-md bg-rose-500 px-4 py-2 text-body-sm font-semibold text-white hover:bg-rose-600"
+                      >
+                        <Icon name="external-link" size={16} />
+                        {t('pro.subscription.payment.checkoutOpen')}
+                      </a>
                     </div>
-                  </div>
+                  ) : (
+                    <div>
+                      <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.pendingTitle')}</div>
+                      <div className="mt-0.5 text-body-sm text-ink-muted">
+                        {t('pro.subscription.payment.pendingBody', { msisdn: pendingPayment.msisdn })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

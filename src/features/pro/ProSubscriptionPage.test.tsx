@@ -223,6 +223,51 @@ describe('ProSubscriptionPage', () => {
     expect(screen.queryByText('Abonnement activé.')).not.toBeInTheDocument()
   })
 
+  // Orange Money through SasPay: no push, the approval happens on SasPay's page.
+  it('offers the Orange Money payment page when the operator sends no push', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': (info) =>
+        info.body
+          ? jsonResponse(202, {
+              subscription: SUB_ESSAI,
+              pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237690001122', status: 'PENDING', checkoutUrl: 'https://pay.saspay.me/c/abc' },
+            })
+          : jsonResponse(200, SUB_ESSAI),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    const link = await screen.findByRole('link', { name: 'Ouvrir la page de paiement' })
+    expect(link).toHaveAttribute('href', 'https://pay.saspay.me/c/abc')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByText('Validez le paiement sur votre téléphone')).not.toBeInTheDocument()
+  })
+
+  // Defence in depth: a link that is not https is never offered, whatever the server sent.
+  it('never offers a payment link that is not https', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': (info) =>
+        info.body
+          ? jsonResponse(202, {
+              subscription: SUB_ESSAI,
+              pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237690001122', status: 'PENDING', checkoutUrl: 'javascript:alert(1)' },
+            })
+          : jsonResponse(200, SUB_ESSAI),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByText('Validez le paiement sur votre téléphone')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ouvrir la page de paiement' })).not.toBeInTheDocument()
+  })
+
   // A second push would ask the subscriber to approve two debits for the same period.
   it('does not offer a second payment while one is awaiting approval', async () => {
     const user = userEvent.setup()
