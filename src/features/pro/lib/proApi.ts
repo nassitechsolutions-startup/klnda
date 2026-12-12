@@ -130,6 +130,8 @@ export type SubscriptionPlan = 'trial' | 'monthly' | 'yearly'
 export interface ProSubscription {
   /** "test" while payments go through SasPay's sandbox (server lib/paymentsMode.ts). */
   paymentsMode?: 'live' | 'test'
+  /** The number the payment form starts from (the account's); the payer can change it. */
+  defaultMsisdn?: string | null
   status: SubscriptionStatus
   plan: SubscriptionPlan
   amountXaf: number

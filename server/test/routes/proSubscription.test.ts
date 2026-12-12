@@ -205,6 +205,36 @@ describe('POST /api/pro/subscription/activate', () => {
     expect(paymentGateway.lastCollection().msisdn).toBe('+237655001122')
   })
 
+  // A typo must not quietly become a debit on the account's own number: the payer chose a phone.
+  it('refuses a typed number it cannot read instead of falling back to the account number', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    for (const msisdn of ['6550011', '237 755 00 11 22', 'abc']) {
+      const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly', msisdn } })
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toEqual({ error: { code: 'PHONE_INVALID', field: 'msisdn' } })
+    }
+    expect(paymentGateway.collections).toHaveLength(0)
+    const payments = await testDb().query('SELECT 1 FROM payments WHERE business_id = $1', [businessId])
+    expect(payments.rows).toHaveLength(0)
+  })
+
+  it('gives the payment form the account number to start from', async () => {
+    const { app } = buildTestApp()
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+    const expected = (await testDb().query<{ phone: string }>(
+      'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone FROM businesses b JOIN users u ON u.id = b.owner_user_id WHERE b.id = $1',
+      [businessId],
+    )).rows[0]!.phone
+
+    const response = await app.inject({ method: 'GET', url: '/api/pro/subscription', headers: { cookie } })
+
+    expect(response.json().defaultMsisdn).toBe(expected)
+  })
+
   // The debit goes down the operator's rail, so a number whose operator is not known is a field
   // error rather than a payment sent down a guessed rail.
   it('refuses a number the provider cannot route', async () => {

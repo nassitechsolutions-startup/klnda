@@ -154,7 +154,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   const { db, paymentGateway, paymentsMode = 'live' } = opts
 
   fastify.get('/subscription', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { business } = await requirePro(db, request)
+    const { user, business } = await requirePro(db, request)
     const prices = await loadPlatformPrices(db)
     const subscription = await loadOrInitSubscription(db, business)
     if (!subscription) {
@@ -172,9 +172,16 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       })
       return
     }
+    // The number the payment form starts from: the owner's own, else the business line (the same
+    // COALESCE activate uses). The owner's own data, shown to the owner only; they can change it.
+    const owner = await db.query<{ phone: string | null }>(
+      'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone FROM users u JOIN businesses b ON b.id = $2 WHERE u.id = $1',
+      [user.id, business.id],
+    )
+    const defaultMsisdn = owner.rows[0]?.phone ?? null
     // paymentsMode travels with the subscription itself, so the test-mode banner does not depend on
     // the public settings having loaded.
-    reply.send({ ...serializeSubscription(subscription, prices), paymentsMode })
+    reply.send({ ...serializeSubscription(subscription, prices), paymentsMode, defaultMsisdn })
   })
 
   /**
@@ -229,7 +236,11 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone, u.email, u.full_name FROM users u JOIN businesses b ON b.id = $2 WHERE u.id = $1',
       [user.id, business.id],
     )
-    const msisdn = normalizeMsisdn(body.msisdn) ?? owner.rows[0]?.phone ?? null
+    // A number the caller typed is used or refused, never swapped for another one: falling back to
+    // the account's number on a typo would send the debit to a phone the payer did not choose.
+    const typed = body.msisdn?.trim() ? normalizeMsisdn(body.msisdn) : null
+    if (body.msisdn?.trim() && !typed) throw Errors.validation('msisdn', 'PHONE_INVALID')
+    const msisdn = typed ?? owner.rows[0]?.phone ?? null
     if (!msisdn) throw Errors.validation('msisdn', 'REQUIRED')
 
     // The operator has to be known before the amount is sent: the debit goes down that rail. SasPay
