@@ -246,9 +246,13 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
    * back from SasPay's own verify endpoint with our API key. A leaked webhook secret therefore
    * cannot settle anything SasPay itself does not report as paid.
    *
-   * That read-back is also why there is no isTest check here, unlike KPay: the API key is a test
-   * key in test mode and a live key in live mode (asserted at start-up, lib/paymentsMode.ts), and a
-   * payment that verify returns through that key belongs to that environment.
+   * That read-back is also why there is no isTest check here, unlike KPay: in production the API key
+   * is a test key in test mode and a live key in live mode (lib/providers/gateways.ts refuses any
+   * other pairing), and a payment that verify returns through that key belongs to that environment.
+   * Outside production either key is accepted on purpose (the sandbox must stay usable), so a
+   * staging deployment given a live key with PAYMENTS_MODE=test would record real payments as test
+   * ones. Deliberately not guarded here: it needs a misconfigured non-production deployment, and
+   * production cannot start that way.
    *
    * Answers: 503 when unconfigured or when SasPay cannot be asked (it retries), 401 on a bad
    * signature, and 200 for everything handled or that a retry would not change.
@@ -299,18 +303,31 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
       return
     }
 
-    const found = await db.query<{ id: string }>("SELECT id FROM payments WHERE provider = 'saspay' AND provider_ref = $1 LIMIT 1", [
-      event.paymentId,
-    ])
+    // SasPay rows only, by SasPay's id; or by our own id echoed in the metadata, for a row whose
+    // collection timed out before SasPay's id was stored (and only then: a row that already has a
+    // SasPay id is never matched to another one).
+    const found = await db.query<{ id: string }>(
+      `SELECT id FROM payments
+        WHERE provider = 'saspay'
+          AND (provider_ref = $1 OR ($2::uuid IS NOT NULL AND provider_ref IS NULL AND id = $2::uuid))
+        LIMIT 1`,
+      [event.paymentId, event.ourPaymentId],
+    )
     const payment = found.rows[0] ? await loadSettleablePayment(db, found.rows[0].id, null) : null
     if (!payment) {
-      // Signed, but about a payment we do not have (another integration on the same merchant, or
-      // a payout). Retrying will not make the row appear.
+      // Signed, but about a payment we do not have (another integration on the same merchant).
+      // Retrying will not make the row appear. A success is logged at error level: if it is ours,
+      // money was taken for nothing we can see, and a human has to look.
+      if (event.event === 'transaction.success') {
+        request.log.error({ webhook: 'saspay', saspayPaymentId: event.paymentId }, 'SasPay reported a success for a payment this deployment cannot find')
+      }
       reply.code(200).send({ status: 'ignored' })
       return
     }
 
-    await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
+    // Recorded only while the payment is open: a later event (a replay, a cancelled after a
+    // success) must not overwrite the callback that actually settled it.
+    await db.query("UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2 AND status = 'PENDING'", [rawBody || '{}', payment.id])
 
     if (!paymentGateway || paymentGateway.name !== 'saspay') {
       // The status cannot be confirmed without the SasPay client. 503 so SasPay retries once the

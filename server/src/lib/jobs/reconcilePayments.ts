@@ -143,7 +143,7 @@ export async function reconcilePendingPayments(deps: ReconcileDeps): Promise<Rec
           result.stillPending += 1
           continue
         }
-        if (await applyPaymentSuccess(db, payment, { msisdn: snapshot.msisdn, providerRef: snapshot.providerRef })) {
+        if (await applyPaymentSuccess(db, payment, { msisdn: snapshot.msisdn, providerRef: snapshot.providerRef, netAmountXaf: snapshot.netAmountXaf, feeAmountXaf: snapshot.feeAmountXaf })) {
           result.paid += 1
         }
         continue

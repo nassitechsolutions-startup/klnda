@@ -115,6 +115,13 @@ describe('POST /api/pro/subscription/activate', () => {
       ])
     ).rows[0]
     expect(row).toEqual({ provider: 'saspay', provider_ref: paymentGateway.nextProviderRef, status: 'PENDING' })
+    // Kept with the payment, so a reload can offer the page again while it is pending...
+    const listed = await app.inject({ method: 'GET', url: '/api/pro/payments', headers: { cookie } })
+    expect(listed.json().payments[0]).toMatchObject({ status: 'PENDING', checkoutUrl: 'https://pay.saspay.me/c/abc' })
+    // ...and no longer offered once the payment is settled.
+    await testDb().query("UPDATE payments SET status = 'ECHEC' WHERE id = $1", [body.pendingPayment.id])
+    const after = await app.inject({ method: 'GET', url: '/api/pro/payments', headers: { cookie } })
+    expect(after.json().payments[0].checkoutUrl).toBeNull()
     expect(paymentGateway.lastCollection().customer?.email.toLowerCase()).toBe(ownerEmail.toLowerCase())
     // Starting the collection activates nothing: only SasPay's confirmation does.
     expect(body.subscription.status).toBe('ESSAI')
@@ -199,9 +206,10 @@ describe('POST /api/pro/subscription/activate', () => {
   })
 
   // The attempt is recorded as a failure rather than left PENDING: it will never settle, and
-  // §10.5 counts attempts. Discarding the row would make a provider outage invisible in the
-  // payment history.
-  it('records a failed attempt when the provider cannot be reached', async () => {
+  // discarding the row would make a provider outage invisible in the payment history. It is not
+  // one of §10.5's two failed debits, though: nothing was put to the payer, and an outage must not
+  // make a business IMPAYE (CONTRIBUTING.md: not every failure is the failure you are counting).
+  it('records a provider failure without counting it as a failed debit', async () => {
     const { app, paymentGateway } = buildTestApp()
     paymentGateway.failInitiation = new Error('KPay is unreachable')
     const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })
@@ -225,7 +233,24 @@ describe('POST /api/pro/subscription/activate', () => {
     const subscription = (
       await testDb().query<{ failed_attempts: number }>('SELECT failed_attempts FROM subscriptions WHERE business_id = $1', [businessId])
     ).rows[0]
-    expect(subscription?.failed_attempts).toBe(1)
+    expect(subscription?.failed_attempts).toBe(0)
+  })
+
+  it('does not make a business IMPAYE after two provider outages in a row', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    paymentGateway.failInitiation = new Error('SasPay refused the request (HTTP 500)')
+    const { businessId, ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ACTIF' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    for (let i = 0; i < 2; i++) {
+      const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+      expect(response.statusCode).toBe(502)
+    }
+
+    const subscription = (
+      await testDb().query<{ status: string; failed_attempts: number }>('SELECT status, failed_attempts FROM subscriptions WHERE business_id = $1', [businessId])
+    ).rows[0]
+    expect(subscription).toEqual({ status: 'ACTIF', failed_attempts: 0 })
   })
 
   it('rejects a plan other than monthly/yearly', async () => {

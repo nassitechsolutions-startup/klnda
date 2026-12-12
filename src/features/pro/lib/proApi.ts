@@ -228,6 +228,8 @@ export interface ProPayment {
   failureCode: string | null
   failureMessage: string | null
   hasReceipt: boolean
+  /** SasPay on Orange Money: the page to approve a PENDING payment on. Null otherwise. */
+  checkoutUrl?: string | null
 }
 
 export function getPayments() {

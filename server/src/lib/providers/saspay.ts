@@ -96,8 +96,9 @@ export class SaspayClient implements PaymentGateway {
       // identity on a financial record.
       throw new PaymentGatewayError('SasPay needs the payer e-mail and name to start a collection')
     }
-
-    const { first, last } = splitName(request.customer.fullName)
+    const name = splitName(request.customer.fullName)
+    if (!name) throw new PaymentGatewayError('SasPay needs the payer name to start a collection')
+    const { first, last } = name
     const { status, body } = await this.request(
       'POST',
       '/payments/softpay/',
@@ -291,15 +292,23 @@ export interface SaspayEvent {
   event: string | null
   /** SasPay's payment id: our payments.provider_ref. */
   paymentId: string | null
+  /**
+   * Our own payments.id, from the metadata sent with the collection, when SasPay echoes it. Finds
+   * the row when the collection timed out on our side before SasPay's id was stored.
+   */
+  ourPaymentId: string | null
 }
 
 /** Reads only what the route needs to find the payment; its status is then fetched from verify. */
 export function parseSaspayEvent(body: unknown, eventHeader?: string | null): SaspayEvent {
   const payload = (body ?? {}) as Record<string, unknown>
   const data = (typeof payload.data === 'object' && payload.data !== null ? payload.data : {}) as Record<string, unknown>
+  const metadata = (typeof data.metadata === 'object' && data.metadata !== null ? data.metadata : {}) as Record<string, unknown>
+  const ours = stringOf(metadata.payment_id)
   return {
     event: stringOf(eventHeader) ?? stringOf(payload.event),
     paymentId: stringOf(data.id),
+    ourPaymentId: ours && UUID.test(ours) ? ours : null,
   }
 }
 
@@ -333,10 +342,13 @@ function toE164(msisdn: string): string {
   return `+${msisdn.replace(/\D/g, '')}`
 }
 
-/** SasPay wants a first and a last name; a single-word name is used for both rather than invented. */
-export function splitName(fullName: string): { first: string; last: string } {
+/**
+ * SasPay wants a first and a last name; a single-word name is used for both. A blank name is null,
+ * and the collection is refused rather than sent under an invented identity.
+ */
+export function splitName(fullName: string): { first: string; last: string } | null {
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return { first: 'Client', last: 'klnda' }
+  if (parts.length === 0) return null
   if (parts.length === 1) return { first: parts[0]!, last: parts[0]! }
   return { first: parts[0]!, last: parts.slice(1).join(' ') }
 }

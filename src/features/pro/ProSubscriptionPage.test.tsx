@@ -247,6 +247,32 @@ describe('ProSubscriptionPage', () => {
     expect(screen.queryByText('Validez le paiement sur votre téléphone')).not.toBeInTheDocument()
   })
 
+  // A reload must not lose a payment that waits for approval: the server refuses a second one.
+  it('shows a pending payment again after a reload, with its Orange Money page', async () => {
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/payments': () =>
+        jsonResponse(200, {
+          payments: [
+            {
+              ...PAYMENT_PAID,
+              id: 'pay-9',
+              status: 'PENDING',
+              paidAt: null,
+              hasReceipt: false,
+              msisdn: '+237690001122',
+              checkoutUrl: 'https://pay.saspay.me/c/xyz',
+            },
+          ],
+        }),
+    })
+
+    const link = await screen.findByRole('link', { name: 'Ouvrir la page de paiement' })
+    expect(link).toHaveAttribute('href', 'https://pay.saspay.me/c/xyz')
+    // No second attempt offered while this one waits.
+    expect(screen.getByRole('button', { name: /En attente de validation/ })).toBeDisabled()
+  })
+
   // Defence in depth: a link that is not https is never offered, whatever the server sent.
   it('never offers a payment link that is not https', async () => {
     const user = userEvent.setup()

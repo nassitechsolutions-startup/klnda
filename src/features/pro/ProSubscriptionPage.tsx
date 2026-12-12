@@ -57,6 +57,14 @@ export function ProSubscriptionPage() {
         setAwaiting(null)
         setSubscription(sub)
         if (sub.plan === 'monthly' || sub.plan === 'yearly') setSelectedPlan(sub.plan)
+        // A payment still waiting for approval (page reloaded, tab reopened): show it again, with
+        // the Orange Money page when there is one, and keep watching it. Without this the button
+        // came back while the server refused a second attempt.
+        const pending = pay.payments.find((p) => p.status === 'PENDING')
+        if (pending && pending.msisdn) {
+          setPendingPayment({ id: pending.id, amountXaf: pending.amountXaf, msisdn: pending.msisdn, status: 'PENDING', checkoutUrl: pending.checkoutUrl ?? null })
+          void waitForPayment(pending.id)
+        }
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))

@@ -100,8 +100,15 @@ describe('parseSaspayEvent and isSaspayTransactionEvent', () => {
     expect(parseSaspayEvent({ event: 'transaction.failed', data: { id: 'p1' } }, 'transaction.success')).toEqual({
       event: 'transaction.success',
       paymentId: 'p1',
+      ourPaymentId: null,
     })
-    expect(parseSaspayEvent(null)).toEqual({ event: null, paymentId: null })
+    expect(parseSaspayEvent(null)).toEqual({ event: null, paymentId: null, ourPaymentId: null })
+  })
+
+  it('reads our own id from the metadata, and only a uuid', () => {
+    const ours = '11111111-2222-4333-8444-555555555555'
+    expect(parseSaspayEvent({ data: { id: 'p1', metadata: { payment_id: ours } } }).ourPaymentId).toBe(ours)
+    expect(parseSaspayEvent({ data: { id: 'p1', metadata: { payment_id: "1' OR 1=1" } } }).ourPaymentId).toBeNull()
   })
 
   it('acts only on transaction outcomes', () => {
@@ -117,6 +124,7 @@ describe('splitName', () => {
   it('splits on the first space and never invents a name', () => {
     expect(splitName('Aïcha Ngo Bassa')).toEqual({ first: 'Aïcha', last: 'Ngo Bassa' })
     expect(splitName('  Mbarga ')).toEqual({ first: 'Mbarga', last: 'Mbarga' })
+    expect(splitName('   ')).toBeNull()
   })
 })
 
@@ -197,6 +205,7 @@ describe('SaspayClient', () => {
     const client = new SaspayClient({ apiKey: 'sk_test_x' })
     await expect(client.initiateCollection({ ...request, customer: undefined })).rejects.toBeInstanceOf(PaymentGatewayError)
     await expect(client.initiateCollection({ ...request, amountXaf: 49.5 })).rejects.toBeInstanceOf(PaymentGatewayError)
+    await expect(client.initiateCollection({ ...request, customer: { email: 'a@b.c', fullName: ' ' } })).rejects.toBeInstanceOf(PaymentGatewayError)
     expect(calls).toHaveLength(0)
   })
 

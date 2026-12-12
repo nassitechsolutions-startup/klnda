@@ -109,6 +109,7 @@ export async function applyPaymentSuccess(
           SET status = 'PAYE', paid_at = $1, receipt_url = $2,
               msisdn = COALESCE($3, msisdn),
               provider_ref = COALESCE(provider_ref, $4),
+              net_amount_xaf = $11, fee_amount_xaf = $12,
               failure_code = NULL, failure_message = NULL
         WHERE id = $5 AND status = 'PENDING'
         RETURNING subscription_id, is_test
@@ -136,6 +137,8 @@ export async function applyPaymentSuccess(
       outcome.periodStart,
       outcome.periodEnd,
       outcome.nextDueOn.toISOString().slice(0, 10),
+      details.netAmountXaf ?? null,
+      details.feeAmountXaf ?? null,
     ],
   )
 

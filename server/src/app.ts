@@ -10,7 +10,7 @@ import type { Queryable } from './db.js'
 import { env } from './env.js'
 import { ApiError, Errors } from './lib/errors.js'
 import { statusForError } from './lib/errorStatus.js'
-import { assertKeyMatchesMode, type PaymentsMode } from './lib/paymentsMode.js'
+import type { PaymentsMode } from './lib/paymentsMode.js'
 import { firstMalformedIdParam } from './lib/ids.js'
 import { isInvalidTextRepresentation } from './lib/pgErrors.js'
 import { DataUrlImageStore, ObjectImageStore, type ImageStore } from './lib/imageStore.js'
@@ -18,8 +18,8 @@ import { kycDocumentStoreFor, type KycDocumentStore } from './lib/kycDocuments.j
 import { R2ObjectStore } from './lib/objectStorage.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
-import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
-import { SaspayClient } from './lib/providers/saspay.js'
+import type { PaymentGateway } from './lib/providers/kpay.js'
+import { configuredGateways } from './lib/providers/gateways.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminCategoryRoutes } from './routes/adminCategories.js'
@@ -141,34 +141,16 @@ function defaultGoogleSignIn(): GoogleSignIn | undefined {
 }
 
 /**
- * A real payment client (SasPay when configured, KPay otherwise), or nothing.
+ * The gateway new payments go through (SasPay when configured, KPay otherwise), or nothing.
  *
- * Nothing is the safe answer: a deployment without credentials must refuse to take payments, not
- * fall back to pretending they succeeded. That fallback is exactly what this change removes.
+ * Nothing is the safe answer: a deployment without credentials, or with a key that does not match
+ * PAYMENTS_MODE, refuses to take payments (activate answers 503) instead of pretending they
+ * succeeded. Bookings and sign-in are unaffected.
  */
 function defaultPaymentGateway(log: { error: (details: Record<string, unknown>, message: string) => void }): PaymentGateway | undefined {
-  const { apiKey, secretKey, baseUrl, mode } = env.kpay
-  // SasPay replaces KPay: when its key is present it is the gateway, and a KPay key is not
-  // consulted at all, so the two can never both start collections.
-  if (env.saspay.apiKey) {
-    try {
-      assertKeyMatchesMode(env.saspay.apiKey, mode, env.isProduction, 'saspay')
-    } catch (err) {
-      log.error({ paymentsMode: mode, error: err instanceof Error ? err.message : String(err) }, 'payments disabled: SasPay key does not match PAYMENTS_MODE')
-      return undefined
-    }
-    return new SaspayClient({ apiKey: env.saspay.apiKey, baseUrl: env.saspay.baseUrl })
-  }
-  if (!apiKey || !secretKey) return undefined
-  // A key that does not match PAYMENTS_MODE turns payments off (activate answers 503), not the whole
-  // API: bookings and sign-in have nothing to do with it (lib/paymentsMode.ts).
-  try {
-    assertKeyMatchesMode(apiKey, mode, env.isProduction)
-  } catch (err) {
-    log.error({ paymentsMode: mode, error: err instanceof Error ? err.message : String(err) }, 'payments disabled: KPay key does not match PAYMENTS_MODE')
-    return undefined
-  }
-  return new KpayClient({ apiKey, secretKey, baseUrl })
+  const { collector, problems } = configuredGateways({ mode: env.kpay.mode, isProduction: env.isProduction, kpay: env.kpay, saspay: env.saspay })
+  for (const problem of problems) log.error({ paymentsMode: env.kpay.mode, error: problem }, 'payment gateway disabled: key does not match PAYMENTS_MODE')
+  return collector
 }
 
 /**

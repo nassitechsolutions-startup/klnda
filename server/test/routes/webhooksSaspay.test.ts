@@ -220,6 +220,67 @@ describe('POST /api/webhooks/saspay — settling (§10.5)', () => {
   })
 })
 
+describe('POST /api/webhooks/saspay — a collection that timed out on our side', () => {
+  /** As activate leaves a row when SasPay did not answer in time: no SasPay id stored. */
+  async function aTimedOutPayment(status: 'PENDING' | 'ECHEC') {
+    const created = await aPendingSaspayPayment({ status })
+    await testDb().query('UPDATE payments SET provider_ref = NULL WHERE id = $1', [created.paymentId])
+    return created
+  }
+
+  it('finds a still-pending row by our own id in the metadata, and settles it after verify', async () => {
+    const { app, gateway } = await saspayApp()
+    const { paymentId, saspayId } = await aTimedOutPayment('PENDING')
+    gateway!.snapshot = snapshot(saspayId)
+
+    const response = await post(app, { event: 'transaction.success', data: { id: saspayId, metadata: { payment_id: paymentId } } })
+
+    expect(response.json()).toEqual({ status: 'paid' })
+    const row = await testDb().query<{ provider_ref: string; net_amount_xaf: string; fee_amount_xaf: string }>(
+      'SELECT provider_ref, net_amount_xaf, fee_amount_xaf FROM payments WHERE id = $1',
+      [paymentId],
+    )
+    // SasPay's id is stored, and what the platform receives after the deducted fee is recorded.
+    expect(row.rows[0]).toEqual({ provider_ref: saspayId, net_amount_xaf: '4900.00', fee_amount_xaf: '100.00' })
+  })
+
+  it('reports money taken for a row already written off, without settling it', async () => {
+    const { app, gateway } = await saspayApp()
+    const { paymentId, saspayId } = await aTimedOutPayment('ECHEC')
+    gateway!.snapshot = snapshot(saspayId)
+
+    const response = await post(app, { event: 'transaction.success', data: { id: saspayId, metadata: { payment_id: paymentId } } })
+
+    expect(response.json()).toEqual({ status: 'already-settled' })
+    expect(await paymentStatus(paymentId)).toBe('ECHEC')
+  })
+
+  // The metadata cannot redirect a SasPay event onto a row that already belongs to another payment.
+  it('never matches a row that already has another SasPay id', async () => {
+    const { app, gateway } = await saspayApp()
+    const victim = await aPendingSaspayPayment()
+    const otherSaspayId = SASPAY_ID()
+    gateway!.snapshot = snapshot(otherSaspayId)
+
+    const response = await post(app, { event: 'transaction.success', data: { id: otherSaspayId, metadata: { payment_id: victim.paymentId } } })
+
+    expect(response.json()).toEqual({ status: 'ignored' })
+    expect(await paymentStatus(victim.paymentId)).toBe('PENDING')
+  })
+
+  it('keeps the callback that settled a payment when a later event arrives', async () => {
+    const { app, gateway } = await saspayApp()
+    const { paymentId, saspayId } = await aPendingSaspayPayment()
+    gateway!.snapshot = snapshot(saspayId)
+    await post(app, success(saspayId))
+
+    await post(app, { event: 'transaction.cancelled', data: { id: saspayId } })
+
+    const row = await testDb().query<{ raw_callback: { event: string } }>('SELECT raw_callback FROM payments WHERE id = $1', [paymentId])
+    expect(row.rows[0]!.raw_callback.event).toBe('transaction.success')
+  })
+})
+
 describe('POST /api/webhooks/saspay — inert cases', () => {
   it('ignores events that are not a transaction outcome', async () => {
     const { app, gateway } = await saspayApp()

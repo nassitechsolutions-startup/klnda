@@ -54,6 +54,7 @@ interface PaymentRow {
   paid_at: Date | null
   failure_code: string | null
   failure_message: string | null
+  checkout_url: string | null
 }
 
 // spec §10.2: "l'essai démarre à la validation du dossier KYC" — the KYC-validation endpoint
@@ -144,6 +145,8 @@ function serializePayment(row: PaymentRow) {
     failureCode: row.failure_code,
     failureMessage: row.failure_message,
     hasReceipt: row.status === 'PAYE',
+    // The approval page matters only while the payment waits for it.
+    checkoutUrl: row.status === 'PENDING' ? row.checkout_url : null,
   }
 }
 
@@ -175,7 +178,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   })
 
   /**
-   * §10.5: starts a real Mobile Money collection through KPay.
+   * §10.5: starts a real Mobile Money collection through the configured gateway (SasPay, or KPay).
    *
    * This endpoint used to synthesize an immediately-successful payment — it inserted a PAYE row
    * and activated the subscription without any money moving. That was a deliberate stopgap while
@@ -226,9 +229,9 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     const msisdn = normalizeMsisdn(body.msisdn) ?? owner.rows[0]?.phone ?? null
     if (!msisdn) throw Errors.validation('msisdn', 'REQUIRED')
 
-    // KPay deduces the country and currency from the provider and never guesses, so this has to
-    // be resolved before the amount is sent. Its own lookup is used rather than the number's
-    // prefix, which is wrong the moment a number has been ported between operators.
+    // The operator has to be known before the amount is sent: the debit goes down that rail. KPay
+    // answers from its own lookup (robust to a ported number); SasPay has none, so its client reads
+    // the number's prefix and refuses an unknown one (lib/providers/saspay.ts).
     const provider = await paymentGateway.predictProvider(msisdn).catch(() => null)
     if (!provider) throw Errors.validation('msisdn', 'PHONE_INVALID')
 
@@ -279,6 +282,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         customer: owner.rows[0] ? { email: owner.rows[0].email, fullName: owner.rows[0].full_name } : undefined,
       })
       checkoutUrl = collection.checkoutUrl ?? null
+      if (checkoutUrl) await db.query('UPDATE payments SET checkout_url = $1 WHERE id = $2', [checkoutUrl, paymentId])
 
       if (collection.providerRef) {
         await db.query('UPDATE payments SET provider_ref = $1 WHERE id = $2', [collection.providerRef, paymentId])
@@ -292,6 +296,11 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         await applyPaymentFailure(db, settleable, {
           code: FAILURE_CODES.PROVIDER_ERROR,
           message: err instanceof PaymentGatewayError ? err.message : 'The payment provider could not be reached',
+          // A provider that refused or did not answer put no debit to the payer: this is not one
+          // of §10.5's two failed debits, and must not make the subscription IMPAYE. If the
+          // provider did create the debit after all, its webhook finds this row (by our id in the
+          // metadata) and reports it for manual reconciliation.
+          countsAsAttempt: false,
         })
       }
       request.log.error({ paymentId, error: err instanceof Error ? err.message : String(err) }, 'Could not start a Mobile Money collection')
@@ -356,7 +365,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
   fastify.get('/payments', async (request: FastifyRequest, reply: FastifyReply) => {
     const { business } = await requirePro(db, request)
     const result = await db.query<PaymentRow>(
-      `SELECT id, provider_ref, msisdn, amount_xaf, period_label, status, attempted_at, paid_at, failure_code, failure_message
+      `SELECT id, provider_ref, msisdn, amount_xaf, period_label, status, attempted_at, paid_at, failure_code, failure_message, checkout_url
        FROM payments WHERE business_id = $1 ORDER BY attempted_at DESC`,
       [business.id],
     )
