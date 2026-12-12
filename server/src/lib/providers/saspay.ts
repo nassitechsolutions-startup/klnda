@@ -2,7 +2,8 @@
  * SasPay — the Mobile Money aggregator (klnda-spec.md §10.5).
  *
  * Written against SasPay's published OpenAPI reference (https://docs.saspay.me/api-reference/
- * openapi.json, base URL https://api.saspay.me/api/v1). What shapes the code below:
+ * openapi.json; live API https://api.saspay.me/api/v1, sandbox https://sandbox-api.saspay.me/api/v1).
+ * What shapes the code below:
  *
  *  1. **One bearer key, server-side only.** `sk_test_…` is the sandbox, `sk_live_…` production.
  *     The key never leaves this module: not in a log line, not in an error message.
@@ -30,7 +31,18 @@ import {
   type PaymentSnapshot,
 } from './paymentGateway.js'
 
-export const SASPAY_DEFAULT_BASE_URL = 'https://api.saspay.me/api/v1'
+export const SASPAY_LIVE_BASE_URL = 'https://api.saspay.me/api/v1'
+export const SASPAY_SANDBOX_BASE_URL = 'https://sandbox-api.saspay.me/api/v1'
+
+/**
+ * SasPay's sandbox and live environments are separate servers, and each knows only its own keys:
+ * an sk_test_ key is "invalid" on the live API. The key therefore picks the server, so the two can
+ * never be paired wrongly by configuration. Anything that is not an sk_test_ key goes to the live
+ * API, where an unknown key is refused (401) rather than ever reaching the sandbox.
+ */
+export function saspayBaseUrlFor(apiKey: string): string {
+  return apiKey.startsWith('sk_test_') ? SASPAY_SANDBOX_BASE_URL : SASPAY_LIVE_BASE_URL
+}
 export const SASPAY_SIGNATURE_HEADER = 'x-webhook-signature'
 export const SASPAY_TIMESTAMP_HEADER = 'x-webhook-timestamp'
 export const SASPAY_EVENT_HEADER = 'x-webhook-event'
@@ -83,7 +95,7 @@ export class SaspayClient implements PaymentGateway {
 
   constructor(options: SaspayClientOptions) {
     this.apiKey = options.apiKey
-    this.baseUrl = (options.baseUrl ?? SASPAY_DEFAULT_BASE_URL).replace(/\/+$/, '')
+    this.baseUrl = (options.baseUrl ?? saspayBaseUrlFor(options.apiKey)).replace(/\/+$/, '')
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 

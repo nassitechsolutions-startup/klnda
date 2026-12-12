@@ -2,6 +2,9 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PaymentGatewayError, snapshotMatchesAmount, type PaymentSnapshot } from '../../../src/lib/providers/paymentGateway.js'
 import {
+  SASPAY_LIVE_BASE_URL,
+  SASPAY_SANDBOX_BASE_URL,
+  saspayBaseUrlFor,
   isSaspayTransactionEvent,
   normalizeSaspayStatus,
   operatorFromCameroonMsisdn,
@@ -255,5 +258,26 @@ describe('snapshotMatchesAmount', () => {
   // A paid status alone is not enough to grant a period.
   it('refuses a report that carries no figures at all', () => {
     expect(snapshotMatchesAmount(base, 5000)).toBe(false)
+  })
+})
+
+// SasPay's sandbox and live APIs are separate servers that each know only their own keys: a test
+// key sent to the live API is answered "invalid key". The key picks the server.
+describe('SaspayClient server', () => {
+  const PAYMENT_ID = '9c3f2a10-4b7e-4f1a-9d2e-9b6a7c1e4a02'
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends a test key to the sandbox and a live key to the live API', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(url); return new Response('{}', { status: 404 }) }))
+    await new SaspayClient({ apiKey: 'sk_test_x' }).getPayment(PAYMENT_ID)
+    await new SaspayClient({ apiKey: 'sk_live_x' }).getPayment(PAYMENT_ID)
+    expect(calls[0]).toBe(`${SASPAY_SANDBOX_BASE_URL}/payments/${PAYMENT_ID}/verify/`)
+    expect(calls[1]).toBe(`${SASPAY_LIVE_BASE_URL}/payments/${PAYMENT_ID}/verify/`)
+  })
+
+  it('never sends anything but an sk_test_ key to the sandbox', () => {
+    expect(saspayBaseUrlFor('sk_test_abc')).toBe('https://sandbox-api.saspay.me/api/v1')
+    for (const key of ['sk_live_abc', 'SK_TEST_abc', 'abc', '']) expect(saspayBaseUrlFor(key)).toBe('https://api.saspay.me/api/v1')
   })
 })
