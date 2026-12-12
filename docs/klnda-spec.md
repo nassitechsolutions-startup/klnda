@@ -12,7 +12,7 @@ Corrigé en révision 3 :
 - **Rappels J-1 et H-2**, exactement comme au CDC : `appt_reminder_1h` devient **`appt_reminder_h2`**, déclenché **2 h** avant `starts_at`, clé `appt:<id>:reminder_h2`. Valeurs **fixes**, aucun réglage.
 - **§18 : douze décisions arrêtées**, dont sept « non implémenté en V1 » (expiration des demandes, annulation sans compte, réservation invité, avis, signalements, export de statistiques, multi-établissements côté UI).
 - **Copie produit alignée** : « avis clients » et « export de statistiques » retirés de la page « Pour les entreprises », FAQ d'annulation corrigée (**connexion obligatoire**), carte « Signalements clients » retirée de la vue d'ensemble admin.
-- **Mobile Money : KPay**, fournisseur fixé au devis-contrat signé (§10.5).
+- **Mobile Money : SasPay** (§10.5, décision du 2026-12-12).
 
 Rappel des corrections de la révision 2 : KYC ramené à **2 pièces (RCCM + NIU)**, ajout de la **vérification du numéro par code OTP** (§6.3.1), ajout de la **synchronisation Google Calendar** (§8.5), ajout de l'**onboarding entreprise en 3 étapes** (§9.0).
 
@@ -497,8 +497,8 @@ CREATE TABLE payments (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subscription_id uuid NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
   business_id    uuid NOT NULL REFERENCES businesses(id),
-  provider       text NOT NULL DEFAULT 'kpay',          -- KPay : agrégateur Mobile Money (MTN MoMo + Orange Money), §10.5
-  provider_ref   text UNIQUE,                           -- 'MM-8841029'
+  provider       text NOT NULL DEFAULT 'saspay',        -- SasPay : Mobile Money (MTN MoMo + Orange Money), §10.5
+  provider_ref   text UNIQUE,                           -- identifiant SasPay (UUID)
   msisdn         text,                                  -- numéro débité
   amount_xaf     integer NOT NULL,
   period_label   text NOT NULL,                         -- 'juil. 2026' | '2026'
@@ -987,14 +987,25 @@ Fonctionnalités incluses (identiques dans les deux formules) : réservations en
 
 ### 10.5 Paiement, impayé, coupure
 
+> **Passage à SasPay (décision du 2026-12-12)** : SasPay est le seul intégrateur de paiement
+> (MTN MoMo `mtn_cm` et Orange Money `orange_cm`, XAF). Les **frais SasPay sont retenus sur le
+> prix** (`fee_charge_mode = DEDUCTED`) : l'entreprise paie exactement le prix de sa formule, la
+> plateforme reçoit le prix moins les frais. L'opérateur est déduit du préfixe du numéro (pas de
+> portabilité au Cameroun) ; pour Orange Money, SasPay renvoie une page de paiement que l'entreprise
+> ouvre pour valider. Webhook signé `/api/webhooks/saspay` (signature sur `horodatage.corps`,
+> fenêtre de 5 minutes), **puis vérification du statut et du montant auprès de SasPay** avant tout
+> règlement : le contenu du webhook n'est jamais cru tel quel. `payments.provider = 'saspay'`,
+> identifiant SasPay dans `provider_ref`. L'ancien fournisseur est retiré : les paiements qu'il
+> n'avait pas confirmés sont passés en échec (migration 0029), ceux déjà réglés restent dans
+> l'historique.
+
 > **Phase de test (décision du 2026-12-05)** : avant d'encaisser de vrais paiements, le client teste
-> les abonnements avec l'**environnement de test de KPay** (aucun argent réel). Réglage
-> `PAYMENTS_MODE=test` : l'API n'accepte alors que des clés `kpay_test_` et des paiements marqués
-> « test », et la page d'abonnement affiche un bandeau « Mode test ». Pour ouvrir les vrais
-> paiements : `PAYMENTS_MODE=live`, clés `kpay_live_`, et **remise à zéro des abonnements payés
+> les abonnements avec l'**environnement de test de SasPay** (aucun argent réel). Réglage
+> `PAYMENTS_MODE=test` : en production, l'API n'accepte alors qu'une clé `sk_test_` (sinon les paiements sont coupés), et la page d'abonnement affiche un bandeau « Mode test ». Pour ouvrir les vrais
+> paiements : `PAYMENTS_MODE=live`, clé `sk_live_`, et **remise à zéro des abonnements payés
 > pendant le test** (ils ont été accordés contre des paiements fictifs).
 
-- **Mobile Money uniquement, via KPay** — fournisseur **fixé au devis-contrat signé**, point clos (§18.12). KPay agrège MTN MoMo et Orange Money : une seule API, **un** webhook signé, **un** jeu de codes d'échec. `payments.provider = 'kpay'`, référence fournisseur `MM-xxxxxxx` dans `provider_ref`.
+- **Mobile Money uniquement, via SasPay** (§18.12). SasPay couvre MTN MoMo et Orange Money : une seule API, **un** webhook signé, **un** jeu de codes d'échec. `payments.provider = 'saspay'`.
 - Nouvelle tentative : déclenchée par l'entreprise (bouton de paiement) ou par la relance admin — **jamais de retry silencieux en boucle**. Chaque tentative est une ligne `payments` (`retry_of`) avec sa propre `idempotency_key`.
 - Reçu PDF téléchargeable pour chaque paiement réussi ; **un paiement en échec n'a pas de reçu** : `Aucun reçu disponible.` / `Ce règlement a échoué : aucun montant n'a été prélevé.`
 - Historique visible côté pro (« Historique de paiement ») et côté admin (« Historique des paiements » par entreprise), y compris les échecs.
@@ -1319,7 +1330,7 @@ GET    /api/admin/contact-messages?status=
 PATCH  /api/admin/contact-messages/:id      -- read | done
 
 # Webhooks
-POST   /api/webhooks/mobile-money           -- KPay : idempotent, signature vérifiée
+POST   /api/webhooks/saspay                 -- SasPay : signature vérifiée, puis statut et montant vérifiés auprès de SasPay ; idempotent
 POST   /api/webhooks/whatsapp               -- statuts de livraison WhatsApp ; arme le repli SMS (§15)
 POST   /api/webhooks/google-calendar        -- notifications « watch », re-synchronise les blocs occupés
 ```
@@ -1372,7 +1383,7 @@ Toutes les routes `/api/pro/*` vérifient : utilisateur `business_owner`, propri
 40. **Aucune action de rendez-vous sans connexion.** Pas de lien signé anonyme dans les notifications, pas de réservation invité : réserver, annuler et replanifier exigent un compte connecté au numéro vérifié.
 41. **Suspendre un client ne casse pas ses rendez-vous confirmés** : ils restent valides et rappelés ; seules les nouvelles demandes sont refusées (`ACCOUNT_SUSPENDED`).
 42. **Google Calendar : un seul agenda, choisi à la connexion.** Ne jamais aspirer tous les agendas du compte ni l'agenda personnel par défaut.
-43. **KPay est le seul intégrateur de paiement** : un webhook, un jeu de codes d'échec, une nouvelle tentative déclenchée par l'utilisateur ou l'admin — jamais de retry silencieux.
+43. **SasPay est le seul intégrateur de paiement** : un webhook, un jeu de codes d'échec, une nouvelle tentative déclenchée par l'utilisateur ou l'admin — jamais de retry silencieux.
 44. **Sept fonctionnalités sont explicitement absentes de la V1** (§19) et **aucune trace ne doit en subsister dans le code, l'UI ou la copie** : expiration automatique des demandes, annulation sans compte, réservation invité, avis/notes, signalements clients, export de statistiques, multi-établissements.
 
 ---
@@ -1394,7 +1405,7 @@ Toutes les routes `/api/pro/*` vérifient : utilisateur `business_owner`, propri
 | 18.9 | Export des statistiques | **Non implémenté.** | Statistiques **à l'écran** uniquement (espace pro et back-office) : aucune route d'export, aucun bouton, aucun CSV ni PDF. **« Export » retiré de la liste des fonctionnalités de l'abonnement** (§10.3). |
 | 18.10 | Suspension d'un client — conséquences sur ses rendez-vous | **Les rendez-vous déjà confirmés restent valides ; seules les nouvelles demandes sont bloquées** pendant la suspension. | §9.5 : `POST /api/appointments` → `ACCOUNT_SUSPENDED` ; lecture et annulation conservées ; rappels J-1 et H-2 maintenus ; retour à `active` à `suspended_until`. |
 | 18.11 | Google Calendar — périmètre de l'import | **Un seul `calendar_id`, choisi par l'entreprise à la connexion** — pas l'agenda personnel complet. | §8.5 : choix de l'agenda dans le flux OAuth, lecture limitée à ce `calendar_id`, changement d'agenda = déconnexion puis reconnexion. |
-| 18.12 | Fournisseur Mobile Money | **KPay**, fixé au devis-contrat signé — **point clos**. | §10.5 : une API, un webhook signé (`/api/webhooks/mobile-money`), les codes d'échec KPay, `payments.provider = 'kpay'`. |
+| 18.12 | Fournisseur Mobile Money | **SasPay** (décision du 2026-12-12, remplace le fournisseur prévu au devis-contrat). | §10.5 : une API, un webhook signé (`/api/webhooks/saspay`) suivi d'une vérification auprès de SasPay, frais retenus sur le prix, `payments.provider = 'saspay'`. |
 
 **Rien n'est laissé à l'appréciation de l'implémentation.** Une fonctionnalité absente de ce document et du CDC V1.1 signé se traite par un avenant, pas par du code.
 
@@ -1429,7 +1440,7 @@ contrat l'exige). Comportement normatif :
 
 **Rien de ce qui suit n'est implémenté, et rien ne doit en apparaître dans le code, l'UI ou la copie :**
 
-Multi-praticiens (table `staff`, `resource_id`) · **avis et notation clients** (Phase 2 au CDC) · **signalements clients** (table et écran) · **export de statistiques** · **expiration automatique des demandes `EN_ATTENTE`** · **annulation / modification sans compte** (liens signés anonymes) · réservation invité · **intervalles de rappel configurables** · paiement en ligne des prestations · commission sur les réservations · **multi-établissements côté UI** · tampon configurable · programme de fidélité · application mobile native (les maquettes mobiles sont du web responsive) · tout fournisseur de paiement autre que **KPay**.
+Multi-praticiens (table `staff`, `resource_id`) · **avis et notation clients** (Phase 2 au CDC) · **signalements clients** (table et écran) · **export de statistiques** · **expiration automatique des demandes `EN_ATTENTE`** · **annulation / modification sans compte** (liens signés anonymes) · réservation invité · **intervalles de rappel configurables** · paiement en ligne des prestations · commission sur les réservations · **multi-établissements côté UI** · tampon configurable · programme de fidélité · application mobile native (les maquettes mobiles sont du web responsive) · tout fournisseur de paiement autre que **SasPay**.
 
 ### 19.1 Retirés du périmètre V1 le 13 octobre 2026
 

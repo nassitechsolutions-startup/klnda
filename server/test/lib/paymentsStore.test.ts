@@ -21,7 +21,7 @@ async function aPendingPayment(opts: { plan?: 'monthly' | 'yearly'; status?: str
 
   const payment = await db.query<{ id: string }>(
     `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label, status, idempotency_key)
-     VALUES ($1, $2, 'kpay', 5000, 'test', 'PENDING', $3)
+     VALUES ($1, $2, 'saspay', 5000, 'test', 'PENDING', $3)
      RETURNING id`,
     [subscriptionId, businessId, unique()],
   )
@@ -73,7 +73,7 @@ describe('applyPaymentSuccess', () => {
     expect([status, subscription.status]).toEqual(['PAYE', 'ACTIF'])
   })
 
-  // Every provider redelivers; KPay documents three attempts. The second call must change nothing.
+  // Every provider redelivers. The second call must change nothing.
   it('is a no-op the second time', async () => {
     const { paymentId, settleable } = await aPendingPayment()
     await applyPaymentSuccess(testDb(), settleable)
@@ -156,7 +156,7 @@ describe('applyPaymentFailure', () => {
     // A second pending payment on the same subscription.
     const second = await testDb().query<{ id: string }>(
       `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label, status, idempotency_key)
-       VALUES ($1, $2, 'kpay', 5000, 'test', 'PENDING', $3)
+       VALUES ($1, $2, 'saspay', 5000, 'test', 'PENDING', $3)
        RETURNING id`,
       [first.subscriptionId, first.businessId, unique()],
     )
@@ -208,7 +208,7 @@ describe('applyPaymentFailure', () => {
     expect(subscription.status).toBe('ACTIF')
   })
 
-  // A failure KPay itself reports is a debit that was attempted and declined, and still counts.
+  // A failure the provider itself reports is a debit that was attempted and declined, and still counts.
   it('still counts a failure the provider reported', async () => {
     const { subscriptionId, settleable } = await aPendingPayment({ status: 'ACTIF', failedAttempts: 1 })
 

@@ -163,7 +163,7 @@ describe('ProSubscriptionPage', () => {
   })
 
   // PAYMENTS_MODE=test: nobody should take a sandbox subscription for a paid one.
-  it('says payments are test payments while KPay runs in test mode', async () => {
+  it('says payments are test payments while SasPay runs in test mode', async () => {
     renderPage({ '/api/pro/subscription': () => jsonResponse(200, { ...SUB_ESSAI, paymentsMode: 'test' }) })
 
     expect(await screen.findByText('Mode test.')).toBeInTheDocument()
@@ -197,7 +197,7 @@ describe('ProSubscriptionPage', () => {
   })
 
   // §10.5: starting a collection is not paying for it. The server pushes a Mobile Money request to
-  // the subscriber's handset and answers 202; the subscription becomes ACTIF only once KPay's
+  // the subscriber's handset and answers 202; the subscription becomes ACTIF only once SasPay's
   // signed webhook settles the payment. The screen must say that rather than claim success.
   it('asks the professional to approve the request on their phone', async () => {
     const user = userEvent.setup()
@@ -221,6 +221,77 @@ describe('ProSubscriptionPage', () => {
     expect(screen.getByText(/\+237655001122/)).toBeInTheDocument()
     // No success claimed while nothing has been paid.
     expect(screen.queryByText('Abonnement activé.')).not.toBeInTheDocument()
+  })
+
+  // Orange Money through SasPay: no push, the approval happens on SasPay's page.
+  it('offers the Orange Money payment page when the operator sends no push', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': (info) =>
+        info.body
+          ? jsonResponse(202, {
+              subscription: SUB_ESSAI,
+              pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237690001122', status: 'PENDING', checkoutUrl: 'https://pay.saspay.me/c/abc' },
+            })
+          : jsonResponse(200, SUB_ESSAI),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    const link = await screen.findByRole('link', { name: 'Ouvrir la page de paiement' })
+    expect(link).toHaveAttribute('href', 'https://pay.saspay.me/c/abc')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByText('Validez le paiement sur votre téléphone')).not.toBeInTheDocument()
+  })
+
+  // A reload must not lose a payment that waits for approval: the server refuses a second one.
+  it('shows a pending payment again after a reload, with its Orange Money page', async () => {
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/payments': () =>
+        jsonResponse(200, {
+          payments: [
+            {
+              ...PAYMENT_PAID,
+              id: 'pay-9',
+              status: 'PENDING',
+              paidAt: null,
+              hasReceipt: false,
+              msisdn: '+237690001122',
+              checkoutUrl: 'https://pay.saspay.me/c/xyz',
+            },
+          ],
+        }),
+    })
+
+    const link = await screen.findByRole('link', { name: 'Ouvrir la page de paiement' })
+    expect(link).toHaveAttribute('href', 'https://pay.saspay.me/c/xyz')
+    // No second attempt offered while this one waits.
+    expect(screen.getByRole('button', { name: /En attente de validation/ })).toBeDisabled()
+  })
+
+  // Defence in depth: a link that is not https is never offered, whatever the server sent.
+  it('never offers a payment link that is not https', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      '/api/pro/subscription': () => jsonResponse(200, SUB_ESSAI),
+      '/api/pro/subscription/activate': (info) =>
+        info.body
+          ? jsonResponse(202, {
+              subscription: SUB_ESSAI,
+              pendingPayment: { id: 'pay-1', amountXaf: 12000, msisdn: '+237690001122', status: 'PENDING', checkoutUrl: 'javascript:alert(1)' },
+            })
+          : jsonResponse(200, SUB_ESSAI),
+    })
+
+    await screen.findByText('Essai gratuit en cours')
+    await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
+
+    expect(await screen.findByText('Validez le paiement sur votre téléphone')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ouvrir la page de paiement' })).not.toBeInTheDocument()
   })
 
   // A second push would ask the subscriber to approve two debits for the same period.
@@ -260,7 +331,7 @@ describe('ProSubscriptionPage', () => {
     await screen.findByText('Essai gratuit en cours')
     await user.click(screen.getByRole('button', { name: 'Payer par Mobile Money' }))
 
-    // Polls on KPay's own recommended five-second interval, so this genuinely waits for one tick.
+    // Polls every five seconds, so this genuinely waits for one tick.
     expect(await screen.findByText('Abonnement activé.', undefined, { timeout: 15_000 })).toBeInTheDocument()
   })
 
@@ -292,7 +363,7 @@ describe('ProSubscriptionPage', () => {
     expect(await screen.findByRole('alert', undefined, { timeout: 15_000 })).toHaveTextContent("Le paiement n'a pas abouti")
   })
 
-  // A deployment without KPay credentials refuses rather than granting the subscription. The screen
+  // A deployment without SasPay credentials refuses rather than granting the subscription. The screen
   // has to explain that instead of showing a generic error.
   it('explains that Mobile Money is unavailable', async () => {
     const user = userEvent.setup()

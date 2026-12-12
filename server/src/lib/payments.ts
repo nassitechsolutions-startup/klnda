@@ -126,17 +126,17 @@ export function periodLabel(plan: 'monthly' | 'yearly', from: Date): string {
 }
 
 /**
- * §10.5: "un jeu de codes d'échec" — KPay aggregates MTN MoMo and Orange Money behind one set.
+ * §10.5: "un jeu de codes d'échec" — the provider aggregates MTN MoMo and Orange Money behind one set.
  *
  * Mapped to our own vocabulary rather than stored raw, so the pro and admin screens can explain a
  * failure without knowing which network it came from. An unrecognised code becomes UNKNOWN and the
  * provider's own value is kept in failure_message, so a code we have not seen yet is readable
  * instead of silently dropped.
  *
- * The aliases below include the codes KPay's own sandbox documents per test number
- * (PAYER_LIMIT_REACHED, PAYER_NOT_FOUND, PAYMENT_NOT_APPROVED, UNSPECIFIED_FAILURE,
- * RECIPIENT_NOT_FOUND), which are pawaPay's underlying vocabulary. KPay does not publish a closed
- * list, which is exactly why UNKNOWN exists rather than a type that pretends the set is complete.
+ * The aliases below cover the codes Mobile Money aggregators commonly report (pawaPay's
+ * PAYER_LIMIT_REACHED, PAYER_NOT_FOUND, PAYMENT_NOT_APPROVED, UNSPECIFIED_FAILURE,
+ * RECIPIENT_NOT_FOUND, and the plainer spellings). SasPay publishes no closed list of failure
+ * reasons, which is exactly why UNKNOWN exists rather than a type that pretends the set is complete.
  */
 export const FAILURE_CODES = {
   INSUFFICIENT_FUNDS: 'INSUFFICIENT_FUNDS',
@@ -152,7 +152,7 @@ export const FAILURE_CODES = {
 export type FailureCode = (typeof FAILURE_CODES)[keyof typeof FAILURE_CODES]
 
 const FAILURE_CODE_ALIASES: Record<string, FailureCode> = {
-  // KPay/pawaPay's documented sandbox codes.
+  // pawaPay's documented codes, which several aggregators pass through.
   payer_limit_reached: FAILURE_CODES.LIMIT_EXCEEDED,
   payer_not_found: FAILURE_CODES.SUBSCRIBER_NOT_FOUND,
   recipient_not_found: FAILURE_CODES.SUBSCRIBER_NOT_FOUND,
@@ -180,9 +180,8 @@ const FAILURE_CODE_ALIASES: Record<string, FailureCode> = {
 /**
  * Prose patterns, for the common case where the provider sends a sentence rather than a code.
  *
- * KPay's `failureReason` is English prose in practice, not the symbolic code its sandbox
- * documentation lists: a payer over their daily cap arrives as "The payment would exceed the
- * customers daily payments limit.", not as PAYER_LIMIT_REACHED. Measured against the sandbox.
+ * Providers often send a sentence rather than a code: a payer over their daily cap arrives as
+ * "The payment would exceed the customers daily payments limit.", not as PAYER_LIMIT_REACHED.
  *
  * Matched only after an exact code lookup fails, so a provider that does send codes is never
  * second-guessed by a loose pattern. The provider's own wording is kept in failure_message either
@@ -204,7 +203,7 @@ const FAILURE_MESSAGE_PATTERNS: readonly [RegExp, FailureCode][] = [
  * Case- and separator-insensitive, since providers are not consistent about either.
  *
  * Tries an exact code first, then the prose patterns above, and falls back to UNKNOWN. UNKNOWN is
- * not a failure of this function: KPay publishes no closed list, so a reason we have never seen
+ * not a failure of this function: the provider publishes no closed list, so a reason we have never seen
  * must stay readable in failure_message rather than be forced into the wrong bucket.
  */
 export function normalizeFailureCode(raw: string | null | undefined): FailureCode {

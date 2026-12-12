@@ -1461,7 +1461,7 @@
         "suspended": { "badge": "Account suspended", "title_one": "Your subscription is not available while the account is suspended.", "title_other": "Your subscription is not available while the account is suspended.", "body": "No payment is asked while the account is suspended. Contact support if needed." },
         "prices": "For information: {{monthly}} a month or {{yearly}} a year."
       },
-      "testMode": { "title": "Test mode.", "body": "Payments go through KPay's test environment: no real money is taken. Use the test numbers KPay provides." },
+      "testMode": { "title": "Test mode.", "body": "Payments go through SasPay's test environment: no real money is taken." },
       "statusLabels": {
         "ESSAI": "Free trial",
         "ACTIF": "Active",
@@ -1492,6 +1492,9 @@
       "lateDays_other": "{{count}} days",
       "payMobileMoney": "Pay by Mobile Money",
       "payment": {
+        "checkoutTitle": "Complete the Orange Money payment",
+        "checkoutBody": "Open the secure payment page to approve the request. This page updates by itself once the payment is confirmed.",
+        "checkoutOpen": "Open the payment page",
         "pendingTitle": "Approve the payment on your phone",
         "pendingBody": "A Mobile Money request was sent to {{msisdn}}. Approve it to activate your subscription.",
         "waiting": "Waiting for approval…",

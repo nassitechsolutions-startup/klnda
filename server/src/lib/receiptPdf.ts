@@ -20,7 +20,7 @@ export interface ReceiptData {
   providerRef: string | null
   publicRef: string | null
   msisdn: string | null
-  /** A KPay sandbox payment (PAYMENTS_MODE=test): the receipt must not read as proof of payment. */
+  /** A SasPay sandbox payment (PAYMENTS_MODE=test): the receipt must not read as proof of payment. */
   isTest?: boolean
 }
 

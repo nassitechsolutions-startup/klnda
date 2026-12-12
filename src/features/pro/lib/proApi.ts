@@ -128,7 +128,7 @@ export type SubscriptionStatus = 'ESSAI' | 'ACTIF' | 'IMPAYE' | 'COUPE' | 'RESIL
 export type SubscriptionPlan = 'trial' | 'monthly' | 'yearly'
 
 export interface ProSubscription {
-  /** "test" while payments go through KPay's sandbox (server lib/paymentsMode.ts). */
+  /** "test" while payments go through SasPay's sandbox (server lib/paymentsMode.ts). */
   paymentsMode?: 'live' | 'test'
   status: SubscriptionStatus
   plan: SubscriptionPlan
@@ -189,6 +189,11 @@ export interface PendingPayment {
   /** The number the request was pushed to, so the screen can say which handset to look at. */
   msisdn: string
   status: 'PENDING'
+  /**
+   * Orange Money through SasPay sends no push: the payer approves on this page instead. Null when
+   * the request went to the handset. Always https (checked by the server).
+   */
+  checkoutUrl?: string | null
 }
 
 export interface ActivateSubscriptionResult {
@@ -223,6 +228,8 @@ export interface ProPayment {
   failureCode: string | null
   failureMessage: string | null
   hasReceipt: boolean
+  /** SasPay on Orange Money: the page to approve a PENDING payment on. Null otherwise. */
+  checkoutUrl?: string | null
 }
 
 export function getPayments() {

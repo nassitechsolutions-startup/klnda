@@ -26,7 +26,8 @@ code disagree, raise it: one of the two is wrong.
   are reached through the clients in `server/src/lib/providers/`, whose README records where the
   providers force a departure from `docs/klnda-spec.md` §15. Routing is WhatsApp first with an
   automatic SMS fallback, selectable by configuration (`OTP_PRIMARY_CHANNEL`).
-- **Payments**: Mobile Money through KPay (spec §10.5).
+- **Payments**: Mobile Money (MTN MoMo, Orange Money) through SasPay (spec §10.5). A payment is
+  settled only after the API verifies its status and amount with SasPay.
 - **Product specification**: `docs/klnda-spec.md` is the normative source for business logic,
   database schema and copy. When it conflicts with a mockup, the spec wins; where the spec is
   silent, the mockup is authoritative.

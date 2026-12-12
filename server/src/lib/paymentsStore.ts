@@ -2,7 +2,7 @@
  * Writing the outcome of a Mobile Money collection (klnda-spec.md §10.5).
  *
  * Shared by the two things that can settle a payment: the signed webhook (routes/webhooks.ts) and
- * the reconciliation job that polls KPay until that webhook is live (lib/jobs/reconcilePayments.ts).
+ * the reconciliation job that asks SasPay about what the webhook missed (lib/jobs/reconcilePayments.ts).
  * They are deliberately not allowed their own copies — two implementations of "a payment
  * succeeded" would eventually disagree about one of the fields, and the one they disagreed about
  * would be the one that decides whether a business can take bookings.
@@ -34,7 +34,7 @@ export function asUuid(value: string | null | undefined): string | null {
 }
 
 /**
- * Finds a payment by our own id (what KPay echoes back as `externalId`) or by KPay's reference.
+ * Finds a payment by our own id or by the provider's reference (payments.provider_ref).
  *
  * Both, because a callback may carry only one of them and because the reconciliation job starts
  * from the row it already has.
@@ -109,6 +109,7 @@ export async function applyPaymentSuccess(
           SET status = 'PAYE', paid_at = $1, receipt_url = $2,
               msisdn = COALESCE($3, msisdn),
               provider_ref = COALESCE(provider_ref, $4),
+              net_amount_xaf = $11, fee_amount_xaf = $12,
               failure_code = NULL, failure_message = NULL
         WHERE id = $5 AND status = 'PENDING'
         RETURNING subscription_id, is_test
@@ -136,6 +137,8 @@ export async function applyPaymentSuccess(
       outcome.periodStart,
       outcome.periodEnd,
       outcome.nextDueOn.toISOString().slice(0, 10),
+      details.netAmountXaf ?? null,
+      details.feeAmountXaf ?? null,
     ],
   )
 

@@ -21,7 +21,8 @@ function config(overrides: Partial<TaskConfig> = {}): TaskConfig {
       timeoutMs: 1000,
       zinduaPasswordResetTemplate: 'password-reset',
     },
-    kpay: { apiKey: 'ka', secretKey: 'ks', baseUrl: undefined, mode: 'live' as const },
+    payments: { mode: 'live' as const },
+    saspay: { apiKey: 'sk_live_a', baseUrl: undefined },
     isProduction: false,
     calendar: () => undefined,
     ...overrides,
@@ -53,8 +54,7 @@ describe('unavailableReason', () => {
     ['notifications', { messaging: { ...config().messaging, delivery: 'console' as const } }, /console/],
     ['notifications', { messaging: { ...config().messaging, zinduaApiKey: undefined } }, /ZINDUA_API_KEY/],
     ['notifications', { messaging: { ...config().messaging, mboaSmsApiKey: undefined } }, /MBOASMS_API_KEY/],
-    ['payments', { kpay: { apiKey: 'ka', secretKey: undefined, baseUrl: undefined, mode: 'live' as const } }, /KPAY_SECRET_KEY/],
-    ['payments', { kpay: { apiKey: undefined, secretKey: 'ks', baseUrl: undefined, mode: 'live' as const } }, /KPAY_API_KEY/],
+    ['payments', { saspay: { apiKey: undefined, baseUrl: undefined } }, /SASPAY_API_KEY/],
     [
       'jobs',
       {
@@ -70,10 +70,10 @@ describe('unavailableReason', () => {
 
   // PAYMENTS_MODE: a key of the wrong kind would settle sandbox payments as real, or the reverse.
   it.each([
-    ['a test key in live mode', { apiKey: 'kpay_test_x', secretKey: 'ks', baseUrl: undefined, mode: 'live' as const }, /sandbox/],
-    ['a live key in test mode', { apiKey: 'kpay_live_x', secretKey: 'ks', baseUrl: undefined, mode: 'test' as const }, /real money/],
-  ])('refuses payments in production with %s', (_label, kpay, reason) => {
-    expect(unavailableReason('payments', config({ kpay, isProduction: true }))).toMatch(reason)
+    ['a test key in live mode', 'sk_test_x', 'live' as const, /sandbox/],
+    ['a live key in test mode', 'sk_live_x', 'test' as const, /real money/],
+  ])('refuses payments in production with %s', (_label, apiKey, mode, reason) => {
+    expect(unavailableReason('payments', config({ saspay: { apiKey, baseUrl: undefined }, payments: { mode }, isProduction: true }))).toMatch(reason)
   })
 
   // SMS off (decision of 2026-12-04): the queue runs on WhatsApp and e-mail, and needs no SMS key.
@@ -110,9 +110,9 @@ describe('defaultTaskRunners', () => {
     expect(statements).toEqual([])
   })
 
-  it('refuses to reconcile payments without the KPay keys, before touching the database', async () => {
+  it('refuses to reconcile payments without the SasPay key, before touching the database', async () => {
     const { db, statements } = recordingDb()
-    const runners = defaultTaskRunners(db, noLog, config({ kpay: { apiKey: undefined, secretKey: undefined, baseUrl: undefined, mode: 'live' } }))
+    const runners = defaultTaskRunners(db, noLog, config({ saspay: { apiKey: undefined, baseUrl: undefined } }))
 
     await expect(runners.payments(signal)).rejects.toBeInstanceOf(TaskUnavailableError)
     expect(statements).toEqual([])

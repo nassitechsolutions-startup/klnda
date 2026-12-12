@@ -20,7 +20,7 @@ function daysBetween(fromKey: string, toKey: string): number {
   return Math.round((new Date(`${toKey}T00:00:00Z`).getTime() - new Date(`${fromKey}T00:00:00Z`).getTime()) / 86_400_000)
 }
 
-/** KPay's own recommended polling interval, and a ceiling of about four minutes. */
+/** Every five seconds, for about four minutes: long enough for a payer to find their phone. */
 const PAYMENT_POLL_INTERVAL_MS = 5_000
 const PAYMENT_POLL_ATTEMPTS = 48
 
@@ -57,6 +57,14 @@ export function ProSubscriptionPage() {
         setAwaiting(null)
         setSubscription(sub)
         if (sub.plan === 'monthly' || sub.plan === 'yearly') setSelectedPlan(sub.plan)
+        // A payment still waiting for approval (page reloaded, tab reopened): show it again, with
+        // the Orange Money page when there is one, and keep watching it. Without this the button
+        // came back while the server refused a second attempt.
+        const pending = pay.payments.find((p) => p.status === 'PENDING')
+        if (pending && pending.msisdn) {
+          setPendingPayment({ id: pending.id, amountXaf: pending.amountXaf, msisdn: pending.msisdn, status: 'PENDING', checkoutUrl: pending.checkoutUrl ?? null })
+          void waitForPayment(pending.id)
+        }
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
@@ -80,7 +88,7 @@ export function ProSubscriptionPage() {
    * §10.5: starting a collection is not paying for it.
    *
    * The server pushes a Mobile Money request to the subscriber's handset and answers 202. The
-   * subscription becomes ACTIF only when KPay's signed webhook settles the payment, so this waits
+   * subscription becomes ACTIF only when SasPay's signed webhook settles the payment, so this waits
    * for that rather than showing success the moment the request was accepted — which is what the
    * screen did while the backend synthesised an instant payment.
    */
@@ -103,9 +111,9 @@ export function ProSubscriptionPage() {
   /**
    * Polls until the payment settles.
    *
-   * Five seconds is KPay's own recommended interval, and it tracks the provider for ninety seconds
-   * after init; the ceiling here is generous enough to cover a subscriber who takes a while to find
-   * their phone. Giving up only stops the polling — the payment itself is still settled by the
+   * Every five seconds: often enough to feel immediate without hammering the API. The ceiling is
+   * generous enough to cover a subscriber who takes a while to approve on their phone (MTN) or on
+   * SasPay's payment page (Orange Money). Giving up only stops the polling — the payment itself is still settled by the
    * webhook or by the reconciliation job, so the next page load shows the truth either way.
    */
   async function waitForPayment(paymentId: string) {
@@ -339,7 +347,7 @@ export function ProSubscriptionPage() {
     <ProLayout>
       <h1 className="font-display text-h2 font-semibold tracking-[-.02em] text-ink-strong">{t('pro.subscription.title')}</h1>
 
-      {/* PAYMENTS_MODE=test: KPay's sandbox, no real money. Said where payment happens, so nobody
+      {/* PAYMENTS_MODE=test: SasPay's sandbox, no real money. Said where payment happens, so nobody
           takes a test subscription for a paid one. */}
       {sub.paymentsMode === 'test' && (
         <div role="note" className="mt-4 flex items-start gap-3 rounded-xl border border-status-warning-fg/30 bg-status-warning-bg p-4 text-body-sm text-status-warning-fg">
@@ -384,12 +392,30 @@ export function ProSubscriptionPage() {
                   className="mt-5 flex items-start gap-3 rounded-lg border border-rose-300 bg-surface-brand-soft px-4 py-3.5"
                 >
                   <Icon name="smartphone" size={18} className="mt-0.5 shrink-0 text-rose-500" />
-                  <div>
-                    <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.pendingTitle')}</div>
-                    <div className="mt-0.5 text-body-sm text-ink-muted">
-                      {t('pro.subscription.payment.pendingBody', { msisdn: pendingPayment.msisdn })}
+                  {pendingPayment.checkoutUrl?.startsWith('https://') ? (
+                    <div>
+                      <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.checkoutTitle')}</div>
+                      <div className="mt-0.5 text-body-sm text-ink-muted">{t('pro.subscription.payment.checkoutBody')}</div>
+                      {/* A link the user clicks, not an automatic redirect: this page keeps watching
+                          the payment while the approval happens in the other tab. */}
+                      <a
+                        href={pendingPayment.checkoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-2 rounded-md bg-rose-500 px-4 py-2 text-body-sm font-semibold text-white hover:bg-rose-600"
+                      >
+                        <Icon name="external-link" size={16} />
+                        {t('pro.subscription.payment.checkoutOpen')}
+                      </a>
                     </div>
-                  </div>
+                  ) : (
+                    <div>
+                      <div className="font-semibold text-ink-strong">{t('pro.subscription.payment.pendingTitle')}</div>
+                      <div className="mt-0.5 text-body-sm text-ink-muted">
+                        {t('pro.subscription.payment.pendingBody', { msisdn: pendingPayment.msisdn })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

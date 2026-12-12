@@ -138,13 +138,13 @@ describe('periodLabel (§5.6)', () => {
 })
 
 describe('normalizeFailureCode', () => {
-  // KPay's sandbox documents these per test number; they are pawaPay's vocabulary underneath.
+  // pawaPay's vocabulary, which aggregators commonly pass through.
   it.each([
     ['PAYER_LIMIT_REACHED', FAILURE_CODES.LIMIT_EXCEEDED],
     ['PAYER_NOT_FOUND', FAILURE_CODES.SUBSCRIBER_NOT_FOUND],
     ['RECIPIENT_NOT_FOUND', FAILURE_CODES.SUBSCRIBER_NOT_FOUND],
     ['UNSPECIFIED_FAILURE', FAILURE_CODES.PROVIDER_ERROR],
-  ])('maps the KPay sandbox code %s', (raw, expected) => {
+  ])('maps the aggregator code %s', (raw, expected) => {
     expect(normalizeFailureCode(raw)).toBe(expected)
   })
 
@@ -159,10 +159,10 @@ describe('normalizeFailureCode', () => {
     expect(normalizeFailureCode('  Insufficient Funds  ')).toBe(FAILURE_CODES.INSUFFICIENT_FUNDS)
   })
 
-  // What KPay actually sends. Its sandbox documentation lists PAYER_LIMIT_REACHED, but the API
-  // returns English prose: measured against the live sandbox, a payer over their cap arrives as
+  // What providers actually send: a code may be documented (PAYER_LIMIT_REACHED) while the API
+  // returns English prose. A payer over their cap arrives as
   // this sentence. Mapping only the symbolic codes left every real failure as UNKNOWN.
-  it('maps the prose reason KPay really returns', () => {
+  it('maps a prose reason rather than a code', () => {
     expect(normalizeFailureCode('The payment would exceed the customers daily payments limit.')).toBe(FAILURE_CODES.LIMIT_EXCEEDED)
   })
 
@@ -184,7 +184,7 @@ describe('normalizeFailureCode', () => {
     expect(normalizeFailureCode('PAYER_LIMIT_REACHED')).toBe(FAILURE_CODES.LIMIT_EXCEEDED)
   })
 
-  // KPay publishes no closed list, so an unseen code must stay readable rather than be dropped:
+  // The provider publishes no closed list, so an unseen code must stay readable rather than be dropped:
   // UNKNOWN here, with the provider's own wording kept in failure_message.
   it('falls back to UNKNOWN for a code it has never seen', () => {
     expect(normalizeFailureCode('SOME_BRAND_NEW_CODE')).toBe(FAILURE_CODES.UNKNOWN)

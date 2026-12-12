@@ -69,8 +69,8 @@ describe('scrubBreadcrumb', () => {
   })
 
   it('removes query strings from request breadcrumbs', () => {
-    const crumb = scrubBreadcrumb({ category: 'http', data: { url: 'https://api.kpay.example/v1/pay?msisdn=237655001001', method: 'GET' } })
-    expect(crumb?.data).toEqual({ url: 'https://api.kpay.example/v1/pay', method: 'GET' })
+    const crumb = scrubBreadcrumb({ category: 'http', data: { url: 'https://api.saspay.example/v1/pay?msisdn=237655001001', method: 'GET' } })
+    expect(crumb?.data).toEqual({ url: 'https://api.saspay.example/v1/pay', method: 'GET' })
   })
 })
 

@@ -1,10 +1,10 @@
 # klnda : état
 
 Phase actuelle : 6 — Mise en ligne et exploitation (V1 terminée et en ligne sur klnda.cm)
-Prochaine étape : tests par le client sur mobile ; puis KPay dès la fin de leur maintenance.
+Prochaine étape : paiements SasPay (PR en cours) puis livraison au client.
 En attente de :
-- KPay — fin de maintenance de kpay.site, pour déclarer le webhook
-  `https://api.klnda.cm/api/webhooks/mobile-money` et faire un paiement test ;
+- SasPay — mise en ligne de la route `/api/webhooks/saspay`, déclaration du webhook dans le
+  tableau de bord SasPay, puis paiement test de bout en bout ;
 - Meta — validation des deux nouveaux modèles WhatsApp (via Zindua) ;
 - utilisateur — liste des jetons Cloudflare avec leur date d'expiration (voir « Comptes »).
 
@@ -49,9 +49,10 @@ En attente de :
 | GitHub | NassiTech (`nassitechsolutions-startup/klnda`) | — | livré sans historique dans un dépôt neuf du client |
 | Zindua | client | actif | WhatsApp et e-mail (expéditeur Gmail, limite d'envoi quotidienne de Gmail) |
 | MboaSMS | client | **non utilisé** | pas de SMS (décision du client, faute de RCCM pour le nom d'expéditeur) |
-| KPay | **NassiTech** | en **mode test** | basculer vers le compte du client (clés réelles) avant d'encaisser |
+| SasPay | client | en **mode test** (`sk_test_`) | frais retenus sur le prix (DEDUCTED) ; passer en `sk_live_` avant d'encaisser |
 
 ## Décisions
+- 2026-12-12 — **SasPay** remplace KPay (KPay retiré du code) ; frais retenus sur le prix (DEDUCTED) — utilisateur.
 - 2026-11-04 — Node 26 (LTS active) partout, CI comprise — utilisateur.
 - 2026-11-18 — Hébergement gratuit d'abord, pile ci-dessus — utilisateur.
 - 2026-11-18 — Domaine `klnda.cm` acheté chez CleanDev (7 000 FCFA/an) — utilisateur.
@@ -108,16 +109,19 @@ En attente de :
 - [x] Sauvegarde quotidienne chiffrée (clé `age` du client) vers R2, restauration testée
 - [x] SPF/DMARC, redirection `www`, HSTS
 - [x] Modèles WhatsApp Zindua (24) ; deux en attente de validation Meta
-- [ ] Webhook KPay (maintenance KPay) puis paiement test
+- [ ] Webhook SasPay puis paiement test de bout en bout
 - [ ] Photos de la page d'accueil (Pexels) : garder ou remplacer par celles du client — décision de
       contenu
 
 ## Livraison
 - Dernière tranche payée : non.
 - À faire le jour J (procédure `/nouveau-projet`, phase 7) :
-  - changer tous les secrets vus par NassiTech, dont le mot de passe de la base de développement ;
-  - retirer tous les accès NassiTech (Google Cloud, Cloudflare, Neon, Sentry, Better Stack) ;
-  - basculer KPay vers le compte du client (clés réelles, `PAYMENTS_MODE=live`) ;
+  - (décision du 2026-12-09 : NassiTech garde ses accès et les secrets pour la maintenance ;
+    un contrat de maintenance écrit doit le couvrir) ;
+  - client : ajouter NassiTech comme collaborateur de son dépôt (maintenance dans son dépôt) ;
+  - reporter la Workload Identity Federation sur le dépôt du client, recréer
+    `CLOUDFLARE_API_TOKEN` et `DATABASE_URL`, mise en ligne de test ;
+  - passer SasPay en réel (clé `sk_live_`, `PAYMENTS_MODE=live`) quand le client le décide ;
   - remettre la clé de déchiffrement des sauvegardes au client ;
   - supprimer l'ancien projet Neon `round-poetry-64581199` ;
   - transférer le titulaire du domaine ;

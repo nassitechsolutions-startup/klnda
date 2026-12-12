@@ -138,21 +138,18 @@ export const env = {
     zinduaWebhookSecret: optional('ZINDUA_WEBHOOK_SECRET'),
   },
 
-  // Mobile Money through KPay (spec §10.5). The provider is fixed by the signed contract, so
-  // there is no provider switch here — only the sandbox or live credentials.
-  kpay: {
-    /** "test" while the client tries subscriptions with KPay's sandbox (lib/paymentsMode.ts). */
+  // Mobile Money (spec §10.5).
+  payments: {
+    /** "test" while the client tries subscriptions with SasPay's sandbox (lib/paymentsMode.ts). */
     mode: parsePaymentsMode(optional('PAYMENTS_MODE')),
-    apiKey: optional('KPAY_API_KEY'),
-    /**
-     * The X-Secret-Key header. KPay's reference requires it alongside X-API-Key on every call —
-     * a request carrying only the API key answers 401, so without this nothing can be collected.
-     */
-    secretKey: optional('KPAY_SECRET_KEY'),
-    baseUrl: optional('KPAY_BASE_URL'),
-    /** Verifies the X-KPAY-Signature header on an incoming webhook (§16). */
-    webhookSecret: optional('KPAY_WEBHOOK_SECRET'),
-    /** Verifies the signature on a gateway return URL after a hosted payment. */
-    gatewaySecret: optional('KPAY_GATEWAY_SECRET'),
+  },
+
+  // SasPay, the Mobile Money gateway. Without SASPAY_API_KEY no payment can be taken (activate
+  // answers 503). sk_test_ keys with PAYMENTS_MODE=test, sk_live_ with live.
+  saspay: {
+    apiKey: optional('SASPAY_API_KEY'),
+    baseUrl: optional('SASPAY_BASE_URL'),
+    /** The webhook's signing secret, shown once by the SasPay dashboard (X-Webhook-Signature). */
+    webhookSecret: optional('SASPAY_WEBHOOK_SECRET'),
   },
 }
