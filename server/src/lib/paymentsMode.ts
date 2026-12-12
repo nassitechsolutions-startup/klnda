@@ -23,18 +23,20 @@ export function parsePaymentsMode(raw: string | undefined): PaymentsMode {
 }
 
 /**
- * Refuses a KPay key that does not match the mode. Outside production a key of either kind is
+ * Refuses a payment key that does not match the mode. Outside production a key of either kind is
  * accepted, so the sandbox stays usable in development whatever the mode says.
+ *
+ * KPay keys are kpay_test_/kpay_live_, SasPay keys sk_test_/sk_live_.
  */
-export function assertKeyMatchesMode(apiKey: string, mode: PaymentsMode, isProduction: boolean): void {
+export function assertKeyMatchesMode(apiKey: string, mode: PaymentsMode, isProduction: boolean, provider: 'kpay' | 'saspay' = 'kpay'): void {
   if (!isProduction) return
-  const isTestKey = apiKey.startsWith('kpay_test_')
-  const isLiveKey = apiKey.startsWith('kpay_live_')
-  if (mode === 'test' && !isTestKey) {
-    throw new Error('PAYMENTS_MODE is "test" but KPAY_API_KEY is not a kpay_test_ key: real money could move while the site says it is a test.')
+  const [testPrefix, livePrefix, variable] =
+    provider === 'saspay' ? ['sk_test_', 'sk_live_', 'SASPAY_API_KEY'] : ['kpay_test_', 'kpay_live_', 'KPAY_API_KEY']
+  if (mode === 'test' && !apiKey.startsWith(testPrefix)) {
+    throw new Error(`PAYMENTS_MODE is "test" but ${variable} is not a ${testPrefix} key: real money could move while the site says it is a test.`)
   }
-  if (mode === 'live' && !isLiveKey) {
-    throw new Error('PAYMENTS_MODE is "live" but KPAY_API_KEY is not a kpay_live_ key: sandbox payments would be settled as real ones.')
+  if (mode === 'live' && !apiKey.startsWith(livePrefix)) {
+    throw new Error(`PAYMENTS_MODE is "live" but ${variable} is not a ${livePrefix} key: sandbox payments would be settled as real ones.`)
   }
 }
 

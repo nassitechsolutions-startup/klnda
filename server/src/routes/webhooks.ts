@@ -2,6 +2,7 @@
  * Provider callbacks (klnda-spec.md §16).
  *
  *   POST /api/webhooks/mobile-money  -- KPay: signature verified, idempotent (§10.5)
+ *   POST /api/webhooks/saspay        -- SasPay: signature + timestamp verified, then verify (§10.5)
  *   POST /api/webhooks/whatsapp      -- WhatsApp delivery statuses; arms the SMS fallback (§15)
  *
  * These are the only endpoints in the application that are both unauthenticated and able to change
@@ -30,7 +31,15 @@ import { enqueueFallback, loadPreferences } from '../lib/notifications/queue.js'
 import { fallbackAllowed, isTemplateKey, routeFor } from '../lib/notifications/matrix.js'
 import { isSettled } from '../lib/payments.js'
 import { applyPaymentFailure, applyPaymentSuccess, loadSettleablePayment } from '../lib/paymentsStore.js'
-import { isPaymentEvent, KPAY_EVENT_HEADER, KPAY_SIGNATURE_HEADER, parseCallback, verifyWebhookSignature } from '../lib/providers/kpay.js'
+import { isPaymentEvent, KPAY_EVENT_HEADER, KPAY_SIGNATURE_HEADER, parseCallback, snapshotMatchesAmount, verifyWebhookSignature, type PaymentGateway } from '../lib/providers/kpay.js'
+import {
+  isSaspayTransactionEvent,
+  parseSaspayEvent,
+  SASPAY_EVENT_HEADER,
+  SASPAY_SIGNATURE_HEADER,
+  SASPAY_TIMESTAMP_HEADER,
+  verifySaspaySignature,
+} from '../lib/providers/saspay.js'
 
 export interface WebhookRoutesOptions extends FastifyPluginOptions {
   db: Queryable
@@ -39,6 +48,10 @@ export interface WebhookRoutesOptions extends FastifyPluginOptions {
   /** PAYMENTS_MODE: which payment events may settle anything (lib/paymentsMode.ts). */
   paymentsMode?: PaymentsMode
   kpayWebhookSecret: string | undefined
+  /** SASPAY_WEBHOOK_SECRET: the signing secret the SasPay dashboard showed once. */
+  saspayWebhookSecret?: string | undefined
+  /** The configured gateway. The SasPay webhook asks it for the payment's real status. */
+  paymentGateway?: PaymentGateway | undefined
   whatsappWebhookSecret: string | undefined
   /**
    * Whether this deployment is production.
@@ -69,7 +82,7 @@ interface NotificationRow {
 }
 
 export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoutesOptions) {
-  const { db, kpayWebhookSecret, whatsappWebhookSecret, isProduction, smsEnabled = true, paymentsMode = 'live' } = opts
+  const { db, kpayWebhookSecret, saspayWebhookSecret, paymentGateway, whatsappWebhookSecret, isProduction, smsEnabled = true, paymentsMode = 'live' } = opts
 
   // Keeps the body as received, for the signature. Re-serialising the parsed object would change
   // key order and whitespace and invalidate every signature. Scoped to this plugin, so the rest
@@ -221,6 +234,147 @@ export async function webhookRoutes(fastify: FastifyInstance, opts: WebhookRoute
       message: callback.failureMessage,
       msisdn: callback.msisdn,
     })
+    reply.code(200).send({ status: applied ? 'failed' : 'already-settled' })
+  })
+
+  /**
+   * §10.5 / §16: SasPay's payment events.
+   *
+   * Authenticated twice. First the signature: an HMAC over `timestamp.rawBody`, with the timestamp
+   * inside SasPay's 300-second window, so a captured callback cannot be replayed later. Then the
+   * payload is not believed at all: it only names a payment, and its status and amount are read
+   * back from SasPay's own verify endpoint with our API key. A leaked webhook secret therefore
+   * cannot settle anything SasPay itself does not report as paid.
+   *
+   * That read-back is also why there is no isTest check here, unlike KPay: the API key is a test
+   * key in test mode and a live key in live mode (asserted at start-up, lib/paymentsMode.ts), and a
+   * payment that verify returns through that key belongs to that environment.
+   *
+   * Answers: 503 when unconfigured or when SasPay cannot be asked (it retries), 401 on a bad
+   * signature, and 200 for everything handled or that a retry would not change.
+   */
+  fastify.post('/saspay', async (request: FastifyRequest, reply: FastifyReply) => {
+    const rawBody = (request as RawBodyRequest).rawBody ?? ''
+
+    // Fail closed: no secret means no request can be verified, so none is accepted.
+    if (!saspayWebhookSecret) {
+      request.log.error({ webhook: 'saspay' }, 'SASPAY_WEBHOOK_SECRET is not configured; refusing the callback')
+      reply.code(503).send({ error: { code: 'WEBHOOK_NOT_CONFIGURED' } })
+      return
+    }
+
+    const signature = request.headers[SASPAY_SIGNATURE_HEADER]
+    const timestamp = request.headers[SASPAY_TIMESTAMP_HEADER]
+    if (
+      !verifySaspaySignature(
+        rawBody,
+        typeof signature === 'string' ? signature : undefined,
+        typeof timestamp === 'string' ? timestamp : undefined,
+        saspayWebhookSecret,
+      )
+    ) {
+      request.log.warn({ webhook: 'saspay' }, 'Rejected a callback with an invalid or expired signature')
+      reply.code(401).send({ error: { code: 'INVALID_SIGNATURE' } })
+      return
+    }
+
+    const eventHeader = request.headers[SASPAY_EVENT_HEADER]
+    const event = parseSaspayEvent(request.body, typeof eventHeader === 'string' ? eventHeader : null)
+
+    // The dashboard's test button. Signed, so it proves the secret matches; nothing to settle.
+    if (event.event === 'webhook.test') {
+      reply.code(200).send({ status: 'ok' })
+      return
+    }
+
+    // settlement.*, wallet_transfer.* and transaction.created concern no subscription payment.
+    if (!isSaspayTransactionEvent(event.event)) {
+      reply.code(200).send({ status: 'ignored', reason: 'not-a-payment-event' })
+      return
+    }
+
+    if (!event.paymentId) {
+      request.log.warn({ webhook: 'saspay' }, 'Signed callback carried no payment id')
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    const found = await db.query<{ id: string }>("SELECT id FROM payments WHERE provider = 'saspay' AND provider_ref = $1 LIMIT 1", [
+      event.paymentId,
+    ])
+    const payment = found.rows[0] ? await loadSettleablePayment(db, found.rows[0].id, null) : null
+    if (!payment) {
+      // Signed, but about a payment we do not have (another integration on the same merchant, or
+      // a payout). Retrying will not make the row appear.
+      reply.code(200).send({ status: 'ignored' })
+      return
+    }
+
+    await db.query('UPDATE payments SET raw_callback = $1::jsonb WHERE id = $2', [rawBody || '{}', payment.id])
+
+    if (!paymentGateway || paymentGateway.name !== 'saspay') {
+      // The status cannot be confirmed without the SasPay client. 503 so SasPay retries once the
+      // deployment is configured; the reconciliation job does not cover this case either.
+      request.log.error({ webhook: 'saspay', paymentId: payment.id }, 'SasPay callback received but SasPay is not the configured gateway')
+      reply.code(503).send({ error: { code: 'PAYMENTS_NOT_CONFIGURED' } })
+      return
+    }
+
+    let snapshot
+    try {
+      snapshot = await paymentGateway.getPayment(event.paymentId)
+    } catch (err) {
+      request.log.error({ webhook: 'saspay', paymentId: payment.id, error: err instanceof Error ? err.message : String(err) }, 'Could not verify a SasPay payment')
+      reply.code(503).send({ error: { code: 'VERIFY_FAILED' } })
+      return
+    }
+
+    if (!snapshot) {
+      // Signed callback, yet verify does not know the id with our key: a callback from the other
+      // environment (test vs live). It settles nothing here.
+      request.log.error({ webhook: 'saspay', paymentId: payment.id }, 'SasPay verify does not know a payment its webhook reported')
+      reply.code(200).send({ status: 'ignored', reason: 'not-verifiable' })
+      return
+    }
+
+    if (isSettled(payment.status)) {
+      if (snapshot.status === 'paid' && payment.status === 'ECHEC') {
+        // Same case as KPay's: money taken for a payment already written off. Needs a human.
+        request.log.error(
+          { webhook: 'saspay', paymentId: payment.id, businessId: payment.business_id, amountXaf: payment.amount_xaf },
+          'SasPay settled a payment this deployment had already written off — needs manual reconciliation',
+        )
+      }
+      reply.code(200).send({ status: 'already-settled' })
+      return
+    }
+
+    if (snapshot.status === 'pending') {
+      reply.code(200).send({ status: 'pending' })
+      return
+    }
+
+    if (snapshot.status === 'paid') {
+      // DEDUCTED: the business pays exactly the price, so the requested amount must equal it, in XAF.
+      // A paid status without the figures to check is not enough to grant a period.
+      if (!snapshotMatchesAmount(snapshot, payment.amount_xaf)) {
+        request.log.error(
+          { webhook: 'saspay', paymentId: payment.id, expected: payment.amount_xaf, reported: snapshot.requestedAmountXaf, currency: snapshot.currency },
+          'Refused a settlement whose amount or currency does not match the payment',
+        )
+        reply.code(200).send({ status: 'ignored', reason: 'amount-mismatch' })
+        return
+      }
+      const applied = await applyPaymentSuccess(db, payment, {
+        providerRef: snapshot.providerRef,
+        netAmountXaf: snapshot.netAmountXaf,
+        feeAmountXaf: snapshot.feeAmountXaf,
+      })
+      reply.code(200).send({ status: applied ? 'paid' : 'already-settled' })
+      return
+    }
+
+    const applied = await applyPaymentFailure(db, payment, { code: snapshot.failureCode, message: snapshot.failureMessage })
     reply.code(200).send({ status: applied ? 'failed' : 'already-settled' })
   })
 

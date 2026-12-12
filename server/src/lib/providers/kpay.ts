@@ -90,6 +90,8 @@ export interface CollectionRequest {
   /** Required: KPay deduces the country and the currency from it, and never guesses. */
   provider: KpayProvider
   description: string
+  /** The payer, for providers that require one on the collection (SasPay). KPay ignores it. */
+  customer?: { email: string; fullName: string }
 }
 
 export type GatewayStatus = 'pending' | 'paid' | 'failed'
@@ -106,6 +108,11 @@ export interface CollectionResult {
    */
   alreadyExists: boolean
   failureCode?: FailureCode
+  /**
+   * A page the payer must open to approve the debit (SasPay on Orange Money). Null when the
+   * request was pushed to the handset. Always https.
+   */
+  checkoutUrl?: string | null
 }
 
 export interface PaymentSnapshot {
@@ -115,6 +122,10 @@ export interface PaymentSnapshot {
   /** KPay's net of its commission. The platform receives this, not `amount` — see §10.5 notes. */
   netAmountXaf: number | null
   feeAmountXaf: number | null
+  /** The gross amount the provider was asked to collect, when it reports one (SasPay). */
+  requestedAmountXaf?: number | null
+  /** The currency the provider reports, when it reports one (SasPay). */
+  currency?: string | null
   msisdn: string | null
   failureCode: FailureCode | null
   failureMessage: string | null
@@ -122,9 +133,26 @@ export interface PaymentSnapshot {
 
 /** Implemented by the real client and by the test double, so routes depend on neither. */
 export interface PaymentGateway {
+  /** Recorded in payments.provider, and what the reconciliation job selects its rows by. */
+  readonly name: 'kpay' | 'saspay'
   initiateCollection(request: CollectionRequest): Promise<CollectionResult>
   getPayment(idOrReference: string): Promise<PaymentSnapshot | null>
   predictProvider(msisdn: string): Promise<KpayProvider | null>
+}
+
+/**
+ * Whether a provider's own report of a payment carries the price we asked for, in XAF.
+ *
+ * One rule for the webhook and the reconciliation job, so the two settling paths cannot disagree
+ * (CONTRIBUTING.md: a rule expressed twice drifts). A provider that reports the gross amount
+ * (SasPay: requestedAmountXaf is always present, null when missing) must report exactly the price;
+ * a missing figure is a refusal, since a paid status alone is not enough to grant a period. A
+ * provider whose snapshot has no such field (KPay's GET) is not checked here; the KPay webhook
+ * checks its own payload's amount.
+ */
+export function snapshotMatchesAmount(snapshot: PaymentSnapshot, amountXaf: number): boolean {
+  if (!('requestedAmountXaf' in snapshot)) return true
+  return snapshot.currency === 'XAF' && snapshot.requestedAmountXaf === amountXaf
 }
 
 export class PaymentGatewayError extends Error {
@@ -162,6 +190,7 @@ interface KpayPaymentBody {
 }
 
 export class KpayClient implements PaymentGateway {
+  readonly name = 'kpay' as const
   private readonly apiKey: string
   private readonly secretKey: string
   private readonly baseUrl: string

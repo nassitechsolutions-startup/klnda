@@ -21,7 +21,7 @@
 import type { Queryable } from '../../db.js'
 import { applyPaymentFailure, applyPaymentSuccess, type SettleablePayment } from '../paymentsStore.js'
 import { FAILURE_CODES } from '../payments.js'
-import { PaymentGatewayError, type PaymentGateway } from '../providers/kpay.js'
+import { PaymentGatewayError, snapshotMatchesAmount, type PaymentGateway } from '../providers/kpay.js'
 
 /**
  * How long a payment is left alone before it is reconciled.
@@ -96,11 +96,11 @@ export async function reconcilePendingPayments(deps: ReconcileDeps): Promise<Rec
        FROM payments p
        JOIN subscriptions s ON s.id = p.subscription_id
       WHERE p.status = 'PENDING'
-        AND p.provider = 'kpay'
+        AND p.provider = $3
         AND p.attempted_at < $1
       ORDER BY p.attempted_at ASC
       LIMIT $2`,
-    [cutoff.toISOString(), batchSize],
+    [cutoff.toISOString(), batchSize, gateway.name],
   )
 
   for (const payment of pending.rows) {
@@ -133,6 +133,16 @@ export async function reconcilePendingPayments(deps: ReconcileDeps): Promise<Rec
       }
 
       if (snapshot.status === 'paid') {
+        // The same amount rule as the webhook: a paid status for the wrong figure grants nothing,
+        // stays PENDING, and is logged for a human (lib/providers/kpay.ts snapshotMatchesAmount).
+        if (!snapshotMatchesAmount(snapshot, payment.amount_xaf)) {
+          deps.logger?.warn(
+            { paymentId: payment.id, expected: payment.amount_xaf, reported: snapshot.requestedAmountXaf ?? null, currency: snapshot.currency ?? null },
+            'Refused to settle a payment whose amount or currency does not match',
+          )
+          result.stillPending += 1
+          continue
+        }
         if (await applyPaymentSuccess(db, payment, { msisdn: snapshot.msisdn, providerRef: snapshot.providerRef })) {
           result.paid += 1
         }

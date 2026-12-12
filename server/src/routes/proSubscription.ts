@@ -219,11 +219,11 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     // (NOT NULL), unless the caller named one. Same COALESCE the scheduled jobs use to address a
     // business: an owner who signed up with Google has no personal number on file, which is a
     // reason to use the business line rather than to refuse the payment.
-    const ownerPhone = await db.query<{ phone: string | null }>(
-      'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone FROM users u JOIN businesses b ON b.id = $2 WHERE u.id = $1',
+    const owner = await db.query<{ phone: string | null; email: string; full_name: string }>(
+      'SELECT COALESCE(u.phone_e164, b.phone_e164) AS phone, u.email, u.full_name FROM users u JOIN businesses b ON b.id = $2 WHERE u.id = $1',
       [user.id, business.id],
     )
-    const msisdn = normalizeMsisdn(body.msisdn) ?? ownerPhone.rows[0]?.phone ?? null
+    const msisdn = normalizeMsisdn(body.msisdn) ?? owner.rows[0]?.phone ?? null
     if (!msisdn) throw Errors.validation('msisdn', 'REQUIRED')
 
     // KPay deduces the country and currency from the provider and never guesses, so this has to
@@ -241,7 +241,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     const paymentResult = await db.query<{ id: string }>(
       `INSERT INTO payments (subscription_id, business_id, provider, amount_xaf, period_label,
                              period_start, period_end, msisdn, status, idempotency_key, is_test)
-       VALUES ($1, $2, 'kpay', $3, $4, $5, $6, $7, 'PENDING', gen_random_uuid(), $8)
+       VALUES ($1, $2, $9, $3, $4, $5, $6, $7, 'PENDING', gen_random_uuid(), $8)
        RETURNING id`,
       [
         subscription.id,
@@ -252,6 +252,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         periodEnd.toISOString().slice(0, 10),
         msisdn,
         paymentsMode === 'test',
+        paymentGateway.name,
       ],
     )
     const paymentId = paymentResult.rows[0]?.id
@@ -265,6 +266,8 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
       subscription.id,
     ])
 
+    // Orange Money through SasPay sends no push: the payer approves on a SasPay page instead.
+    let checkoutUrl: string | null = null
     try {
       const collection = await paymentGateway.initiateCollection({
         externalId: paymentId,
@@ -272,7 +275,10 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
         msisdn,
         provider,
         description: `klnda — abonnement ${body.plan === 'yearly' ? 'annuel' : 'mensuel'}`,
+        // SasPay requires the payer on the collection; the account owner is who is paying.
+        customer: owner.rows[0] ? { email: owner.rows[0].email, fullName: owner.rows[0].full_name } : undefined,
       })
+      checkoutUrl = collection.checkoutUrl ?? null
 
       if (collection.providerRef) {
         await db.query('UPDATE payments SET provider_ref = $1 WHERE id = $2', [collection.providerRef, paymentId])
@@ -301,7 +307,7 @@ export async function proSubscriptionRoutes(fastify: FastifyInstance, opts: ProS
     // pending payment is returned so the screen can say which number to approve it on.
     reply.code(202).send({
       subscription: serializeSubscription(updated, prices),
-      pendingPayment: { id: paymentId, amountXaf, msisdn, status: 'PENDING' as const },
+      pendingPayment: { id: paymentId, amountXaf, msisdn, status: 'PENDING' as const, checkoutUrl },
     })
   })
 

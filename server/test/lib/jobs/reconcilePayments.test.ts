@@ -12,9 +12,10 @@ import { testDb } from '../../helpers/testDb.js'
  * A gateway that answers from a map, so the job can be driven through every branch without a
  * network. It also records what it was asked, which is how the "asks by reference" test works.
  */
-function fakeGateway(answers: Record<string, PaymentSnapshot | null>, opts: { throwFor?: string } = {}) {
+function fakeGateway(answers: Record<string, PaymentSnapshot | null>, opts: { throwFor?: string; name?: 'kpay' | 'saspay' } = {}) {
   const asked: string[] = []
   const gateway: PaymentGateway = {
+    name: opts.name ?? 'kpay',
     async getPayment(idOrReference) {
       asked.push(idOrReference)
       if (opts.throwFor === idOrReference) throw new PaymentGatewayError('KPay is unreachable')
@@ -45,7 +46,7 @@ function snapshot(overrides: Partial<PaymentSnapshot> = {}): PaymentSnapshot {
 }
 
 /** A PENDING kpay payment whose attempt is `ageSeconds` old. */
-async function aPendingPayment(opts: { ageSeconds: number; providerRef?: string | null; failedAttempts?: number }) {
+async function aPendingPayment(opts: { ageSeconds: number; providerRef?: string | null; failedAttempts?: number; provider?: string }) {
   const db = testDb()
   const { businessId } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
   const subscription = await db.query<{ id: string }>(
@@ -59,9 +60,9 @@ async function aPendingPayment(opts: { ageSeconds: number; providerRef?: string 
   const payment = await db.query<{ id: string }>(
     `INSERT INTO payments (subscription_id, business_id, provider, provider_ref, amount_xaf, period_label,
                            status, idempotency_key, attempted_at)
-     VALUES ($1, $2, 'kpay', $3, 5000, 'test', 'PENDING', $4, now() - ($5 || ' seconds')::interval)
+     VALUES ($1, $2, $6, $3, 5000, 'test', 'PENDING', $4, now() - ($5 || ' seconds')::interval)
      RETURNING id`,
-    [subscriptionId, businessId, providerRef, unique(), String(opts.ageSeconds)],
+    [subscriptionId, businessId, providerRef, unique(), String(opts.ageSeconds), opts.provider ?? 'kpay'],
   )
   const paymentId = payment.rows[0]?.id
   if (!paymentId) throw new Error('payment insert returned no row')
@@ -137,6 +138,28 @@ describe('reconcilePendingPayments (§10.5)', () => {
     expect(payment.status).toBe('PAYE')
     expect(payment.receipt_url).toBe(`/api/pro/payments/${paymentId}/receipt`)
     expect((await subscriptionStatusOf(subscriptionId)).status).toBe('ACTIF')
+  })
+
+  // SasPay: the same amount rule as its webhook. A paid status for the wrong figure grants nothing.
+  it('settles a SasPay payment only when SasPay reports the full price in XAF', async () => {
+    const right = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, provider: 'saspay', providerRef: crypto.randomUUID() })
+    const wrong = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60, provider: 'saspay', providerRef: crypto.randomUUID() })
+    const kpayRow = await aPendingPayment({ ageSeconds: RECONCILE_AFTER_SECONDS + 60 })
+    const { gateway, asked } = fakeGateway(
+      {
+        [right.providerRef!]: snapshot({ providerRef: right.providerRef, status: 'paid', requestedAmountXaf: 5000, currency: 'XAF' }),
+        [wrong.providerRef!]: snapshot({ providerRef: wrong.providerRef, status: 'paid', requestedAmountXaf: 100, currency: 'XAF' }),
+      },
+      { name: 'saspay' },
+    )
+
+    await reconcilePendingPayments({ db: testDb(), gateway, batchSize: 500 })
+
+    expect((await statusOf(right.paymentId)).status).toBe('PAYE')
+    expect((await statusOf(wrong.paymentId)).status).toBe('PENDING')
+    // A SasPay gateway never asks about a KPay row.
+    expect(asked).not.toContain(kpayRow.providerRef)
+    expect((await statusOf(kpayRow.paymentId)).status).toBe('PENDING')
   })
 
   it('records a failure KPay reports, and counts the attempt', async () => {

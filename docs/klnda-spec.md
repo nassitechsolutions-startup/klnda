@@ -987,6 +987,18 @@ Fonctionnalités incluses (identiques dans les deux formules) : réservations en
 
 ### 10.5 Paiement, impayé, coupure
 
+> **Passage à SasPay (décision du 2026-12-12)** : SasPay remplace KPay pour les nouveaux paiements
+> (MTN MoMo `mtn_cm` et Orange Money `orange_cm`, XAF). Les **frais SasPay sont retenus sur le
+> prix** (`fee_charge_mode = DEDUCTED`) : l'entreprise paie exactement le prix de sa formule, la
+> plateforme reçoit le prix moins les frais. L'opérateur est déduit du préfixe du numéro (pas de
+> portabilité au Cameroun) ; pour Orange Money, SasPay renvoie une page de paiement que l'entreprise
+> ouvre pour valider. Webhook signé `/api/webhooks/saspay` (signature sur `horodatage.corps`,
+> fenêtre de 5 minutes), **puis vérification du statut et du montant auprès de SasPay** avant tout
+> règlement : le contenu du webhook n'est jamais cru tel quel. `payments.provider = 'saspay'`,
+> identifiant SasPay dans `provider_ref`. Les paiements KPay déjà lancés restent lisibles. Les
+> mentions « KPay » ci-dessous décrivent l'intégration d'origine. Clés `sk_test_` en mode test,
+> `sk_live_` en mode réel.
+
 > **Phase de test (décision du 2026-12-05)** : avant d'encaisser de vrais paiements, le client teste
 > les abonnements avec l'**environnement de test de KPay** (aucun argent réel). Réglage
 > `PAYMENTS_MODE=test` : l'API n'accepte alors que des clés `kpay_test_` et des paiements marqués

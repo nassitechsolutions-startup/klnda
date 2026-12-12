@@ -19,6 +19,7 @@ import { R2ObjectStore } from './lib/objectStorage.js'
 import { API_CSP_DIRECTIVES, GLOBAL_RATE_LIMIT, HSTS_MAX_AGE_SECONDS, isRateLimitExempt } from './lib/security.js'
 import { hasValidOriginAuth, ORIGIN_AUTH_HEADER, trustFirstHops } from './lib/proxyTrust.js'
 import { KpayClient, type PaymentGateway } from './lib/providers/kpay.js'
+import { SaspayClient } from './lib/providers/saspay.js'
 import type { OtpProvider } from './lib/otp.js'
 import { requireAdmin } from './lib/adminAuth.js'
 import { adminCategoryRoutes } from './routes/adminCategories.js'
@@ -75,7 +76,7 @@ export interface BuildAppOptions {
    * a signature check that is never exercised against a real signature is not a verified control,
    * and this is the control standing between a stranger's POST and a free subscription.
    */
-  webhookSecrets?: { kpay?: string; zindua?: string }
+  webhookSecrets?: { kpay?: string; zindua?: string; saspay?: string }
   /** SMS_ENABLED. Injectable so a test can turn SMS off. */
   smsEnabled?: boolean
   /** PAYMENTS_MODE. Injectable so a test can run in test mode. */
@@ -140,13 +141,24 @@ function defaultGoogleSignIn(): GoogleSignIn | undefined {
 }
 
 /**
- * A real KPay client, or nothing.
+ * A real payment client (SasPay when configured, KPay otherwise), or nothing.
  *
  * Nothing is the safe answer: a deployment without credentials must refuse to take payments, not
  * fall back to pretending they succeeded. That fallback is exactly what this change removes.
  */
 function defaultPaymentGateway(log: { error: (details: Record<string, unknown>, message: string) => void }): PaymentGateway | undefined {
   const { apiKey, secretKey, baseUrl, mode } = env.kpay
+  // SasPay replaces KPay: when its key is present it is the gateway, and a KPay key is not
+  // consulted at all, so the two can never both start collections.
+  if (env.saspay.apiKey) {
+    try {
+      assertKeyMatchesMode(env.saspay.apiKey, mode, env.isProduction, 'saspay')
+    } catch (err) {
+      log.error({ paymentsMode: mode, error: err instanceof Error ? err.message : String(err) }, 'payments disabled: SasPay key does not match PAYMENTS_MODE')
+      return undefined
+    }
+    return new SaspayClient({ apiKey: env.saspay.apiKey, baseUrl: env.saspay.baseUrl })
+  }
   if (!apiKey || !secretKey) return undefined
   // A key that does not match PAYMENTS_MODE turns payments off (activate answers 503), not the whole
   // API: bookings and sign-in have nothing to do with it (lib/paymentsMode.ts).
@@ -362,6 +374,8 @@ export function buildApp({
       prefix: '/api/webhooks',
       db,
       kpayWebhookSecret: webhookSecrets?.kpay ?? env.kpay.webhookSecret,
+      saspayWebhookSecret: webhookSecrets?.saspay ?? env.saspay.webhookSecret,
+      paymentGateway: gateway,
       whatsappWebhookSecret: webhookSecrets?.zindua ?? env.messaging.zinduaWebhookSecret,
       isProduction: env.isProduction,
       smsEnabled,

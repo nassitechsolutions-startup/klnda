@@ -94,6 +94,32 @@ describe('POST /api/pro/subscription/activate', () => {
     expect(paymentGateway.lastCollection().provider).toBe('MTN_MOMO_CMR')
   })
 
+  // SasPay: the row records which provider holds it (the SasPay webhook only settles its own), the
+  // payer travels with the collection, and Orange Money's approval page reaches the browser.
+  it('through SasPay, records the provider, sends the payer and returns the checkout page', async () => {
+    const { app, paymentGateway } = buildTestApp()
+    paymentGateway.name = 'saspay'
+    paymentGateway.nextProviderRef = crypto.randomUUID()
+    paymentGateway.nextCheckoutUrl = 'https://pay.saspay.me/c/abc'
+    const { ownerEmail } = await createTestBusiness({ subscriptionStatus: 'ESSAI' })
+    const { cookie } = await createOwnerSession(app, ownerEmail)
+
+    const response = await app.inject({ method: 'POST', url: '/api/pro/subscription/activate', headers: { cookie }, payload: { plan: 'monthly' } })
+
+    expect(response.statusCode).toBe(202)
+    const body = response.json()
+    expect(body.pendingPayment).toMatchObject({ status: 'PENDING', checkoutUrl: 'https://pay.saspay.me/c/abc' })
+    const row = (
+      await testDb().query<{ provider: string; provider_ref: string; status: string }>('SELECT provider, provider_ref, status FROM payments WHERE id = $1', [
+        body.pendingPayment.id,
+      ])
+    ).rows[0]
+    expect(row).toEqual({ provider: 'saspay', provider_ref: paymentGateway.nextProviderRef, status: 'PENDING' })
+    expect(paymentGateway.lastCollection().customer?.email.toLowerCase()).toBe(ownerEmail.toLowerCase())
+    // Starting the collection activates nothing: only SasPay's confirmation does.
+    expect(body.subscription.status).toBe('ESSAI')
+  })
+
   // The row has to exist before the provider is called: a callback can arrive before our own HTTP
   // response does, and it needs a row to settle.
   it('records the payment before asking the provider', async () => {

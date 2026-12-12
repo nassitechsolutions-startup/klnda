@@ -57,7 +57,13 @@ function queuedResetEmails() {
  * pass over the exact bug this replaced — a subscription granted without money moving.
  */
 export class RecordingPaymentGateway implements PaymentGateway {
+  /** Which provider this stands in for; the SasPay webhook only trusts a 'saspay' gateway. */
+  name: 'kpay' | 'saspay' = 'kpay'
   collections: CollectionRequest[] = []
+  /** What a collection answers as checkout_url (SasPay on Orange Money). */
+  nextCheckoutUrl: string | null = null
+  /** The ids getPayment was asked about, so a test can prove the webhook verified. */
+  verified: string[] = []
   /** Set to null to simulate a number KPay cannot route. */
   provider: KpayProvider | null = 'MTN_MOMO_CMR'
   /** Set to make initiateCollection throw, for the provider-unreachable path. */
@@ -69,10 +75,11 @@ export class RecordingPaymentGateway implements PaymentGateway {
   async initiateCollection(request: CollectionRequest): Promise<CollectionResult> {
     if (this.failInitiation) throw this.failInitiation
     this.collections.push(request)
-    return { providerRef: this.nextProviderRef, kpayId: 'pay_test_1', status: 'pending', alreadyExists: false }
+    return { providerRef: this.nextProviderRef, kpayId: 'pay_test_1', status: 'pending', alreadyExists: false, checkoutUrl: this.nextCheckoutUrl }
   }
 
-  async getPayment(): Promise<PaymentSnapshot | null> {
+  async getPayment(id: string): Promise<PaymentSnapshot | null> {
+    this.verified.push(id)
     return this.snapshot
   }
 
@@ -90,6 +97,7 @@ export class RecordingPaymentGateway implements PaymentGateway {
 /** Known secrets so a test can produce a genuinely valid webhook signature. */
 export const TEST_KPAY_WEBHOOK_SECRET = 'test-kpay-webhook-secret'
 export const TEST_ZINDUA_WEBHOOK_SECRET = 'test-zindua-webhook-secret'
+export const TEST_SASPAY_WEBHOOK_SECRET = 'test-saspay-webhook-secret'
 
 /**
  * One trusted proxy, standing in for the deployment's. inject() always connects from 127.0.0.1,
@@ -167,7 +175,7 @@ export function buildTestApp({
     paymentGateway,
     imageStore,
     kycDocumentStore,
-    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET },
+    webhookSecrets: { kpay: TEST_KPAY_WEBHOOK_SECRET, zindua: TEST_ZINDUA_WEBHOOK_SECRET, saspay: TEST_SASPAY_WEBHOOK_SECRET },
     trustedProxyHops,
     originAuthSecret: originAuthSecret ?? null,
     googleSignIn,

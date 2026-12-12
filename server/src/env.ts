@@ -155,4 +155,14 @@ export const env = {
     /** Verifies the signature on a gateway return URL after a hosted payment. */
     gatewaySecret: optional('KPAY_GATEWAY_SECRET'),
   },
+
+  // Mobile Money through SasPay (spec §10.5), which replaces KPay. When SASPAY_API_KEY is set it is
+  // the gateway used for new payments; KPay stays readable for the payments it already started.
+  // PAYMENTS_MODE (above, under kpay) applies to both: sk_test_ keys in test, sk_live_ in live.
+  saspay: {
+    apiKey: optional('SASPAY_API_KEY'),
+    baseUrl: optional('SASPAY_BASE_URL'),
+    /** The webhook's signing secret, shown once by the SasPay dashboard (X-Webhook-Signature). */
+    webhookSecret: optional('SASPAY_WEBHOOK_SECRET'),
+  },
 }
